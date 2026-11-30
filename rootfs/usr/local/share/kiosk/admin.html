@@ -74,8 +74,6 @@
   @media (prefers-color-scheme: light) { .topbar { background: rgba(244,247,252,.85); } }
   .brand { font-family: var(--font-head); font-size: 16px; letter-spacing: .02em; font-weight: 800; }
   .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .brand-sub { font-family: var(--font-body); font-size: 10.5px; font-weight: 500; letter-spacing: .09em;
-               color: var(--muted); text-transform: uppercase; margin-left: 10px; opacity: .85; vertical-align: middle; }
   .github-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px !important; font-size: 13px; }
   .github-link svg { flex: none; }
   .ver-pill { font-family: var(--font-body); font-size: 11px; font-weight: 600;
@@ -178,7 +176,8 @@
   /* service rows */
   .svc-row, .iface-row { display: flex; align-items: center; gap: 9px; padding: 6.5px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
   .svc-row:last-child, .iface-row:last-child { border-bottom: 0; }
-  .svc-row span:nth-child(2), .iface-row strong { flex: 1; }
+  .svc-row span:nth-child(2), .iface-row strong { flex: 1; min-width: 0; overflow: hidden;
+              text-overflow: ellipsis; white-space: nowrap; }
   .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   .dot.on { background: var(--success); box-shadow: 0 0 0 3px rgba(22,163,106,.18); }
   .dot.off { background: var(--danger); box-shadow: 0 0 0 3px rgba(229,72,77,.15); }
@@ -194,12 +193,13 @@
   .pval b { position: relative; font-weight: 600; font-size: 12px; font-family: var(--font-body); }
 
   /* btop layout — header bar + 3-column graph grid */
-  .bt-topbar { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; background: var(--card);
+  .bt-topbar { display: flex; align-items: center; gap: 18px; flex-wrap: nowrap; background: var(--card);
                border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 20px;
                margin-bottom: 16px; box-shadow: var(--shadow-sm); }
+  .bt-topbar > * { min-width: 0; }
   .bt-host { font-family: var(--font-head); letter-spacing: .1em; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; }
   .bt-big { color: var(--muted); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; font-weight: 600; }
-  .bt-big b { display: block; font-family: var(--font-head); font-size: 26px; line-height: 1.05;
+  .bt-big b { display: block; font-family: var(--font-head); font-size: 23px; line-height: 1.05;
               color: var(--text); margin-top: 1px; letter-spacing: -.02em; font-weight: 800; font-variant-numeric: tabular-nums; }
   .bt-item { color: var(--muted); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; font-weight: 600; }
   .bt-item b { color: var(--text); font-family: var(--font-head); margin-left: 6px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
@@ -483,7 +483,7 @@
 <!-- ================= APP ================= -->
 <div id="app-view" hidden>
   <header class="topbar">
-    <div class="brand"><b>KIOSK</b> CONTROL<span class="brand-sub">made by Daniel Bergstedt</span></div>
+    <div class="brand"><b>KIOSK</b> CONTROL</div>
     <nav id="topnav">
       <button data-view="dashboard" class="active">Dashboard</button>
       <span class="nav-sep"></span>
