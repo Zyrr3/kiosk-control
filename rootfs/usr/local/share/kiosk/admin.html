@@ -459,6 +459,10 @@
   .su-ver span { font-size: 9.5px; text-transform: uppercase; letter-spacing: .12em;
     color: var(--muted); font-weight: 600; margin-top: 3px; }
   .su-box .btn-row { margin-top: 12px; }
+  .su-status { margin-top: 8px; font-size: 12px; font-weight: 600; min-height: 18px;
+    color: var(--muted); }
+  .su-status.uptodate { color: var(--success); }
+  .su-status.available { color: #ffd166; }
   .su-chlog-box { margin-top: 8px; }
   .su-chlog-box label { margin-top: 0; }
   pre.su-chlog { background: #05070b; border: 1px solid var(--border);
@@ -874,6 +878,7 @@
           <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
         </div>
         <div id="su-msg" class="msg"></div>
+        <div id="su-status" class="su-status">—</div>
         <label style="margin-top:10px">Update log</label>
         <pre class="logbox su-log" id="su-log">(no output yet)</pre>
       </div>
@@ -2027,13 +2032,25 @@ async function suPoll() {
   const si = $("#su-installed"), sl = $("#su-latest");
   if (si) si.textContent = r.installed_version || "\u2014";
   if (sl) sl.textContent = r.latest_version || "\u2014";
+  // clear, visible updater feedback: up-to-date vs update available
+  const avail = !!r.available;
+  const st = $("#su-status");
+  if (st) {
+    const v = r.installed_version || "?";
+    if (r.state === "error") { st.textContent = "Error \u2014 see log"; st.className = "su-status available"; }
+    else if (avail) { st.textContent = "Update available \u2192 " + (r.latest_version || "?"); st.className = "su-status available"; }
+    else if (r.state === "running" || r.state === "checking") { st.textContent = "Checking GitHub\u2026"; st.className = "su-status"; }
+    else if (r.installed_version) { st.textContent = "Up to date \u2014 on version " + v; st.className = "su-status uptodate"; }
+    else { st.textContent = "Ready \u2014 press Check for Updates"; st.className = "su-status"; }
+  }
   const cbtn = $("#su-check-btn"), ubtn = $("#su-update-btn");
   const busy = r.state === "running" || r.state === "checking";
   if (cbtn) cbtn.disabled = busy;
-  if (ubtn) ubtn.disabled = busy;
+  if (ubtn) { ubtn.disabled = busy || !avail; ubtn.title = avail ? "" : "Already on the latest version"; }
 
   const clbox = $("#su-chlog-box"), cl = $("#su-chlog"), nv = $("#su-new-ver");
-  if (r.changelog && r.changelog.trim()) {
+  // only show the changelog when there is actually a newer version
+  if (avail && r.changelog && r.changelog.trim()) {
     if (clbox) clbox.hidden = false;
     if (nv) nv.textContent = r.latest_version || "";
     if (cl) cl.textContent = r.changelog;
