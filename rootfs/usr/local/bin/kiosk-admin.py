@@ -29,7 +29,8 @@ Endpoints:
   GET    /api/updates/status   state + log tail of background apt runs
   POST   /api/updates/check    run `apt-get update` in the background
   POST   /api/updates/install  run `apt-get upgrade -y` in the background
-  GET    /api/selfupdate/status  installed vs latest GitHub release + log
+  GET    /api/selfupdate/status  installed vs latest GitHub release + log (+ installed commit)
+  GET    /api/selfupdate/commits recent commits from the update branch (sha, message, date, link)
   POST   /api/selfupdate/check   check for a newer GitHub release (no changes)
   POST   /api/selfupdate/update  pull latest files from GitHub, apply, restart
   GET    /api/logs             journalctl tail for a service unit
@@ -142,7 +143,7 @@ _SELFUPDATE = {
     "lock": threading.Lock(),
 }
 
-_GH_CACHE = {"tag": None, "body": None, "ts": 0.0}
+_GH_CACHE = {"tag": None, "body": None, "commits": None, "ts": 0.0}
 
 NOVNC_ROOT = "/usr/share/novnc"
 _NOVNC_TYPES = {".js": "text/javascript", ".css": "text/css",
@@ -354,6 +355,35 @@ def github_latest():
         _su_line(f"github unreachable: {e!r}")
     _GH_CACHE.update(tag=tag, body=body, ts=now)
     return tag, body
+
+
+def github_commits(limit=12):
+    """Recent commits from the repo branch self-update pulls from, cached ~2 min.
+    Returns a list of {sha, url, message, date}. Never raises -- offline = []."""
+    now = time.time()
+    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < 120 and _GH_CACHE.get("commits"):
+        return _GH_CACHE["commits"]
+    out = []
+    try:
+        req = urllib.request.Request(
+            GITHUB_API + "/commits?per_page=%d" % min(int(limit), 50),
+            headers={"Accept": "application/vnd.github+json",
+                     "User-Agent": "kiosk-admin"})
+        data = json.load(urllib.request.urlopen(req, timeout=10))
+        for c in (data or []):
+            cm = c.get("commit") or {}
+            au = cm.get("author") or {}
+            out.append({
+                "sha": (c.get("sha") or "")[:7],
+                "url": c.get("html_url")
+                       or GITHUB_API.replace("api.github.com/repos/", "github.com/") + "/commit/" + str(c.get("sha", "")),
+                "message": ((cm.get("message") or "").splitlines() or [""])[0].strip(),
+                "date": (au.get("date") or ""),
+            })
+    except Exception as e:  # noqa: BLE001
+        log(f"commits fetch failed: {e!r}")
+    _GH_CACHE["commits"] = out
+    return out
 
 
 def selfupdate_check():
@@ -1152,6 +1182,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_updates_status()
             elif path == "/api/selfupdate/status":
                 self.api_selfupdate_status()
+            elif path == "/api/selfupdate/commits":
+                self.api_selfupdate_commits()
             elif path == "/api/logs":
                 self.api_logs()
             elif path == "/api/processes":
@@ -2165,10 +2197,16 @@ class Handler(BaseHTTPRequestHandler):
             "latest_version": latest,
             "available": avail,
             "changelog": changelog,
+            "installed_commit": self._commit_hash(),
+            "installed_commit_url": (self._commit_hash()
+                and (GITHUB_API.replace("api.github.com/repos/", "github.com/") + "/commit/" + self._commit_hash())) or None,
             "stage": stage,
             "progress": progress,
             "log_tail": tail,
         })
+
+    def api_selfupdate_commits(self):
+        return self._json(200, {"commits": github_commits()})
 
     # ---------- logs viewer ----------
 
