@@ -393,6 +393,14 @@ for s in ssh cups lightdm NetworkManager kiosk-admin kiosk-provision \
         warn "could not enable $s"
     fi
 done
+# SSH is the admin access path — start it now, don't wait for the next boot.
+if systemctl enable --now ssh >/dev/null 2>&1; then
+    ok "ssh enabled and started (admin access on :22)"
+elif command -v sshd >/dev/null 2>&1; then
+    warn "ssh present but could not start — check: journalctl -u ssh"
+else
+    warn "openssh-server not found; admin SSH unavailable"
+fi
 # The legacy DHCP client would fight NetworkManager over the wired interface.
 systemctl disable dhcpcd5.service ifupdown.service 2>/dev/null || true
 
