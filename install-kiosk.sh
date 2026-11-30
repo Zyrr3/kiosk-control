@@ -445,14 +445,14 @@ if dpkg -s plymouth >/dev/null 2>&1; then
     printf '[Daemon]\nTheme=kiosk\n' > /etc/ptymouth/ptymouthd.conf
     command -v plymouth-set-default-theme >/dev/null 2>&1 \
         && plymouth-set-default-theme kiosk >/dev/null 2>&1 || true
-    ok "boot splash theme set to 'kiosk' (branded screen from power-on)"
+    ok "branded Plymouth theme installed (INACTIVE — not added to cmdline; see note)"
 
     # Kernel command line tuning for a headless kiosk display:
     #   * drop 'console=tty1'  -> kernel/console text never reaches the screen
     #     (serial0 stays, so SSH/serial debug still works); this is what stops the
     #     cyan boot text flashing on the display.
-    #   * ensure 'quiet splash' -> suppresses remaining log spam and lets Plymouth
-    #     show the branded boot image from power-on until the session takes over.
+    #   * ensure 'quiet' -> suppresses remaining log spam. We do NOT add 'splash': it
+    #     activates Plymouth, which crashes this build and panics the kernel.
     # cmdline.txt is NUL/newline separated; normalize to one token per line so the
     # RPi firmware converts newlines back to NULs at boot. Idempotent: safe to run
     # on an already-tuned system.
@@ -464,20 +464,12 @@ if dpkg -s plymouth >/dev/null 2>&1; then
         warn "no cmdline.txt found (not a bare-metal Pi?) — skipping boot console tuning"
     else
         # Split every separator (NUL/space/tab) onto its own line so each kernel
-        # arg is one token; drop the display console, then add quiet/splash only if
+        # arg is one token; drop the display console, then ensure quiet (no splash — it crashes Plymouth)
         # a matching token is not already present (idempotent).
         NEW="$(tr '\0' '\n' < "$CMDLINE" | tr ' \t' '\n\n' | sed 's/[[:space:]]*$//' | grep -vE '^console=tty1$' | grep -v '^$')"
-        printf '%s\n' "$NEW" | grep -qx 'splash' || NEW="$NEW"$'\n''splash'
         printf '%s\n' "$NEW" | grep -qx 'quiet'  || NEW="$NEW"$'\n''quiet'
         printf '%s\n' "$NEW" > "$CMDLINE.tmp" && mv "$CMDLINE.tmp" "$CMDLINE"
-        ok "cmdline tuned: dropped console=tty1, ensured quiet splash (no boot text on display)"
-    fi
-
-    if command -v update-initramfs >/dev/null 2>&1; then
-        heartbeat "rebuilding initramfs (Plymouth hook)" -- update-initramfs -u
-        ok "initramfs rebuilt — the splash will appear at next boot"
-    else
-        warn "update-initramfs not found — run it manually after install"
+        ok "cmdline tuned: dropped console=tty1, ensured quiet (Plymouth left inactive; no cyan text)"
     fi
 fi
 
