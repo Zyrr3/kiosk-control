@@ -29,10 +29,10 @@ Endpoints:
   GET    /api/updates/status   state + log tail of background apt runs
   POST   /api/updates/check    run `apt-get update` in the background
   POST   /api/updates/install  run `apt-get upgrade -y` in the background
-  GET    /api/selfupdate/status  installed vs latest GitHub release + log (+ installed commit)
+  GET    /api/selfupdate/status  available (commits ahead OR newer release) + commits_ahead list + log
   GET    /api/selfupdate/commits recent commits from the update branch (sha, message, date, link)
-  POST   /api/selfupdate/check   check for a newer GitHub release (no changes)
-  POST   /api/selfupdate/update  pull latest files from GitHub, apply, restart
+  POST   /api/selfupdate/check   detect commits ahead of installed build (+ newer release); no changes made
+  POST   /api/selfupdate/update  pull latest branch files (all commits ahead), apply, restart
   GET    /api/logs             journalctl tail for a service unit
   GET    /api/time             current time, timezone, NTP state + zone list
   POST   /api/time/set         {"timezone": "Europe/Stockholm"}
@@ -336,6 +336,16 @@ def selfupdate_installed_version():
         return _DEFAULT_VERSION
 
 
+def device_commit_hash():
+    """Short commit hash of the build currently on this device (the COMMIT file
+    written at deploy time, refreshed by a self-update). None if absent."""
+    try:
+        with open(os.path.join(WEB_ROOT, "COMMIT")) as f:
+            return (f.read().strip() or None)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def github_latest():
     """Latest release (tag + changelog) from GitHub, cached ~2 min. Returns
     (tag_name_or_None, body_or_None). Never raises -- offline = no update."""
@@ -386,33 +396,99 @@ def github_commits(limit=12):
     return out
 
 
+def github_head():
+    """Short sha of HEAD on the update branch. Never raises -- offline -> ''."""
+    try:
+        req = urllib.request.Request(GITHUB_API + "/commits?per_page=1",
+            headers={"Accept": "application/vnd.github+json",
+                     "User-Agent": "kiosk-admin"})
+        data = json.load(urllib.request.urlopen(req, timeout=10))
+        if data:
+            return (data[0].get("sha") or "")[:7]
+    except Exception as e:  # noqa: BLE001
+        log(f"head fetch failed: {e!r}")
+    return ""
+
+
+def commits_ahead(installed_sha, limit=50):
+    """Commits on the update branch newer than installed_sha, newest-first.
+    Walks from HEAD down and stops once installed_sha is reached. Returns []
+    when up to date or offline -- so every commit becomes an incremental
+    update the end user can pull."""
+    latest = github_head()
+    if not latest:
+        return []
+    if installed_sha and installed_sha == latest:
+        return []
+    ahead = []
+    for c in github_commits(limit):
+        # match on prefix so differing short-hash lengths still line up
+        if installed_sha and (c["sha"] == installed_sha or c["sha"].startswith(installed_sha) or installed_sha.startswith(c["sha"])):
+            break
+        ahead.append(c)
+    return ahead[:limit]
+
+
 def selfupdate_check():
     installed = selfupdate_installed_version()
+    installed_commit = device_commit_hash()
     with _SELFUPDATE["lock"]:
         _SELFUPDATE.update(stage="Checking GitHub…")
     tag, body = github_latest()
     latest = re.sub(r"^v", "", str(tag or ""))
+    ahead = commits_ahead(installed_commit)
+    commit_avail = bool(ahead)
+    release_avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
+    avail = commit_avail or release_avail
+    # changelog: list the pending commits (each is an incremental update);
+    # fall back to the release body when there are no commits ahead.
+    if commit_avail:
+        cl_lines = []
+        for c in ahead[:12]:
+            cl_lines.append("%s  %s" % (c["sha"], c["message"]))
+        changelog = "\n".join(cl_lines)
+    else:
+        changelog = body or ""
     with _SELFUPDATE["lock"]:
         _SELFUPDATE.update(installed_version=installed,
-                           latest_version=latest, changelog=body or "",
+                           latest_version=latest,
+                           installed_commit=installed_commit,
+                           commits_ahead=ahead[:12],
+                           changelog=changelog,
                            state="done", current=None, stage=None)
-    avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
-    _su_line(f"installed {installed or '?'}  latest {latest or 'unknown'}"
-             f"  ->  {'UPDATE AVAILABLE' if avail else 'up to date'}")
+    head = github_head()
+    if commit_avail:
+        verdict = "UPDATE AVAILABLE (%d commit(s))" % len(ahead)
+    elif release_avail:
+        verdict = "RELEASE UPDATE -> %s" % latest
+    else:
+        verdict = "up to date"
+    _su_line("installed %s (%s)  HEAD %s  ->  %s" % (
+        installed or "?", installed_commit or "unknown", head or "unknown", verdict))
     return {"installed": installed, "latest": latest, "available": avail}
 
 
 def selfupdate_apply():
-    """Download the latest release files, verify + back up + atomically swap
+    """Download the latest branch files, verify + back up + atomically swap
     each, syntax-check the new kiosk-admin.py before committing, then restart.
+    Applies commits ahead of the installed build (not just formal releases).
     Any failure leaves the previous files intact (best-effort rollback)."""
     _su_line("=== Kiosk update from GitHub started ===")
+    installed_version = selfupdate_installed_version()
+    installed_commit = device_commit_hash()
     tag, body = github_latest()
     latest = re.sub(r"^v", "", str(tag or ""))
-    if not latest:
-        _su_line("no release tag found on GitHub -- nothing to update")
+    latest_commit = github_head()
+    if not latest_commit:
+        _su_line("GitHub unreachable -- nothing to update")
         with _SELFUPDATE["lock"]:
             _SELFUPDATE.update(state="error", current="update")
+        return
+    release_avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed_version or "0")
+    if installed_commit == latest_commit and not release_avail:
+        _su_line("already on the latest commit (%s) -- nothing to update" % latest_commit)
+        with _SELFUPDATE["lock"]:
+            _SELFUPDATE.update(state="done", current="update", stage=None)
         return
     ts = int(time.time())
     tmpdir = f"/tmp/kiosk-su-{ts}"
@@ -470,18 +546,29 @@ def selfupdate_apply():
             with _SELFUPDATE["lock"]:
                 _SELFUPDATE.update(progress=[i + 1, n_files])
             _su_line(f"  installed {os.path.basename(dest)} ({len(data)} B)")
-        # reflect new version in config (preserve all other settings)
+        # reflect new release version in config (preserve all other settings)
         try:
             cfg = load_config()
             syssec = cfg.setdefault("system", {})
-            if syssec.get("version") != latest:
+            if latest and syssec.get("version") != latest:
                 syssec["version"] = latest
                 save_config(cfg)
                 _su_line(f"config version -> {latest}")
         except Exception as e:  # noqa: BLE001
             _su_line(f"note: could not bump config version: {e!r}")
+        # refresh the on-device commit marker so subsequent checks detect the new
+        # HEAD (and login/status show the right installed commit)
+        try:
+            with open(os.path.join(WEB_ROOT, "COMMIT"), "w") as f:
+                f.write(latest_commit + "\n")
+            _su_line(f"commit marker -> {latest_commit}")
+        except Exception as e:  # noqa: BLE001
+            _su_line(f"note: could not write COMMIT marker: {e!r}")
         with _SELFUPDATE["lock"]:
-            _SELFUPDATE.update(progress=[n_files, n_files], installed_version=latest, stage="Restarting services…")
+            _SELFUPDATE.update(progress=[n_files, n_files],
+                               installed_version=latest or None,
+                               installed_commit=latest_commit,
+                               stage="Restarting services…")
         _su_line(f"=== applied {len(applied)} file(s) \u2014 restarting kiosk-admin service \u2026")
         subprocess.call(["systemctl", "restart", "kiosk-admin"])
         _su_line("=== update complete ===")
@@ -1212,12 +1299,8 @@ class Handler(BaseHTTPRequestHandler):
     @staticmethod
     def _commit_hash():
         """Short git commit this build was deployed with. Written by the
-        deploy script at deploy time; absent on a self-updated box -> None."""
-        try:
-            with open(os.path.join(WEB_ROOT, "COMMIT")) as f:
-                return (f.read().strip() or None)
-        except Exception:  # noqa: BLE001
-            return None
+        deploy script at deploy time; refreshed by a self-update; absent -> None."""
+        return device_commit_hash()
 
     def _serve_admin(self):
         """Serve admin.html with the login footer filled from live values:
@@ -2189,13 +2272,18 @@ class Handler(BaseHTTPRequestHandler):
                 installed = selfupdate_installed_version()
             except Exception:  # noqa: BLE001
                 installed = None
-        avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
+        release_avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
+        ahead = _SELFUPDATE.get("commits_ahead")
+        if not ahead:
+            ahead = commits_ahead(self._commit_hash()) or []
+        avail = bool(ahead) or release_avail
         return self._json(200, {
             "state": state,
             "current": current,
             "installed_version": installed,
             "latest_version": latest,
             "available": avail,
+            "commits_ahead": ahead[:12],
             "changelog": changelog,
             "installed_commit": self._commit_hash(),
             "installed_commit_url": (self._commit_hash()
