@@ -929,6 +929,8 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_static("admin.html")
         elif path == "/demo":
             self._serve_static("demo.html")
+        elif path == "/about":
+            self._serve_static("about.html")
         elif path == "/boot-image":  # public — used by the splash page
             self.serve_boot_image()
         elif path.startswith("/fonts/"):  # public — bundled web fonts (offline-safe)
@@ -1527,6 +1529,10 @@ class Handler(BaseHTTPRequestHandler):
             browser_enabled = bool(load_config().get("kiosk", {}).get("enabled", True))
         except Exception:  # noqa: BLE001
             browser_enabled = True
+        try:
+            version = str((load_config().get("system") or {}).get("version", "2.0.0"))
+        except Exception:  # noqa: BLE001
+            version = "2.0.0"
         return self._json(200, {
             "uptime": out.strip(),
             "memory_bytes": mem,
@@ -1546,6 +1552,7 @@ class Handler(BaseHTTPRequestHandler):
             # dashboard metrics (Unraid-style status page)
             "metrics": metrics,
             "services": services,
+            "version": version,
         })
 
     def api_kiosk_restart(self):

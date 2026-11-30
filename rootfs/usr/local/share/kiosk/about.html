@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About — KIOSK Control</title>
+<style>
+  :root {
+    --bg: #0a101d; --panel: rgba(255,255,255,.045); --line: rgba(255,255,255,.10);
+    --blue: #4d8dff; --blue-soft: #7fb0ff; --green: #6fe3a5; --text: #eaf1ff; --muted: #93a5c9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.6 system-ui, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  header { display: flex; flex-direction: column; align-items: center; gap: 8px;
+    padding: 40px 24px 26px; border-bottom: 1px solid var(--line); text-align: center; }
+  .wordmark { font-size: 30px; font-weight: 800; letter-spacing: .28em;
+    background: linear-gradient(120deg, #eaf1ff 20%, var(--blue-soft) 60%, var(--blue));
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .tag { color: var(--muted); font-size: 12.5px; letter-spacing: .2em; text-transform: uppercase; font-weight: 600; }
+  main { max-width: 980px; margin: 0 auto; padding: 28px 24px 60px; display: flex; flex-direction: column; gap: 18px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; }
+  .card h3 { margin: 0 0 14px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
+    color: var(--blue-soft); font-weight: 700; display: flex; align-items: center; gap: 9px; }
+  .card h3 .ico { font-size: 15px; opacity: .9; }
+  p.lead { color: #cdd8ee; font-size: 15.5px; margin: 0; }
+  .version-row { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px;
+    background: rgba(77,141,255,.12); border: 1px solid rgba(77,141,255,.4);
+    color: var(--blue-soft); font-weight: 700; font-size: 14px; }
+  .meta { color: var(--muted); font-size: 13.5px; }
+  .stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px; margin: 0; padding: 0; list-style: none; }
+  .stack li { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px;
+    background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 10px; }
+  .stack li b { font-size: 14px; color: var(--text); }
+  .stack li span { font-size: 12.5px; color: var(--muted); }
+  .changelog { padding: 0; list-style: none; margin: 0; }
+  .changelog li { display: flex; gap: 12px; padding: 10px 0;
+    border-bottom: 1px dashed rgba(255,255,255,.07); font-size: 14px; }
+  .changelog li:last-child { border-bottom: none; }
+  .changelog .tag-new { color: var(--green); font-weight: 700; font-size: 12px;
+    letter-spacing: .08em; min-width: 64px; padding-top: 2px; }
+  footer { padding: 20px 24px 32px; text-align: center; color: var(--muted);
+    font-size: 12.5px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wordmark">KIOSK<small style="display:block;font-size:11px;letter-spacing:.2em;color:var(--muted);font-weight:600;-webkit-text-fill-color:initial;">ABOUT THIS SOFTWARE</small></div>
+  <div class="tag">Locked-down kiosk system for Raspberry Pi</div>
+</header>
+<main>
+  <section class="card">
+    <h3><span class="ico">&#128421;&#65039;</span>What is this?</h3>
+    <p class="lead">
+      KIOSK Control is a purpose-built, single-purpose appliance image for the Raspberry Pi. On boot
+      it logs in automatically, launches Chromium in fullscreen kiosk mode on top of a lightweight
+      Openbox desktop, and serves a password-protected web panel for monitoring and administration —
+      plus optional screen sharing over noVNC. It runs unattended, on a display, with nothing else reachable.
+    </p>
+    <div class="version-row">
+      <span class="pill" id="abt-version">Version 2.0.0</span>
+      <span class="meta">Made by <b>Daniel Bergstedt</b></span>
+    </div>
+  </section>
+  <section class="card">
+    <h3><span class="ico">&#128736;</span>Technology &amp; components</h3>
+    <ul class="stack">
+      <li><b>Raspberry Pi OS / Debian</b><span>The base operating system.</span></li>
+      <li><b>Chromium</b><span>Fullscreen kiosk browser (the displayed content).</span></li>
+      <li><b>Openbox + Xorg</b><span>Lightweight window manager and display server.</span></li>
+      <li><b>LightDM</b><span>Automatic login to the kiosk-auto session.</span></li>
+      <li><b>x11vnc + websockify</b><span>Optional live screen sharing (noVNC).</span></li>
+      <li><b>CUPS</b><span>Printing support for network and USB printers.</span></li>
+      <li><b>NetworkManager</b><span>Wi-Fi and wired network management.</span></li>
+      <li><b>Plymouth</b><span>Animated boot splash screen.</span></li>
+      <li><b>Python 3 (stdlib)</b><span>The admin web server — zero extra dependencies.</span></li>
+    </ul>
+  </section>
+  <section class="card">
+    <h3><span class="ico">&#128229;</span>Changelog — current release</h3>
+    <ul class="changelog" id="abt-changelog">
+      <li><span class="tag-new">v2.0.0</span><span>About and Demo split into separate pages; About lists software, version, components and release notes.</span></li>
+      <li><span class="tag-new">v2.0.0</span><span>Routable LAN IP shown on the demo and about pages — no more guessing the address.</span></li>
+      <li><span class="tag-new">v2.0.0</span><span>Installer now starts SSH at install time (not just next boot) for easier admin access.</span></li>
+      <li><span class="tag-new">v2.0.0</span><span>Dedicated <code>kiosk-auto</code> autologin user so existing accounts are never touched.</span></li>
+      <li><span class="tag-new">v2.0.0</span><span>Always-on display (no blanking) and installer progress reporting.</span></li>
+    </ul>
+  </section>
+  <section class="card">
+    <h3><span class="ico">&#128279;</span>Links</h3>
+    <div class="meta">
+      Source repository: <a href="https://github.com/Zyrr3/kiosk-distro" target="_blank" rel="noopener noreferrer">github.com/Zyrr3/kiosk-distro</a><br>
+      Admin panel runs on <code>:8080</code> &middot; demo at <code>/demo</code> &middot; this page at <code>/about</code>
+    </div>
+  </section>
+</main>
+<footer>
+  &COPY; <span id="abt-year"></span> Daniel Bergstedt &middot; KIOSK Control <span id="abt-foot-ver">2.0.0</span>
+</footer>
+<script>
+  (function () {
+    var v = "2.0.0";
+    fetch("/api/status", { cache: "no-store" })
+      .then(function (r) { return r.ok ? r.json() : null })
+      .then(function (d) { if (d && d.version) v = d.version; })
+      .catch(function () {})
+      .then(function () {
+        var el = document.getElementById("abt-version"); if (el) el.textContent = "Version " + v;
+        var fv = document.getElementById("abt-foot-ver"); if (fv) fv.textContent = v;
+      });
+    var y = document.getElementById("abt-year"); if (y) y.textContent = new Date().getFullYear();
+  })();
+</script>
+</body>
+</html>
