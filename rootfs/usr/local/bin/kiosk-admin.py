@@ -1124,7 +1124,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
-            self._serve_static("admin.html")
+            self._serve_admin()
         elif path == "/demo":
             self._serve_static("demo.html")
         elif path == "/about":
@@ -1174,6 +1174,35 @@ class Handler(BaseHTTPRequestHandler):
                 return self.ws_terminal()
             else:
                 self._json(404, {"error": "not found"})
+
+    # ---------- admin.html (version + commit injected) ----------
+
+    @staticmethod
+    def _commit_hash():
+        """Short git commit this build was deployed with. Written by the
+        deploy script at deploy time; absent on a self-updated box -> None."""
+        try:
+            with open(os.path.join(WEB_ROOT, "COMMIT")) as f:
+                return (f.read().strip() or None)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _serve_admin(self):
+        """Serve admin.html with the login footer filled from live values:
+        'v<version> &middot; <commit>'. Version comes from config.json on the
+        device; commit is read from the COMMIT file written at deploy time."""
+        fp = os.path.join(WEB_ROOT, "admin.html")
+        try:
+            with open(fp, "rb") as f:
+                data = f.read()
+        except Exception as e:  # noqa: BLE001
+            return self._json(500, {"error": "admin.html missing"})
+        version = "v" + str(selfupdate_installed_version())
+        commit = self._commit_hash() or ""
+        footer = "%s &middot; %s" % (version, commit) if commit else version
+        text = data.decode("utf-8").replace("{{FOOTER}}", footer)
+        self._send(200, text.encode("utf-8"),
+                   ctype="text/html; charset=utf-8")
 
     def _serve_static(self, name):
         fp = os.path.join(WEB_ROOT, name)

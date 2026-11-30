@@ -2,3 +2,6 @@ out/
 tools/*.log
 *.pyc
 __pycache__/
+
+# generated at deploy time (short commit hash for the login footer)
+rootfs/usr/local/share/kiosk/COMMIT
