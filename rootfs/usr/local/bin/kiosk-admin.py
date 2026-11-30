@@ -153,7 +153,7 @@ _NOVNC_TYPES = {".js": "text/javascript", ".css": "text/css",
 SPLASH_TEMPLATE = """<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kiosk</title>
+<title>Kiosk Control</title>
 <style>html,body{margin:0;height:100%;background:#0b0e14;overflow:hidden}
 img{display:block;width:100vw;height:100vh;object-fit:contain}</style>
 </head><body>
@@ -183,7 +183,7 @@ img{display:block;width:100vw;height:100vh;object-fit:contain}</style>
 SPLASH_DEFAULT_TEMPLATE = """<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Kiosk</title>
+<title>Kiosk Control</title>
 <style>
 html,body{margin:0;height:100%;background:#0a0e1a;overflow:hidden;
   font-family:'Inter Tight','Inter',system-ui,'Segoe UI',Arial,sans-serif}
@@ -1154,6 +1154,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_ethernet_get()
             elif path.startswith("/novnc/"):
                 self._serve_novnc(path[len("/novnc/"):])
+            elif path == "/api/vnc/status":
+                self.api_vnc_status()
             elif path == "/ws/terminal":
                 return self.ws_terminal()
             else:
@@ -1200,6 +1202,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.api_kiosk_restart()
             if path == "/api/services":
                 return self.api_services_set()
+            if path == "/api/vnc/token":
+                return self.api_vnc_token_set()
             if path == "/api/display/power":
                 return self.api_display_power()
             if path == "/api/boot-image":
@@ -1992,6 +1996,49 @@ class Handler(BaseHTTPRequestHandler):
         ext = os.path.splitext(fp)[1]
         self._send(200, data,
                    ctype=_NOVNC_TYPES.get(ext, "application/octet-stream"))
+
+    # ---------- noVNC optional view password ----------
+
+    def api_vnc_status(self):
+        tok_path = "/etc/kiosk/vnc.token"
+        gated = os.path.isfile(tok_path) and os.path.getsize(tok_path) > 0
+        token = ""
+        if gated:
+            try:
+                with open(tok_path) as f:
+                    token = f.read().strip()
+            except OSError:
+                token = ""
+        return self._json(200, {"gated": gated, "token": token})
+
+    def api_vnc_token_set(self):
+        body = self._read_json_body()
+        token = body.get("token")
+        if token is not None and not isinstance(token, str):
+            return self._json(400, {"error": "token must be a string"})
+        tok_path = "/etc/kiosk/vnc.token"
+        try:
+            os.makedirs("/etc/kiosk", exist_ok=True)
+            if token is None or token.strip() == "":
+                # blank -> open viewer (drop the gate)
+                try:
+                    os.remove(tok_path)
+                except FileNotFoundError:
+                    pass
+                gated = False
+            else:
+                with open(tok_path, "w") as f:
+                    f.write(token.strip() + "\n")
+                try:
+                    os.chmod(tok_path, 0o600)
+                except OSError:
+                    pass
+                gated = True
+        except OSError as e:
+            return self._json(500, {"error": f"could not write token: {e}"})
+        # apply; a brief VNC blip is acceptable when changing the view password
+        subprocess.call(["systemctl", "restart", "kiosk-vnc"])
+        return self._json(200, {"ok": True, "gated": gated})
 
     def api_screenshot(self):
         env = x_env()

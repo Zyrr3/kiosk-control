@@ -1,5 +1,5 @@
 [Plymouth Theme]
-Name=Kiosk
+Name=Kiosk Control
 Description=Fraktservice kiosk boot splash — full-screen branded image from power-on until LightDM takes over
 ModuleName=two-step
 

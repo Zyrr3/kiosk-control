@@ -490,7 +490,7 @@
 <!-- ================= LOGIN ================= -->
 <div id="login-view">
   <form class="login-card" id="login-form">
-    <div class="login-brand">KIOSK</div>
+    <div class="login-brand">KIOSK CONTROL</div>
     <div class="login-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9.5 18h5L16 20.5H8z"/></svg></div>
     <div class="login-name">Kiosk</div>
     <input type="password" id="login-pw" class="login-field" placeholder="Password" autocomplete="current-password">
@@ -837,6 +837,13 @@
         <a id="vnc-direct" href="#" target="_blank" rel="noopener"></a>
         <button class="btn secondary" onclick="copyVncLink()">Copy</button>
       </div>
+      <label style="margin-top:14px">View password <span class="muted" id="vnc-mode"></span></label>
+      <div class="btn-row" style="margin-top:6px">
+        <input type="password" id="vnc-pw" placeholder="set a password to gate the view (blank = open)" style="flex:1;min-width:0;background:#05070b;border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:#cfe3ff">
+        <button class="btn primary" onclick="setVncPassword()">Save</button>
+        <button class="btn secondary" onclick="clearVncPassword()">Clear</button>
+      </div>
+      <div id="vnc-msg" class="msg" style="margin-top:6px"></div>
       <iframe id="vnc-frame" class="vnc" title="live viewer"></iframe>
       <img id="shot-img" class="shot-img" hidden alt="screenshot">
       <div id="sc-msg" class="msg"></div>
@@ -1071,7 +1078,7 @@ function openPanel(name) {
   stopUpdPoll();
   if (name === "terminal") termConnect();
   else if (name === "updates") { updPoll(); suPoll(); }
-  else if (name === "remote") ensureVnc();
+  else if (name === "remote") { refreshVncMode(); ensureVnc(); }
   else if (name === "power") loadScheduleStatus();
   else if (name === "network") loadNetwork();
   else if (name === "logs") loadLogs();
@@ -2057,6 +2064,7 @@ async function startSelfUpdate(kind) {
 
 // ---------- screen tab ----------
 async function ensureVnc() {
+  await refreshVncMode();
   const f = $("#vnc-frame");
   // Always verify screen sharing is really up before (re)loading the viewer —
   // a stuck unit can look "active" while x11vnc is dead, and clicking this
@@ -2083,8 +2091,39 @@ async function ensureVnc() {
   f.src = vncUrl();
 }
 
+let VNC = { gated: false, token: "" };
+async function refreshVncMode() {
+  try {
+    const r = await api("/api/vnc/status");
+    VNC.gated = !!r.gated;
+    VNC.token = r.token || "";
+    const m = $("#vnc-mode");
+    if (m) m.textContent = VNC.gated ? "(gated — password required)" : "(open — no password)";
+  } catch (e) {}
+}
 function vncUrl() {
-  return `${location.protocol}//${location.hostname}:6080/vnc.html?autoconnect=true&resize=scale`;
+  let u = `${location.protocol}//${location.hostname}:6080/vnc.html?autoconnect=true&resize=scale`;
+  if (VNC.gated && VNC.token) u += "&token=" + encodeURIComponent(VNC.token);
+  return u;
+}
+async function setVncPassword() {
+  const pw = ($("#vnc-pw").value || "").trim();
+  try {
+    const r = await api("/api/vnc/token", { method: "POST", body: JSON.stringify({ token: pw }) });
+    if (!r.ok) return msg($("#vnc-msg"), r.error);
+    $("#vnc-pw").value = "";
+    msg($("#vnc-msg"), VNC.gated ? "View password set — viewers must enter it." : "View is open again (no password).", true);
+    await refreshVncMode();
+  } catch (e) { msg($("#vnc-msg"), e.message); }
+}
+async function clearVncPassword() {
+  $("#vnc-pw").value = "";
+  try {
+    const r = await api("/api/vnc/token", { method: "POST", body: JSON.stringify({ token: "" }) });
+    if (!r.ok) return msg($("#vnc-msg"), r.error);
+    msg($("#vnc-msg"), "View is open again (no password).", true);
+    await refreshVncMode();
+  } catch (e) { msg($("#vnc-msg"), e.message); }
 }
 
 async function copyVncLink() {
