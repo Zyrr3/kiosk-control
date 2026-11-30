@@ -136,6 +136,7 @@ _SELFUPDATE = {
     "installed_version": None,
     "latest_version": None,
     "changelog": "",
+    "progress": [0, 0],          # [done, total] during an apply
     "log": deque(maxlen=500),
     "lock": threading.Lock(),
 }
@@ -387,8 +388,11 @@ def selfupdate_apply():
     except OSError:
         pass
     applied = []
+    n_files = len(SU_FILES)
+    with _SELFUPDATE["lock"]:
+        _SELFUPDATE.update(progress=[0, n_files])
     try:
-        for rel, dest in SU_FILES:
+        for i, (rel, dest) in enumerate(SU_FILES):
             url = f"{GITHUB_RAW_BASE}/{rel}"
             _su_line(f"downloading {os.path.basename(dest)} \u2026")
             try:
@@ -426,6 +430,8 @@ def selfupdate_apply():
                 _su_line(f"  backed up -> {os.path.basename(bk)}")
             os.replace(newp, dest)
             applied.append(os.path.basename(dest))
+            with _SELFUPDATE["lock"]:
+                _SELFUPDATE.update(progress=[i + 1, n_files])
             _su_line(f"  installed {os.path.basename(dest)} ({len(data)} B)")
         # reflect new version in config (preserve all other settings)
         try:
@@ -437,11 +443,11 @@ def selfupdate_apply():
                 _su_line(f"config version -> {latest}")
         except Exception as e:  # noqa: BLE001
             _su_line(f"note: could not bump config version: {e!r}")
-        _su_line("applying changes \u2014 restarting kiosk-admin service \u2026")
-        subprocess.call(["systemctl", "restart", "kiosk-admin"])
-        _su_line(f"=== update complete ({len(applied)} file(s)) ===")
         with _SELFUPDATE["lock"]:
-            _SELFUPDATE.update(state="done", current="update")
+            _SELFUPDATE.update(progress=[n_files, n_files], installed_version=latest)
+        _su_line(f"=== applied {len(applied)} file(s) \u2014 restarting kiosk-admin service \u2026")
+        subprocess.call(["systemctl", "restart", "kiosk-admin"])
+        _su_line("=== update complete ===")
     except Exception as e:  # noqa: BLE001
         _su_line(f"ERROR \u2014 previous versions retained: {e!r}")
         for _, dest in SU_FILES:
@@ -2105,7 +2111,15 @@ class Handler(BaseHTTPRequestHandler):
             installed = _SELFUPDATE["installed_version"]
             latest = _SELFUPDATE["latest_version"]
             changelog = _SELFUPDATE["changelog"]
+            progress = _SELFUPDATE.get("progress", [0, 0])
             tail = list(_SELFUPDATE["log"])[-200:]
+        # when no check/apply has run yet (e.g. right after a restart), report the
+        # real installed version from config so the UI is never blank
+        if not installed:
+            try:
+                installed = selfupdate_installed_version()
+            except Exception:  # noqa: BLE001
+                installed = None
         avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
         return self._json(200, {
             "state": state,
@@ -2114,6 +2128,7 @@ class Handler(BaseHTTPRequestHandler):
             "latest_version": latest,
             "available": avail,
             "changelog": changelog,
+            "progress": progress,
             "log_tail": tail,
         })
 

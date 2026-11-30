@@ -463,6 +463,10 @@
     color: var(--muted); }
   .su-status.uptodate { color: var(--success); }
   .su-status.available { color: #ffd166; }
+  .su-bar-wrap { margin-top: 6px; display:flex; align-items:center; gap:8px; }
+  .su-bar { flex:1; min-width:0; height:6px; background: var(--border); border-radius:6px; overflow:hidden; }
+  .su-bar-fill { height:100%; width:0; background: linear-gradient(90deg,#4f8cff,#7cc4ff); transition:width .3s ease; }
+  .su-progress-txt { font-size:11px; color: var(--muted); white-space:nowrap; }
   .su-chlog-box { margin-top: 8px; }
   .su-chlog-box label { margin-top: 0; }
   pre.su-chlog { background: #05070b; border: 1px solid var(--border);
@@ -879,6 +883,10 @@
         </div>
         <div id="su-msg" class="msg"></div>
         <div id="su-status" class="su-status">—</div>
+        <div id="su-bar-wrap" class="su-bar-wrap" hidden>
+          <div class="su-bar"><div id="su-bar-fill" class="su-bar-fill"></div></div>
+          <span id="su-progress-txt" class="su-progress-txt"></span>
+        </div>
         <label style="margin-top:10px">Update log</label>
         <pre class="logbox su-log" id="su-log">(no output yet)</pre>
       </div>
@@ -2024,7 +2032,12 @@ function stopSuPoll() { if (suTimer) { clearInterval(suTimer); suTimer = null; }
 
 async function suPoll() {
   let r;
-  try { r = await api("/api/selfupdate/status"); } catch (e) { return; }
+  try { r = await api("/api/selfupdate/status"); }
+  catch (e) {
+    // transient disconnect (e.g. kiosk-admin restarting mid-update): retry quietly
+    setTimeout(suPoll, 1500);
+    return;
+  }
   const label = (r.state === "running" || r.state === "checking")
     ? (r.current || "working") : r.state;
   const badge = $("#su-badge");
@@ -2042,6 +2055,21 @@ async function suPoll() {
     else if (r.state === "running" || r.state === "checking") { st.textContent = "Checking GitHub\u2026"; st.className = "su-status"; }
     else if (r.installed_version) { st.textContent = "Up to date \u2014 on version " + v; st.className = "su-status uptodate"; }
     else { st.textContent = "Ready \u2014 press Check for Updates"; st.className = "su-status"; }
+  }
+  // install progress bar during an update
+  const bw = $("#su-bar-wrap"), bf = $("#su-bar-fill"), btxt = $("#su-progress-txt");
+  if (r.state === "running" && r.current === "update" && Array.isArray(r.progress)) {
+    const d = r.progress[0] || 0, t = r.progress[1] || 0;
+    if (bw) bw.hidden = false;
+    if (bf) bf.style.width = (t ? Math.round(d / t * 100) : 0) + "%";
+    if (btxt) btxt.textContent = "Installing " + d + " of " + t + " files" + (t ? " (" + Math.round(d / t * 100) + "%)" : "");
+  } else if (bw) { bw.hidden = true; }
+  // closure message that survives the service restart mid-update
+  const sel = $("#su-msg");
+  if (r.state === "done" && r.current === "update") {
+    if (sel) sel.textContent = "\u2713 Update complete \u2014 on version " + (r.installed_version || "?");
+  } else if (r.state === "error" && r.current === "update") {
+    if (sel) sel.textContent = "Update failed \u2014 see log above";
   }
   const cbtn = $("#su-check-btn"), ubtn = $("#su-update-btn");
   const busy = r.state === "running" || r.state === "checking";
