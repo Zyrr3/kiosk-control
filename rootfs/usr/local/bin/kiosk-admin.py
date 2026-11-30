@@ -29,6 +29,9 @@ Endpoints:
   GET    /api/updates/status   state + log tail of background apt runs
   POST   /api/updates/check    run `apt-get update` in the background
   POST   /api/updates/install  run `apt-get upgrade -y` in the background
+  GET    /api/selfupdate/status  installed vs latest GitHub release + log
+  POST   /api/selfupdate/check   check for a newer GitHub release (no changes)
+  POST   /api/selfupdate/update  pull latest files from GitHub, apply, restart
   GET    /api/logs             journalctl tail for a service unit
   GET    /api/time             current time, timezone, NTP state + zone list
   POST   /api/time/set         {"timezone": "Europe/Stockholm"}
@@ -70,6 +73,7 @@ import sys
 import termios
 import threading
 import time
+import urllib.request
 from collections import deque
 
 
@@ -86,6 +90,9 @@ WEB_ROOT = "/usr/local/share/kiosk"
 PORT = int(os.environ.get("KIOSK_ADMIN_PORT", "8080"))
 PBKDF2_ITERATIONS = 100_000
 TOKEN_TTL = 8 * 3600
+# default product version when config.json has no system.version (kept in sync
+# with the value api_status reports, so self-update detection stays consistent)
+_DEFAULT_VERSION = "2.0.0"
 
 # token -> expiry (in-memory; fine for a single-host kiosk)
 _TOKENS = {}
@@ -100,6 +107,40 @@ _UPDATES = {
     "log": deque(maxlen=400),
     "lock": threading.Lock(),
 }
+
+# ---------------------------------------------------------------------------
+# GitHub self-update (Kiosk Software section of the Updates tab) -- pulls the
+# latest release from the public repo, verifies + backs up + atomically swaps
+# each file, syntax-checks the new kiosk-admin.py, then restarts this service.
+# Dependency-free (urllib only); offline-safe (no update if GitHub unreachable).
+# ---------------------------------------------------------------------------
+GITHUB_API = "https://api.github.com/repos/Zyrr3/kiosk-distro"
+GITHUB_RAW_BASE = "https://raw.githubusercontent.com/Zyrr3/kiosk-distro/main"
+
+# repo-relative path -> device destination. config.json is intentionally NOT
+# listed so user settings survive an update.
+SU_FILES = [
+    ("rootfs/usr/local/share/kiosk/admin.html", "/usr/local/share/kiosk/admin.html"),
+    ("rootfs/usr/local/share/kiosk/about.html", "/usr/local/share/kiosk/about.html"),
+    ("rootfs/usr/local/share/kiosk/demo.html", "/usr/local/share/kiosk/demo.html"),
+    ("rootfs/usr/local/share/kiosk/boot-image.png", "/usr/local/share/kiosk/boot-image.png"),
+    ("rootfs/usr/local/share/kiosk/splash.png", "/usr/local/share/kiosk/splash.png"),
+    ("rootfs/usr/local/share/kiosk/fonts/inter.woff2", "/usr/local/share/kiosk/fonts/inter.woff2"),
+    ("rootfs/usr/local/share/kiosk/fonts/inter-tight.woff2", "/usr/local/share/kiosk/fonts/inter-tight.woff2"),
+    ("rootfs/usr/local/bin/kiosk-admin.py", "/usr/local/bin/kiosk-admin.py"),
+]
+
+_SELFUPDATE = {
+    "state": "idle",           # idle | checking | running | done | error
+    "current": None,           # "check" | "update"
+    "installed_version": None,
+    "latest_version": None,
+    "changelog": "",
+    "log": deque(maxlen=500),
+    "lock": threading.Lock(),
+}
+
+_GH_CACHE = {"tag": None, "body": None, "ts": 0.0}
 
 NOVNC_ROOT = "/usr/share/novnc"
 _NOVNC_TYPES = {".js": "text/javascript", ".css": "text/css",
@@ -268,6 +309,149 @@ def upgradable_packages(force=False):
         _UPDATES["up_ts"] = now
         _UPDATES["up_list"] = pkgs[:50]
     return pkgs[:50]
+
+
+def _su_line(line):
+    with _SELFUPDATE["lock"]:
+        _SELFUPDATE["log"].append(str(line))
+
+
+def _norm_ver(v):
+    """'v2.0.0-rc1' -> (2, 0, 0). Leading 'v'/non-digits tolerated."""
+    m = re.match(r"v?(\d+(?:\.\d+)*)", str(v or ""))
+    if not m:
+        return (0,)
+    parts = tuple(int(x) for x in m.group(1).split("."))
+    return parts + (0,) * (3 - len(parts))
+
+
+def selfupdate_installed_version():
+    try:
+        cfg = load_config()
+        return str(((cfg.get("system") or {}).get("version")) or _DEFAULT_VERSION)
+    except Exception:  # noqa: BLE001
+        return _DEFAULT_VERSION
+
+
+def github_latest():
+    """Latest release (tag + changelog) from GitHub, cached ~2 min. Returns
+    (tag_name_or_None, body_or_None). Never raises -- offline = no update."""
+    now = time.time()
+    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < 120:
+        return _GH_CACHE["tag"], _GH_CACHE["body"]
+    tag, body = None, ""
+    try:
+        req = urllib.request.Request(
+            GITHUB_API + "/releases/latest",
+            headers={"Accept": "application/vnd.github+json",
+                     "User-Agent": "kiosk-admin"})
+        d = json.load(urllib.request.urlopen(req, timeout=10))
+        tag = d.get("tag_name")
+        body = d.get("body") or ""
+    except Exception as e:  # noqa: BLE001
+        _su_line(f"github unreachable: {e!r}")
+    _GH_CACHE.update(tag=tag, body=body, ts=now)
+    return tag, body
+
+
+def selfupdate_check():
+    installed = selfupdate_installed_version()
+    tag, body = github_latest()
+    latest = re.sub(r"^v", "", str(tag or ""))
+    with _SELFUPDATE["lock"]:
+        _SELFUPDATE.update(installed_version=installed,
+                           latest_version=latest, changelog=body or "")
+    avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
+    _su_line(f"installed {installed or '?'}  latest {latest or 'unknown'}"
+             f"  ->  {'UPDATE AVAILABLE' if avail else 'up to date'}")
+    return {"installed": installed, "latest": latest, "available": avail}
+
+
+def selfupdate_apply():
+    """Download the latest release files, verify + back up + atomically swap
+    each, syntax-check the new kiosk-admin.py before committing, then restart.
+    Any failure leaves the previous files intact (best-effort rollback)."""
+    _su_line("=== Kiosk update from GitHub started ===")
+    tag, body = github_latest()
+    latest = re.sub(r"^v", "", str(tag or ""))
+    if not latest:
+        _su_line("no release tag found on GitHub -- nothing to update")
+        with _SELFUPDATE["lock"]:
+            _SELFUPDATE.update(state="error", current="update")
+        return
+    ts = int(time.time())
+    tmpdir = f"/tmp/kiosk-su-{ts}"
+    try:
+        os.makedirs(tmpdir, exist_ok=True)
+    except OSError:
+        pass
+    applied = []
+    try:
+        for rel, dest in SU_FILES:
+            url = f"{GITHUB_RAW_BASE}/{rel}"
+            _su_line(f"downloading {os.path.basename(dest)} \u2026")
+            try:
+                req = urllib.request.Request(
+                    url, headers={"User-Agent": "kiosk-admin"})
+                data = urllib.request.urlopen(req, timeout=30).read()
+            except Exception as e:  # noqa: BLE001
+                _su_line(f"  download failed: {e!r}")
+                raise
+            if not data or len(data) < 64:
+                _su_line(f"  skipping empty/small ({len(data)} B)")
+                continue
+            newp = dest + ".new"
+            with open(newp, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            # syntax-check python before committing it into place
+            if dest.endswith(".py"):
+                _su_line("  syntax-checking kiosk-admin.py \u2026")
+                chk = os.path.join(tmpdir, "kiosk-admin.check.py")
+                shutil.copy2(newp, chk)
+                rc = subprocess.call(["python3", "-m", "py_compile", chk])
+                if rc != 0:
+                    _su_line("  !! new kiosk-admin.py fails py_compile \u2014 aborting")
+                    try:
+                        os.remove(newp)
+                    except OSError:
+                        pass
+                    raise RuntimeError("new kiosk-admin.py failed syntax check")
+            # backup existing, then atomic replace
+            if os.path.isfile(dest):
+                bk = f"{dest}.bak.{ts}"
+                shutil.copy2(dest, bk)
+                _su_line(f"  backed up -> {os.path.basename(bk)}")
+            os.replace(newp, dest)
+            applied.append(os.path.basename(dest))
+            _su_line(f"  installed {os.path.basename(dest)} ({len(data)} B)")
+        # reflect new version in config (preserve all other settings)
+        try:
+            cfg = load_config()
+            syssec = cfg.setdefault("system", {})
+            if syssec.get("version") != latest:
+                syssec["version"] = latest
+                save_config(cfg)
+                _su_line(f"config version -> {latest}")
+        except Exception as e:  # noqa: BLE001
+            _su_line(f"note: could not bump config version: {e!r}")
+        _su_line("applying changes \u2014 restarting kiosk-admin service \u2026")
+        subprocess.call(["systemctl", "restart", "kiosk-admin"])
+        _su_line(f"=== update complete ({len(applied)} file(s)) ===")
+        with _SELFUPDATE["lock"]:
+            _SELFUPDATE.update(state="done", current="update")
+    except Exception as e:  # noqa: BLE001
+        _su_line(f"ERROR \u2014 previous versions retained: {e!r}")
+        for _, dest in SU_FILES:
+            p = dest + ".new"
+            if os.path.isfile(p):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+        with _SELFUPDATE["lock"]:
+            _SELFUPDATE.update(state="error", current="update")
 
 
 def log(msg):
@@ -952,6 +1136,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_outputs()
             elif path == "/api/updates/status":
                 self.api_updates_status()
+            elif path == "/api/selfupdate/status":
+                self.api_selfupdate_status()
             elif path == "/api/logs":
                 self.api_logs()
             elif path == "/api/processes":
@@ -1031,6 +1217,10 @@ class Handler(BaseHTTPRequestHandler):
                      "bash", "-c",
                      "export DEBIAN_FRONTEND=noninteractive;"
                      " apt-get upgrade -y"])
+            if path == "/api/selfupdate/check":
+                return self._start_selfupdate("check")
+            if path == "/api/selfupdate/update":
+                return self._start_selfupdate("update")
             if path == "/api/screenshot":
                 return self.api_screenshot()
             if path == "/api/time/set":
@@ -1530,9 +1720,9 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # noqa: BLE001
             browser_enabled = True
         try:
-            version = str((load_config().get("system") or {}).get("version", "2.0.0"))
+            version = str((load_config().get("system") or {}).get("version") or _DEFAULT_VERSION)
         except Exception:  # noqa: BLE001
-            version = "2.0.0"
+            version = _DEFAULT_VERSION
         return self._json(200, {
             "uptime": out.strip(),
             "memory_bytes": mem,
@@ -1845,6 +2035,38 @@ class Handler(BaseHTTPRequestHandler):
             "upgradable_count": len(upgradable),
             "upgradable": upgradable[:50],
             "reboot_required": os.path.exists("/var/run/reboot-required"),
+        })
+
+    # ---------- github self-update ----------
+
+    def _start_selfupdate(self, kind):
+        with _SELFUPDATE["lock"]:
+            if _SELFUPDATE["state"] == "running":
+                return self._json(409,
+                                  {"error": "a kiosk update is already running"})
+            _SELFUPDATE.update(state="running", current=kind)
+        target = selfupdate_check if kind == "check" else selfupdate_apply
+        threading.Thread(target=target, daemon=True).start()
+        log(f"selfupdate: started '{kind}'")
+        return self._json(200, {"ok": True, "state": "running"})
+
+    def api_selfupdate_status(self):
+        with _SELFUPDATE["lock"]:
+            state = _SELFUPDATE["state"]
+            current = _SELFUPDATE["current"]
+            installed = _SELFUPDATE["installed_version"]
+            latest = _SELFUPDATE["latest_version"]
+            changelog = _SELFUPDATE["changelog"]
+            tail = list(_SELFUPDATE["log"])[-200:]
+        avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
+        return self._json(200, {
+            "state": state,
+            "current": current,
+            "installed_version": installed,
+            "latest_version": latest,
+            "available": avail,
+            "changelog": changelog,
+            "log_tail": tail,
         })
 
     # ---------- logs viewer ----------

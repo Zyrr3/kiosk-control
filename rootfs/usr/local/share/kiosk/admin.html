@@ -447,6 +447,26 @@
   .pkg-chip.more { color: var(--muted); background: transparent; border-style: dashed; }
   .upd-log { max-height: 400px; }
 
+  /* github self-update (Kiosk Software) */
+  .su-box { background: rgba(79,139,255,.05); border: 1px solid var(--border);
+    border-radius: 14px; padding: 14px 16px; margin-bottom: 6px; }
+  .su-row { display: flex; align-items: center; gap: 14px; }
+  .su-ver { display: inline-flex; flex-direction: column; line-height: 1;
+    min-width: 0; }
+  .su-ver b { font-family: var(--font-head); font-size: 18px; color: #cfe3ff;
+    letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; }
+  .su-ver span { font-size: 9.5px; text-transform: uppercase; letter-spacing: .12em;
+    color: var(--muted); font-weight: 600; margin-top: 3px; }
+  .su-box .btn-row { margin-top: 12px; }
+  .su-chlog-box { margin-top: 8px; }
+  .su-chlog-box label { margin-top: 0; }
+  pre.su-chlog { background: #05070b; border: 1px solid var(--border);
+    border-radius: 14px; padding: 12px 14px; max-height: 260px; overflow: auto;
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;
+    color: #b9c6d8; white-space: pre-wrap; }
+  pre.su-log { max-height: 260px; }
+
   table.tbl { width: 100%; border-collapse: collapse; margin-top: 14px; }
   table.tbl th, table.tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
   table.tbl th { color: var(--muted); font-weight: 500; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
@@ -836,6 +856,26 @@
         <span class="state-badge idle" id="u-badge">idle</span></div>
       <p class="desc">Check for APT package updates, or install them all. Installs can take several minutes.</p>
 
+      <div class="su-box">
+        <div class="su-row">
+          <span class="su-ver"><b id="su-installed">&mdash;</b><span>installed</span></span>
+          <span class="su-ver"><b id="su-latest">&mdash;</b><span>latest &middot; GitHub</span></span>
+          <span class="state-badge idle" id="su-badge">idle</span>
+        </div>
+        <div class="btn-row">
+          <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">&#128094; Check for Updates</button>
+          <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
+        </div>
+        <div id="su-msg" class="msg"></div>
+        <label style="margin-top:10px">Update log</label>
+        <pre class="logbox su-log" id="su-log">(no output yet)</pre>
+      </div>
+
+      <div class="su-chlog-box" id="su-chlog-box" hidden>
+        <label>What's new in <span id="su-new-ver"></span></label>
+        <pre class="su-chlog" id="su-chlog"></pre>
+      </div>
+
       <div class="upd-grid">
         <div class="upd-left">
           <div class="upd-stats">
@@ -1030,7 +1070,7 @@ function openPanel(name) {
   termDisconnect();
   stopUpdPoll();
   if (name === "terminal") termConnect();
-  else if (name === "updates") updPoll();
+  else if (name === "updates") { updPoll(); suPoll(); }
   else if (name === "remote") ensureVnc();
   else if (name === "power") loadScheduleStatus();
   else if (name === "network") loadNetwork();
@@ -1964,6 +2004,55 @@ async function startUpdate(kind) {
     msg($("#u-msg"), kind === "check" ? "Checking for updates\u2026" : "Installing updates — this can take a few minutes.", true);
     updPoll();
   } catch (e) { msg($("#u-msg"), e.message); }
+}
+
+// ---------- github self-update ----------
+let suTimer = null;
+function stopSuPoll() { if (suTimer) { clearInterval(suTimer); suTimer = null; } }
+
+async function suPoll() {
+  let r;
+  try { r = await api("/api/selfupdate/status"); } catch (e) { return; }
+  const label = (r.state === "running" || r.state === "checking")
+    ? (r.current || "working") : r.state;
+  const badge = $("#su-badge");
+  if (badge) { badge.textContent = label; badge.className = "state-badge " + r.state; }
+  const si = $("#su-installed"), sl = $("#su-latest");
+  if (si) si.textContent = r.installed_version || "\u2014";
+  if (sl) sl.textContent = r.latest_version || "\u2014";
+  const cbtn = $("#su-check-btn"), ubtn = $("#su-update-btn");
+  const busy = r.state === "running" || r.state === "checking";
+  if (cbtn) cbtn.disabled = busy;
+  if (ubtn) ubtn.disabled = busy;
+
+  const clbox = $("#su-chlog-box"), cl = $("#su-chlog"), nv = $("#su-new-ver");
+  if (r.changelog && r.changelog.trim()) {
+    if (clbox) clbox.hidden = false;
+    if (nv) nv.textContent = r.latest_version || "";
+    if (cl) cl.textContent = r.changelog;
+  } else if (clbox) clbox.hidden = true;
+
+  const logEl = $("#su-log");
+  if (logEl) {
+    const nearBottom = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 80;
+    logEl.textContent = (r.log_tail || []).join("\n") || "(no output yet)";
+    if (nearBottom || r.state === "running" || r.state === "checking")
+      logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  setNotify("updates", busy);
+  if (busy) { if (!suTimer) suTimer = setInterval(suPoll, 1500); }
+  else stopSuPoll();
+}
+
+async function startSelfUpdate(kind) {
+  const path = kind === "check" ? "/api/selfupdate/check" : "/api/selfupdate/update";
+  try {
+    const r = await api(path, { method: "POST" });
+    if (!r.ok) return msg($("#su-msg"), r.error);
+    msg($("#su-msg"), kind === "check" ? "Checking GitHub\u2026" : "Updating from GitHub \u2014 this can take a minute.", true);
+    suPoll();
+  } catch (e) { msg($("#su-msg"), e.message); }
 }
 
 // ---------- screen tab ----------
