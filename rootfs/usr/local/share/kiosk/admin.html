@@ -74,6 +74,13 @@
   @media (prefers-color-scheme: light) { .topbar { background: rgba(244,247,252,.85); } }
   .brand { font-family: var(--font-head); font-size: 16px; letter-spacing: .02em; font-weight: 800; }
   .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .brand-sub { font-family: var(--font-body); font-size: 10.5px; font-weight: 500; letter-spacing: .09em;
+               color: var(--muted); text-transform: uppercase; margin-left: 10px; opacity: .85; vertical-align: middle; }
+  .github-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px !important; font-size: 13px; }
+  .github-link svg { flex: none; }
+  .ver-pill { font-family: var(--font-body); font-size: 11px; font-weight: 600;
+              letter-spacing: .02em; color: var(--muted); background: var(--elevated);
+              border: 1px solid var(--border); padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
   #topnav { display: flex; gap: 4px; margin-left: 10px; flex-wrap: wrap; align-items: center; }
   .nav-sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; flex: none; }
   #topnav button { background: none; border: 0; color: var(--muted); font-family: var(--font-head);
@@ -476,7 +483,7 @@
 <!-- ================= APP ================= -->
 <div id="app-view" hidden>
   <header class="topbar">
-    <div class="brand"><b>KIOSK</b> CONTROL</div>
+    <div class="brand"><b>KIOSK</b> CONTROL<span class="brand-sub">made by Zyrr3</span></div>
     <nav id="topnav">
       <button data-view="dashboard" class="active">Dashboard</button>
       <span class="nav-sep"></span>
@@ -496,6 +503,8 @@
       <button data-panel="logs">&#128220; Logs</button>
     </nav>
     <div class="top-right">
+      <span id="ver-pill" class="ver-pill">v2.0.0</span>
+      <a class="btn secondary github-link" href="https://github.com/Zyrr3/kiosk-distro" target="_blank" rel="noopener noreferrer" title="View source on GitHub"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8 0 3.54-2.29 6.53-5.47 7.59-.4.08-.55-.17-.55-.38 0-.19.01-.82.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg><span>Repo</span></a>
       <a class="btn secondary" href="/demo" target="_blank">About</a>
       <button class="btn secondary" onclick="logout()">Log out</button>
     </div>
@@ -932,12 +941,15 @@ async function loadConfig() {
   loadSchedule();
 }
 
+function stampVersion(){var v=(cfg&&cfg.system&&cfg.system.version)||"2.0.0";var el=$("#ver-pill");if(el)el.textContent="v"+v;}
+
 function showApp() {
   $("#login-view").hidden = true;
   $("#app-view").hidden = false;
   loadConfig().catch(e => msg($("#k-msg"), e.message));
   loadStatus();
   loadProcs();
+  stampVersion();
   startClock();
   startStatusPoll();
   loadTime();
