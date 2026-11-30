@@ -404,7 +404,11 @@ def github_head():
                      "User-Agent": "kiosk-admin"})
         data = json.load(urllib.request.urlopen(req, timeout=10))
         if data:
-            return (data[0].get("sha") or "")[:7]
+            sha = (data[0].get("sha") or "")[:7]
+            # keep the cached commit list fresh: a new HEAD invalidates it so
+            # commits_ahead() walks current history instead of a stale one
+            _GH_CACHE["commits"] = None
+            return sha
     except Exception as e:  # noqa: BLE001
         log(f"head fetch failed: {e!r}")
     return ""

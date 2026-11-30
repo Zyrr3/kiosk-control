@@ -112,6 +112,16 @@ elif [ ${#XRANDR_PARTS[@]} -gt 0 ]; then
     xrandr "${XRANDR_PARTS[@]}" 2>/dev/null || true
 fi
 
+# --- wait for the admin panel so the splash page loads immediately ---------
+# Chromium's first page is http://127.0.0.1:8080/splash. If it launches before
+# kiosk-admin is listening it shows a blank/error flash instead of the boot
+# screen. Break as soon as the panel answers (usually already up), so there is
+# no added delay in steady state.
+for _i in $(seq 1 20); do
+    if curl -s -o /dev/null --max-time 1 "http://127.0.0.1:${KIOSK_ADMIN_PORT:-8080}/api/status"; then break; fi
+    sleep 0.5
+done
+
 # --- launch Chromium in kiosk mode ----------------------------------------
 # Baseline flags tuned for a Raspberry Pi kiosk (low RAM, small /dev/shm,
 # no GPU driver headaches). Extra/override flags come from config.json

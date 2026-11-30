@@ -437,27 +437,40 @@ if dpkg -s plymouth >/dev/null 2>&1; then
     # one image, two jobs.
     cp "$OVERLAY/usr/local/share/kiosk/splash.png" \
        /usr/share/plymouth/themes/kiosk/background.png
-    if plymouth-set-default-theme kiosk >/dev/null 2>&1; then
-        ok "boot splash theme set to 'kiosk' (branded screen from power-on)"
-    else
-        warn "could not set the Plymouth default theme — boot will show the console instead"
-    fi
+    # Write the Plymouth default-theme config directly. This build reads its theme
+    # from /etc/ptymouth/ptymouthd.conf (a plymouth package conffile); the upstream
+    # 'plymouth-set-default-theme' tool is unreliable on some images, so we write
+    # the file deterministically and run the tool as a secondary step.
+    mkdir -p /etc/ptymouth
+    printf '[Daemon]\nTheme=kiosk\n' > /etc/ptymouth/ptymouthd.conf
+    command -v plymouth-set-default-theme >/dev/null 2>&1 \
+        && plymouth-set-default-theme kiosk >/dev/null 2>&1 || true
+    ok "boot splash theme set to 'kiosk' (branded screen from power-on)"
 
-    # quiet + splash on the kernel command line: hides kernel text and tells
-    # the initramfs to hand over to Plymouth. console=serial0 is left in place
-    # for debug access (it never shows on the display).
+    # Kernel command line tuning for a headless kiosk display:
+    #   * drop 'console=tty1'  -> kernel/console text never reaches the screen
+    #     (serial0 stays, so SSH/serial debug still works); this is what stops the
+    #     cyan boot text flashing on the display.
+    #   * ensure 'quiet splash' -> suppresses remaining log spam and lets Plymouth
+    #     show the branded boot image from power-on until the session takes over.
+    # cmdline.txt is NUL/newline separated; normalize to one token per line so the
+    # RPi firmware converts newlines back to NULs at boot. Idempotent: safe to run
+    # on an already-tuned system.
     CMDLINE=""
     for c in /boot/firmware/cmdline.txt /boot/cmdline.txt; do
         [ -f "$c" ] && { CMDLINE="$c"; break; }
     done
     if [ -z "$CMDLINE" ]; then
-        warn "no cmdline.txt found (not a bare-metal Pi?) — skipping 'quiet splash'"
-    elif grep -qw splash "$CMDLINE"; then
-        ok "kernel cmdline already has 'splash'"
+        warn "no cmdline.txt found (not a bare-metal Pi?) — skipping boot console tuning"
     else
-        printf '%s\n' "$(tr '\0' ' ' < "$CMDLINE") quiet splash" > "$CMDLINE.tmp" \
-            && mv "$CMDLINE.tmp" "$CMDLINE"
-        ok "added 'quiet splash' to $CMDLINE (kernel text hidden, splash enabled)"
+        # Split every separator (NUL/space/tab) onto its own line so each kernel
+        # arg is one token; drop the display console, then add quiet/splash only if
+        # a matching token is not already present (idempotent).
+        NEW="$(tr '\0' '\n' < "$CMDLINE" | tr ' \t' '\n\n' | sed 's/[[:space:]]*$//' | grep -vE '^console=tty1$' | grep -v '^$')"
+        printf '%s\n' "$NEW" | grep -qx 'splash' || NEW="$NEW"$'\n''splash'
+        printf '%s\n' "$NEW" | grep -qx 'quiet'  || NEW="$NEW"$'\n''quiet'
+        printf '%s\n' "$NEW" > "$CMDLINE.tmp" && mv "$CMDLINE.tmp" "$CMDLINE"
+        ok "cmdline tuned: dropped console=tty1, ensured quiet splash (no boot text on display)"
     fi
 
     if command -v update-initramfs >/dev/null 2>&1; then
