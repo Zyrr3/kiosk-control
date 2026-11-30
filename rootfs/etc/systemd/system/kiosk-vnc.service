@@ -1,0 +1,16 @@
+[Unit]
+Description=Kiosk screen sharing (x11vnc + noVNC websockify)
+After=lightdm.service dbus.service network.target
+Wants=dbus.service
+
+[Service]
+User=kiosk-auto
+Group=kiosk-auto
+Environment=DISPLAY=:0 XAUTHORITY=/home/kiosk-auto/.Xauthority
+ExecStartPre=/bin/sleep 5
+ExecStart=/usr/local/bin/kiosk-vnc.sh
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

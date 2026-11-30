@@ -1,0 +1,2226 @@
+#!/usr/bin/env python3
+"""Kiosk admin web panel.
+
+Stdlib-only HTTP server exposing a password-protected JSON API and a small
+HTML UI for configuring the kiosk: target URL, display settings, network
+printers (CUPS), and system status. Runs as root via systemd; all state
+lives in /etc/kiosk/config.json (single source of truth).
+
+Endpoints:
+  GET    /                     admin UI (admin.html)
+  GET    /demo                 demo kiosk page used for testing
+  POST   /api/login            {"password": "..."}          -> session cookie
+  POST   /api/logout           invalidate session
+  GET    /api/config           current configuration
+  PUT    /api/config           deep-merge update of one section:
+                               {"section": "kiosk", "value": {...}}
+  GET    /api/status           uptime, memory, browser state, printers
+  POST   /api/kiosk/restart    kill chromium; session loop relaunches it
+  GET    /api/printers         list CUPS printers
+  POST   /api/printers/add     {"name": "...", "uri": "ipp://..."}
+  DELETE /api/printers/<n>     remove printer
+  POST   /api/printers/test    {"name": "..."}              send test page
+  PUT    /api/password         {"current": "...", "new": "..."}
+  GET    /api/outputs          xrandr outputs + available modes (multi-monitor)
+  POST   /api/system/reboot    reboot the host
+  POST   /api/system/shutdown  power off the host
+  GET    /novnc/<path>         noVNC client files (Screen tab, auth-gated)
+  POST   /api/screenshot       PNG capture of the live X display (scrot)
+  GET    /api/updates/status   state + log tail of background apt runs
+  POST   /api/updates/check    run `apt-get update` in the background
+  POST   /api/updates/install  run `apt-get upgrade -y` in the background
+  GET    /api/logs             journalctl tail for a service unit
+  GET    /api/time             current time, timezone, NTP state + zone list
+  POST   /api/time/set         {"timezone": "Europe/Stockholm"}
+  POST   /api/time/sync        force an NTP clock sync now
+  GET    /api/system/ssh       sshd enabled/active state
+  POST   /api/system/ssh       {"enabled": true|false} toggle sshd
+  GET    /api/config/download  full config.json as a file attachment
+  POST   /api/config/upload    restore a previously downloaded config
+  GET    /api/network          interfaces, active connection, IPv4, gateway, DNS
+  POST   /api/network/wifi/scan     fresh Wi-Fi scan (nmcli)
+  POST   /api/network/wifi/connect  {"ssid": "...", "password": "..."}
+  POST   /api/network/wifi/disconnect  {"ssid": "..."} drop the link
+  DELETE /api/network/wifi/<name>     remove a saved Wi-Fi profile
+  GET    /api/network/ethernet        current wired mode + settings
+  POST   /api/network/ethernet        {"mode": "dhcp"|"static", ...}
+  GET    /api/schedule         schedule config + scheduler daemon status
+  POST   /api/display/power    {"state": "on"|"off"} turn the display on/off now
+  GET    /boot-image           current boot image (splash screen), public
+  GET    /splash?url=...       fullscreen boot image that redirects to url,
+                               public — loaded by chromium at kiosk start
+  POST   /api/boot-image       upload a PNG/JPEG splash + login-screen image
+  WS     /ws/terminal          interactive bash over WebSocket (auth cookie)
+"""
+
+import base64
+import fcntl
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import termios
+import threading
+import time
+from collections import deque
+
+
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, unquote, parse_qs
+
+# shared pool for fanning out independent subprocess calls — keeps /api/status
+# well under the dashboard poll interval even on slow (emulated) hardware
+_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="kiosk")
+
+CONFIG_PATH = "/etc/kiosk/config.json"
+WEB_ROOT = "/usr/local/share/kiosk"
+PORT = int(os.environ.get("KIOSK_ADMIN_PORT", "8080"))
+PBKDF2_ITERATIONS = 100_000
+TOKEN_TTL = 8 * 3600
+
+# token -> expiry (in-memory; fine for a single-host kiosk)
+_TOKENS = {}
+_LOGIN_ATTEMPTS = []  # timestamps of failed logins (rate limit)
+
+# ---------------------------------------------------------------------------
+# Background apt operations (Updates tab) — one at a time, streamed to a log
+# ---------------------------------------------------------------------------
+_UPDATES = {
+    "state": "idle",           # idle | running | done | error
+    "current": None,           # "update" | "upgrade"
+    "log": deque(maxlen=400),
+    "lock": threading.Lock(),
+}
+
+NOVNC_ROOT = "/usr/share/novnc"
+_NOVNC_TYPES = {".js": "text/javascript", ".css": "text/css",
+                ".png": "image/png", ".gif": "image/gif",
+                ".svg": "image/svg+xml", ".html": "text/html",
+                ".json": "application/json"}
+
+# Splash page shown at kiosk start when a boot image is configured: the
+# image fullscreen, redirecting to the real URL as soon as it answers.
+SPLASH_TEMPLATE = """<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiosk</title>
+<style>html,body{margin:0;height:100%;background:#0b0e14;overflow:hidden}
+img{display:block;width:100vw;height:100vh;object-fit:contain}</style>
+</head><body>
+<img src="__IMG__" alt="">
+<script>
+(function () {
+  var target = "__URL__";
+  var waitMs = __WAIT_MS__;
+  var deadline = Date.now() + waitMs;
+  function go() { window.location.replace(target); }
+  // Redirect as soon as the kiosk site answers, or when the wait time is
+  // up — whichever comes first.
+  var timer = setInterval(function () {
+    if (Date.now() >= deadline) { clearInterval(timer); go(); return; }
+    fetch(target, { cache: "no-store" })
+      .then(function (r) {
+        if (r.ok || r.status === 405) { clearInterval(timer); go(); }
+      }).catch(function () {});
+  }, 750);
+})();
+</script></body></html>"""
+
+# Built-in splash screen (design "A": centered logo + wordmark + progress bar).
+# Shown at startup when no custom boot image is uploaded. The bar animates for
+# ~3.5 s, the page polls the kiosk URL in the background, and as soon as both
+# are done it fades out and hands over to the real page.
+SPLASH_DEFAULT_TEMPLATE = """<!doctype html>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiosk</title>
+<style>
+html,body{margin:0;height:100%;background:#0a0e1a;overflow:hidden;
+  font-family:'Inter Tight','Inter',system-ui,'Segoe UI',Arial,sans-serif}
+#stage{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;transition:opacity .45s ease}
+.glow{position:absolute;left:50%;top:42%;width:min(900px,120vw);height:760px;
+  transform:translate(-50%,-50%);pointer-events:none;
+  background:radial-gradient(closest-side,rgba(79,139,255,.30),
+    rgba(34,211,238,.10) 55%,transparent 78%)}
+.mark{width:96px;height:96px;margin-bottom:34px;animation:rise .8s ease both}
+.wordmark{font-size:clamp(34px,4vw,46px);font-weight:700;letter-spacing:.22em;
+  text-indent:.22em;color:#e8ecf7;animation:rise .8s .1s ease both}
+.status{margin-top:14px;font-size:19px;color:#8b94ad;
+  animation:rise .8s .2s ease both}
+.barwrap{position:relative;margin-top:clamp(90px,16vh,150px);width:min(220px,40vw);
+  height:6px;border-radius:3px;background:#232c44;animation:rise .8s .3s ease both}
+#fill{position:absolute;left:0;top:0;height:100%;width:0%;border-radius:3px;
+  background:linear-gradient(90deg,#4f8bff,#22d3ee)}
+#dot{position:absolute;top:50%;left:0%;width:14px;height:14px;margin:-7px 0 0 -7px;
+  border-radius:50%;background:#22d3ee;box-shadow:0 0 12px rgba(34,211,238,.8)}
+.foot{position:absolute;bottom:44px;left:0;right:0;text-align:center;
+  font-size:13px;letter-spacing:.15em;color:#8b94ad}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+</style>
+</head><body>
+<div id="stage">
+  <div class="glow"></div>
+  <svg class="mark" viewBox="0 0 96 96" aria-hidden="true">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f8bff"/><stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient></defs>
+    <rect width="96" height="96" rx="24" fill="url(#g)"/>
+    <g stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round">
+      <rect x="26" y="28" width="44" height="30" rx="5"/>
+      <line x1="48" y1="64" x2="48" y2="72"/>
+      <line x1="35" y1="72" x2="61" y2="72"/>
+    </g>
+  </svg>
+  <div class="wordmark">KIOSK</div>
+  <div class="status" id="status">Starting up&hellip;</div>
+  <div class="barwrap"><div id="fill"></div><div id="dot"></div></div>
+  <div class="foot">__HOSTNAME__ &middot; v1.0</div>
+</div>
+<script>
+(function () {
+  var target = "__URL__";
+  var waitMs = __WAIT_MS__;
+  var MIN_SHOW = 3500;                 // let the bar animation finish
+  var deadline = Math.max(waitMs, MIN_SHOW);
+  var start = Date.now();
+  var ready = false;
+
+  function go() {
+    document.getElementById("status").textContent = "Ready";
+    document.getElementById("stage").style.opacity = "0";
+    setTimeout(function () { window.location.replace(target); }, 450);
+  }
+
+  // Poll the kiosk page in the background; remember when it answers.
+  var poll = setInterval(function () {
+    fetch(target, { cache: "no-store" })
+      .then(function (r) { if (r.ok || r.status === 405) ready = true; })
+      .catch(function () {});
+  }, 750);
+
+  // Animate the progress bar with a gentle ease-in-out.
+  var fill = document.getElementById("fill");
+  var dot = document.getElementById("dot");
+  function ease(t) { return t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2; }
+  (function frame() {
+    var p = Math.min(1, (Date.now() - start) / MIN_SHOW);
+    var w = ease(p) * 100;
+    fill.style.width = w + "%";
+    dot.style.left = w + "%";
+    if (p < 1) requestAnimationFrame(frame);
+  })();
+
+  // Hand over once the animation is done AND the page answers — or force it
+  // after a hard cap in case the site never responds.
+  var nav = setInterval(function () {
+    var elapsed = Date.now() - start;
+    if (elapsed >= deadline && ready) { clearInterval(poll); clearInterval(nav); go(); }
+    else if (elapsed >= deadline + 20000) { clearInterval(poll); clearInterval(nav); go(); }
+  }, 250);
+})();
+</script></body></html>"""
+
+
+def _updates_line(line):
+    with _UPDATES["lock"]:
+        _UPDATES["log"].append(line)
+
+
+def _run_apt_bg(kind, cmd):
+    """Run an apt command in the background, streaming output to the log."""
+    _UPDATES.update(state="running", current=kind)
+    _updates_line("$ " + " ".join(cmd))
+    rc = -1
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, bufsize=1)
+        for line in p.stdout:
+            _updates_line(line.rstrip("\n"))
+        rc = p.wait()
+    except Exception as e:  # noqa: BLE001
+        _updates_line(f"error: {e!r}")
+    with _UPDATES["lock"]:
+        _UPDATES.update(state="done" if rc == 0 else "error")
+    _updates_line(f"[exit code {rc}]")
+
+
+def upgradable_packages(force=False):
+    """Upgradable package list, cached for 60 s while idle/done so status
+    polling does not re-run apt on every request (slow under emulation)."""
+    now = time.time()
+    if not force and _UPDATES["state"] in ("idle", "done") \
+            and now - _UPDATES.get("up_ts", 0) < 60:
+        return _UPDATES.get("up_list", [])
+    rc, out = run(["apt", "list", "--upgradable"])
+    pkgs = [l.split("/")[0] for l in out.splitlines() if l.endswith("[upgradable]")] \
+        if rc == 0 else []
+    with _UPDATES["lock"]:
+        _UPDATES["up_ts"] = now
+        _UPDATES["up_list"] = pkgs[:50]
+    return pkgs[:50]
+
+
+def log(msg):
+    print(f"[kiosk-admin] {msg}", flush=True)
+
+
+def load_config():
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+        return json.load(f)
+
+
+def save_config(cfg):
+    tmp = CONFIG_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, CONFIG_PATH)
+
+
+def hash_password(password, salt):
+    return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(),
+                               PBKDF2_ITERATIONS).hex()
+
+
+def check_password(cfg, password):
+    auth = cfg.get("auth", {})
+    expected = auth.get("password_hash", "")
+    salt = auth.get("salt", "")
+    if not expected or not salt:
+        return False
+    actual = hash_password(password, salt)
+    return hmac.compare_digest(actual, expected)
+
+
+def run(cmd, **kw):
+    """Run a command, return (rc, stdout+stderr). Never raises."""
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, **kw)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except Exception as e:  # noqa: BLE001
+        return -1, str(e)
+
+
+_X_ENV_CACHE = None
+
+
+def x_env():
+    """Environment for talking to the kiosk's X server.
+
+    The autologin account is configurable (install-kiosk.sh KIOSK_USER), so
+    read it from the LightDM config instead of hardcoding a home directory —
+    xrandr/xset/scrot keep working no matter which user runs the session.
+    """
+    global _X_ENV_CACHE
+    if _X_ENV_CACHE is None:
+        user = "kiosk-auto"
+        try:
+            with open("/etc/lightdm/lightdm.conf.d/10-kiosk.conf") as f:
+                for line in f:
+                    if line.startswith("autologin-user="):
+                        user = line.split("=", 1)[1].strip() or user
+                        break
+        except OSError:
+            pass
+        _X_ENV_CACHE = dict(os.environ, DISPLAY=":0",
+                            XAUTHORITY=f"/home/{user}/.Xauthority")
+    return _X_ENV_CACHE
+
+
+ROT_NAMES = {0: "normal", 90: "right", 180: "inverted", 270: "left"}
+
+
+def parse_xrandr(query_out):
+    """Parse `xrandr --query` output into per-output info.
+
+    Returns {name: {"connected": bool, "current": [w, h] | None,
+                    "modes": [{"mode", "preferred", "rates": [...]}, ...]}}
+    """
+    outputs = {}
+    current = None
+    for line in query_out.splitlines():
+        m = re.match(r"^\s*(\S+)\s+(connected|disconnected)", line)
+        if m:
+            name, state = m.group(1), m.group(2)
+            info = {"connected": state == "connected", "current": None,
+                    "modes": []}
+            cm = re.search(r"(\d+)x(\d+)\+(\d+)\+(\d+)", line)
+            if cm:
+                info["current"] = [int(cm.group(1)), int(cm.group(2))]
+            outputs[name] = info
+            current = name
+            continue
+        if current is None or not outputs[current]["connected"]:
+            continue
+        parts = line.strip().split(None, 1)
+        if len(parts) != 2:
+            continue
+        mode_name, rest = parts[0], parts[1]
+        rates = [float(x) for x in re.findall(r"\d+\.\d+", rest)]
+        if not rates:
+            continue
+        outputs[current]["modes"].append({
+            "mode": mode_name,
+            "preferred": "*" in rest,
+            "rates": sorted(set(rates), reverse=True),
+        })
+    return outputs
+
+
+def xrandr_apply(display_cfg):
+    """Apply per-output display settings on the live X session (best effort).
+
+    Accepts {"outputs": {name: {enabled, resolution, refresh_rate,
+    rotation, pos}}, ...}. Falls back to the legacy single-display fields for
+    the first connected output when no outputs map is present. Enabled
+    outputs without an explicit [x, y] position are laid out left-to-right.
+    """
+    env = x_env()
+    rc, out = run(["xrandr", "--query"], env=env)
+    if rc != 0:
+        return False, "no active X session (display apply skipped)"
+    outputs = parse_xrandr(out)
+    connected = [n for n in outputs if outputs[n]["connected"]]
+    if not connected:
+        return False, "no connected display found"
+
+    cfg_outputs = display_cfg.get("outputs")
+    if not isinstance(cfg_outputs, dict) or not cfg_outputs:
+        # legacy single-display config -> apply to first connected output
+        cfg_outputs = {connected[0]: {
+            "enabled": True,
+            "resolution": display_cfg.get("resolution", "1920x1080"),
+            "refresh_rate": display_cfg.get("refresh_rate", 60),
+            "rotation": display_cfg.get("rotation", 0),
+        }}
+
+    # config order first (stable layout), then any unconfigured outputs
+    ordered = [n for n in cfg_outputs if n in connected] + \
+              [n for n in connected if n not in cfg_outputs]
+
+    cmd = ["xrandr"]
+    cursor_x = 0
+    for name in ordered:
+        o = cfg_outputs.get(name) or {}
+        if not bool(o.get("enabled", True)):
+            cmd += ["--output", name, "--off"]
+            continue
+        res = str(o.get("resolution") or "1920x1080")
+        rate = int(o.get("refresh_rate") or 60)
+        rot = ROT_NAMES.get(int(o.get("rotation") or 0), "normal")
+        pos = o.get("pos")
+        if isinstance(pos, (list, tuple)) and len(pos) == 2:
+            cmd += ["--output", name, "--mode", res, "--rate", str(rate),
+                    "--rotate", rot,
+                    "--pos", f"{int(pos[0])}x{int(pos[1])}"]
+        else:
+            cmd += ["--output", name, "--mode", res, "--rate", str(rate),
+                    "--rotate", rot]
+            try:
+                w, h = (int(v) for v in res.split("x"))
+            except ValueError:
+                w = h = 0
+            cursor_x += h if int(o.get("rotation") or 0) % 180 else w
+    rc, out = run(cmd, env=env)
+    return rc == 0, out.strip()
+
+
+# ---------------------------------------------------------------------------
+# Minimal RFC6455 WebSocket support (stdlib only) for /ws/terminal
+# ---------------------------------------------------------------------------
+
+_WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+
+def _recv_exact(sock, n):
+    buf = b""
+    while len(buf) < n:
+        chunk = sock.recv(n - len(buf))
+        if not chunk:
+            return None
+        buf += chunk
+    return buf
+
+
+def ws_read_frame(sock):
+    """Read one client frame. Returns (opcode, payload); (None, None) on EOF."""
+    header = _recv_exact(sock, 2)
+    if header is None:
+        return None, None
+    opcode = header[0] & 0x0F
+    masked = bool(header[1] & 0x80)
+    length = header[1] & 0x7F
+    if length == 126:
+        ext = _recv_exact(sock, 2)
+        if ext is None:
+            return None, None
+        length = int.from_bytes(ext, "big")
+    elif length == 127:
+        ext = _recv_exact(sock, 8)
+        if ext is None:
+            return None, None
+        length = int.from_bytes(ext, "big")
+    if length > (1 << 20):  # sanity cap for a terminal stream
+        raise ConnectionError("frame too large")
+    mask = _recv_exact(sock, 4) if masked else b""
+    payload = _recv_exact(sock, length) if length else b""
+    if payload is None:
+        return None, None
+    if masked and payload:
+        payload = bytes(c ^ mask[i % 4] for i, c in enumerate(payload))
+    return opcode, payload
+
+
+def ws_write_frame(sock, data, opcode=0x1):
+    header = bytearray([0x80 | (opcode & 0x0F)])
+    n = len(data)
+    if n < 126:
+        header.append(n)
+    elif n < 65536:
+        header.append(126)
+        header += n.to_bytes(2, "big")
+    else:
+        header.append(127)
+        header += n.to_bytes(8, "big")
+    sock.sendall(bytes(header) + data)
+
+
+def ws_handshake(handler):
+    """Validate the upgrade request and send 101. True on success."""
+    key = handler.headers.get("Sec-WebSocket-Key", "")
+    if not key or "websocket" not in (handler.headers.get("Upgrade") or "").lower():
+        return False
+    accept = base64.b64encode(
+        hashlib.sha1((key + _WS_GUID).encode()).digest()).decode()
+    body = ("HTTP/1.1 101 Switching Protocols\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Accept: {accept}\r\n\r\n").encode()
+    handler.wfile.write(body)
+    handler.wfile.flush()
+    return True
+
+
+def browser_running():
+    rc, _ = run(["pgrep", "-f", "chromium.*--kiosk"])
+    return rc == 0
+
+
+def vnc_backend_up():
+    # systemctl says kiosk-vnc is active as long as websockify lives — but if
+    # x11vnc died (e.g. X wasn't ready at boot) the viewer still can't connect.
+    # Only report VNC up when :5900 actually accepts a connection.
+    import socket
+    try:
+        with socket.create_connection(("127.0.0.1", 5900), timeout=2):
+            return True
+    except OSError:
+        return False
+
+
+def printer_list():
+    """Per-printer live state from `lpstat -p`.
+
+    Lines look like:
+      printer Fraktsedel is idle.  enabled since Fri 27 Nov ... CET
+      printer HP disabled since Mon 01 Dec ... (PPD fetch failed)
+    so parse name + state word + optional parenthesised reason.
+    """
+    rc, out = run(["lpstat", "-p"])
+    printers = []
+    for line in out.splitlines():
+        if not line.startswith("printer "):
+            continue
+        parts = line.split()
+        if len(parts) < 3:
+            continue
+        name = parts[1]
+        state = parts[2].rstrip(".")          # idle / printing / disabled
+        reason_m = re.search(r"\(([^)]*)\)", line)
+        printers.append({
+            "name": name,
+            "state": state,
+            "reason": reason_m.group(1).strip() if reason_m else "",
+        })
+    return {"raw": out.strip(), "printers": printers}
+
+
+def printer_queue(name):
+    """Jobs currently queued on one printer: [(job_id, reason), ...]."""
+    rc, out = run(["lpstat", "-o", name])
+    jobs = []
+    for line in out.splitlines():
+        if not line.strip() or line.startswith("no "):
+            continue
+        parts = line.split(None, 2)
+        job_id = parts[0] if parts else ""
+        reason_m = re.search(r"\(([^)]*)\)", line)
+        jobs.append((job_id, reason_m.group(1).strip() if reason_m else ""))
+    return jobs
+
+
+def wait_for_print_job(name, job_id, timeout=75):
+    """Poll the queue until our job disappears (printed) or reports a failure.
+
+    CUPS drops completed jobs from `lpstat -o`; failed ones stay with a
+    parenthesised reason — so "gone" means success and "reason appeared"
+    means failure. Returns (ok, message).
+    """
+    deadline = time.time() + timeout
+    last_reason = ""
+    while time.time() < deadline:
+        time.sleep(2)
+        mine = [j for j in printer_queue(name) if j[0] == job_id]
+        if not mine:
+            return True, "printed — job completed"
+        last_reason = mine[-1][1] or last_reason
+    mine = [j for j in printer_queue(name) if j[0] == job_id]
+    if not mine:
+        return True, "printed — job completed"
+    reason = mine[-1][1] or last_reason
+    if reason:
+        return False, f"still queued after {timeout}s ({reason})"
+    return False, (f"still in queue after {timeout}s — no error reported by CUPS; "
+                   f"check the printer itself")
+
+
+def system_display_info():
+    """Connected displays + link type (Wi-Fi vs wired) for the About page."""
+    info = {"displays": [], "link_type": None, "ssid": None}
+    env = x_env()
+    rc, out = run(["xrandr", "--query"], env=env)
+    if rc == 0:
+        for line in out.splitlines():
+            m = re.match(r"^(\S+) connected (\d+x\d+)\+\d+\+\d+", line)
+            if m:
+                info["displays"].append({"name": m.group(1), "resolution": m.group(2)})
+    rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"])
+    if rc == 0:
+        for line in out.splitlines():
+            parts = line.split(":")
+            if len(parts) >= 3 and parts[2] == "connected":
+                t = parts[1]
+                info["link_type"] = ("wifi" if t == "wifi"
+                                     else "ethernet" if t == "802-3-ethernet" else t)
+    if info["link_type"] == "wifi":
+        rc, out = run(["nmcli", "-t", "-f", "SSID", "device", "wifi"])
+        if rc == 0 and out.strip():
+            info["ssid"] = out.splitlines()[0]
+    return info
+
+
+def os_pretty_name():
+    try:
+        with open("/etc/os-release") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Network management — NetworkManager (nmcli) for Wi-Fi + wired interfaces.
+# nmcli works fine against a running NM daemon; connection profiles are plain
+# files, so `con add/modify` also work offline (used by the provisioner).
+# ---------------------------------------------------------------------------
+
+def _valid_ip(s):
+    if not re.fullmatch(r"(\d{1,3}\.){3}\d{1,3}", s or ""):
+        return False
+    return all(0 <= int(p) <= 255 for p in (s or "").split("."))
+
+
+def _netmask_to_prefix(netmask):
+    parts = netmask.split(".")
+    if len(parts) != 4:
+        raise ValueError("invalid netmask")
+    try:
+        bits = "".join(format(int(p), "08b") for p in parts)
+    except ValueError:
+        raise ValueError("invalid netmask")
+    if not re.fullmatch(r"1+0*", bits):
+        raise ValueError("netmask must be contiguous (e.g. 255.255.255.0)")
+    return str(bits.count("1"))
+
+
+def net_overview():
+    rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"])
+    interfaces = [dict(zip(("name", "type", "state"), l.split(":")))
+                  for l in out.splitlines() if ":" in l]
+
+    active = {}
+    rc, out = run(["nmcli", "-t", "-f", "DEVICE,CONNECTION", "device"])
+    for l in out.splitlines():
+        d, _, c = l.partition(":")
+        if c and c != "--":
+            active[d] = c
+
+    addrs = []
+    rc, out = run(["ip", "-4", "-o", "addrshow"])
+    for l in out.splitlines():
+        parts = l.split()
+        if len(parts) >= 4 and parts[1] == "inet":
+            addrs.append({"iface": parts[0], "addr": parts[3]})
+
+    gateway = ""
+    rc, out = run(["ip", "-4", "route"])
+    for l in out.splitlines():
+        if l.startswith("default"):
+            p = l.split()
+            if len(p) > 2:
+                gateway = p[2]
+            break
+
+    dns = []
+    try:
+        with open("/etc/resolv.conf", encoding="utf-8") as f:
+            for line in f:
+                m = re.match(r"\s*nameserver\s+(\S+)", line)
+                if m:
+                    dns.append(m.group(1))
+    except OSError:
+        pass
+
+    return {"interfaces": interfaces, "active": active,
+            "ipv4": addrs, "gateway": gateway, "dns": dns}
+
+
+def wifi_scan():
+    rc, out = run(["nmcli", "-t", "-f", "SSID,SIGNAL,SECURITY,BSSID",
+                   "device", "wifi", "list"])
+    nets = []
+    for l in out.splitlines():
+        parts = (l.split(":", 3) + [""] * 4)[:4]
+        ssid, signal, sec, bssid = parts
+        if not ssid:
+            continue
+        try:
+            sig = int(signal)
+        except ValueError:
+            sig = 0
+        nets.append({"ssid": ssid, "signal": sig,
+                     "security": sec or "open", "bssid": bssid})
+    best = {}
+    for n in nets:  # dedupe by SSID, keep the strongest signal
+        cur = best.get(n["ssid"])
+        if cur is None or n["signal"] > cur["signal"]:
+            best[n["ssid"]] = n
+    return sorted(best.values(), key=lambda n: -n["signal"])
+
+
+def wifi_saved():
+    rc, out = run(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show"])
+    saved = []
+    for l in out.splitlines():
+        parts = (l.split(":", 2) + [""] * 3)[:3]
+        if len(parts) >= 2 and parts[1] == "802-11-wireless":
+            saved.append({"name": parts[0], "device": parts[2] or None})
+    return saved
+
+
+def _wifi_device():
+    rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE", "device"])
+    for l in out.splitlines():
+        d, _, t = l.partition(":")
+        if t == "wifi":
+            return d
+    return None
+
+
+def _find_con_by_ssid(ssid):
+    rc, out = run(["nmcli", "-t", "-f", "NAME,SSID", "connection", "show"])
+    for l in out.splitlines():
+        name, _, s = l.partition(":")
+        if s == ssid:
+            return name
+    return None
+
+
+def wifi_connect(ssid, password):
+    dev = _wifi_device()
+    if not dev:
+        raise ValueError("no Wi-Fi adapter found on this machine")
+    con_name = _find_con_by_ssid(ssid)
+    if con_name is None:
+        rc, out = run(["nmcli", "con", "add", "type", "wifi",
+                       "con-name", ssid, "ssid", ssid])
+        if rc != 0:
+            raise ValueError(f"could not create Wi-Fi profile: {out.strip()}")
+        con_name = ssid
+    if password:
+        run(["nmcli", "con", "modify", con_name,
+             "802-11-wireless-security.psk", password])
+    else:
+        run(["nmcli", "con", "modify", con_name,
+             "802-11-wireless-security.key-mgmt", "none"])
+    cmd = ["nmcli", "dev", "wifi", "connect", ssid]
+    if password:
+        cmd += ["password", password]
+    return run(cmd, timeout=90)
+
+
+def wifi_disconnect(ssid):
+    con_name = _find_con_by_ssid(ssid)
+    if not con_name:
+        raise ValueError("no saved network with that SSID")
+    return run(["nmcli", "con", "down", con_name])
+
+
+def wifi_remove(name):
+    if not re.fullmatch(r"[A-Za-z0-9 _\-.]{1,63}", name or ""):
+        raise ValueError("invalid connection name")
+    return run(["nmcli", "con", "delete", name])
+
+
+def eth_current():
+    rc, out = run(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE",
+                   "connection", "show"])
+    con = None
+    for l in out.splitlines():
+        parts = (l.split(":", 2) + [""] * 3)[:3]
+        if len(parts) >= 2 and parts[1] == "802-3-ethernet":
+            con = parts[0]
+            break
+    if not con:
+        return {"mode": None, "connection": None,
+                "addresses": [], "gateway": None, "dns": []}
+    rc, out = run(["nmcli", "-t", "-f",
+                   "ipv4.method,ipv4.addresses,ipv4.gateway,dns",
+                   "con", "show", con])
+    method, addrs, gw, dns = (out.splitlines() + [""] * 4)[:4]
+    return {"mode": method or None, "connection": con,
+            "addresses": [a for a in addrs.split(",") if a],
+            "gateway": gw or None,
+            "dns": [d for d in dns.split(",") if d]}
+
+
+def eth_apply(mode, address=None, netmask=None, gateway=None, dns=None):
+    rc, out = run(["nmcli", "-t", "-f", "NAME,TYPE",
+                   "connection", "show"])
+    con = None
+    for l in out.splitlines():
+        name, _, t = l.partition(":")
+        if t == "802-3-ethernet":
+            con = name
+            break
+    if not con:
+        rc, out = run(["nmcli", "con", "add", "type", "ethernet",
+                       "con-name", "wired-kiosk", "ifname", "eth0"])
+        if rc != 0:
+            raise ValueError(f"could not create wired connection: {out.strip()}")
+        con = "wired-kiosk"
+    cmds = []
+    if mode == "dhcp":
+        cmds += [["nmcli", "con", "modify", con, "ipv4.method", "auto"],
+                 ["nmcli", "con", "modify", con, "ipv6.method", "ignore"]]
+    elif mode == "static":
+        if not address or not netmask:
+            raise ValueError("static mode needs an IP address and a netmask")
+        prefix = _netmask_to_prefix(netmask)
+        cmds += [["nmcli", "con", "modify", con, "ipv4.method", "manual"],
+                 ["nmcli", "con", "modify", con, "ipv4.addresses",
+                  f"{address}/{prefix}"]]
+        if gateway:
+            cmds.append(["nmcli", "con", "modify", con,
+                         "ipv4.gateway", gateway])
+        else:
+            cmds.append(["nmcli", "con", "modify", con, "ipv4.gateway", ""])
+        cmds.append(["nmcli", "con", "modify", con, "ipv4.dns",
+                     ",".join(dns or [])])
+    else:
+        raise ValueError("mode must be 'dhcp' or 'static'")
+    for c in cmds:
+        rc, out = run(c)
+        if rc != 0:
+            raise ValueError(f"nmcli failed: {out.strip()}")
+    rc, out = run(["nmcli", "con", "up", con], timeout=90)  # apply now
+    return {"ok": True, "detail": out.strip() or "applied"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "KioskAdmin/1.0"
+
+    # ---------- plumbing ----------
+
+    def _send(self, code, body, ctype="application/json", headers=None):
+        data = body.encode("utf-8") if isinstance(body, str) else body
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
+    def _json(self, code, obj, headers=None):
+        self._send(code, json.dumps(obj), headers=headers)
+
+    def _read_json_body(self, limit=65536):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > limit:
+            raise ValueError("body too large")
+        raw = self.rfile.read(n) if n else b"{}"
+        return json.loads(raw.decode("utf-8"))
+
+    def _token_from_cookie(self):
+        cookie = self.headers.get("Cookie", "")
+        m = re.search(r"kiosk_session=([0-9a-f]+)", cookie)
+        return m.group(1) if m else None
+
+    def _session_token(self):
+        # X-Kiosk-Token header works even when the browser blocks cookies;
+        # fall back to the session cookie for compatibility.
+        h = self.headers.get("X-Kiosk-Token", "") or ""
+        if re.fullmatch(r"[0-9a-f]{64}", h):
+            return h
+        return self._token_from_cookie()
+
+    def _authorized(self):
+        tok = self._session_token()
+        if not tok:
+            return False
+        exp = _TOKENS.get(tok)
+        if exp is None or exp < time.time():
+            _TOKENS.pop(tok, None)
+            return False
+        return True
+
+    def log_message(self, fmt, *args):  # quieter access log
+        log(f"{self.address_string()} {fmt % args}")
+
+    # ---------- static ----------
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path in ("/", "/index.html"):
+            self._serve_static("admin.html")
+        elif path == "/demo":
+            self._serve_static("demo.html")
+        elif path == "/boot-image":  # public — used by the splash page
+            self.serve_boot_image()
+        elif path.startswith("/fonts/"):  # public — bundled web fonts (offline-safe)
+            self._serve_font(path[len("/fonts/"):])
+        elif path == "/splash":     # public — loaded by chromium at boot
+            self.serve_splash()
+        elif path == "/api/status":  # public health endpoint
+            self.api_status()
+        else:
+            if not self._authorized():
+                return self._json(401, {"error": "unauthorized"})
+            if path == "/api/config":
+                self.api_get_config()
+            elif path == "/api/schedule":
+                self.api_schedule_status()
+            elif path == "/api/printers":
+                self.api_printers_list()
+            elif path == "/api/outputs":
+                self.api_outputs()
+            elif path == "/api/updates/status":
+                self.api_updates_status()
+            elif path == "/api/logs":
+                self.api_logs()
+            elif path == "/api/processes":
+                self.api_processes()
+            elif path == "/api/time":
+                self.api_time_get()
+            elif path == "/api/system/ssh":
+                self.api_ssh_state()
+            elif path == "/api/config/download":
+                self.api_config_download()
+            elif path == "/api/network":
+                self.api_network_overview()
+            elif path == "/api/network/ethernet":
+                self.api_ethernet_get()
+            elif path.startswith("/novnc/"):
+                self._serve_novnc(path[len("/novnc/"):])
+            elif path == "/ws/terminal":
+                return self.ws_terminal()
+            else:
+                self._json(404, {"error": "not found"})
+
+    def _serve_static(self, name):
+        fp = os.path.join(WEB_ROOT, name)
+        if not os.path.isfile(fp):
+            return self._json(500, {"error": f"{name} missing in {WEB_ROOT}"})
+        with open(fp, "rb") as f:
+            data = f.read()
+        ctype = ("text/html" if name.endswith(".html") else
+                 "application/octet-stream")
+        self._send(200, data, ctype=ctype)
+
+    def _serve_font(self, name):
+        safe = os.path.basename(name)
+        if not safe or "/" in safe or not safe.endswith(".woff2"):
+            return self._json(404, {"error": "not found"})
+        fp = os.path.join(WEB_ROOT, "fonts", safe)
+        if not os.path.isfile(fp):
+            return self._json(404, {"error": "font missing"})
+        with open(fp, "rb") as f:
+            data = f.read()
+        self._send(200, data, ctype="font/woff2",
+                   headers={"Cache-Control": "public, max-age=31536000"})
+
+    # ---------- auth ----------
+
+    def do_POST(self):
+        path = urlparse(self.path).path
+        try:
+            if path == "/api/login":
+                return self.api_login()
+            if not self._authorized():
+                return self._json(401, {"error": "unauthorized"})
+            if path == "/api/logout":
+                tok = self._session_token()
+                _TOKENS.pop(tok, None)
+                return self._json(200, {"ok": True})
+            if path == "/api/config":
+                return self.api_put_config()
+            if path == "/api/kiosk/restart":
+                return self.api_kiosk_restart()
+            if path == "/api/services":
+                return self.api_services_set()
+            if path == "/api/display/power":
+                return self.api_display_power()
+            if path == "/api/boot-image":
+                return self.api_boot_image_upload()
+            if path == "/api/system/reboot":
+                return self.api_system_reboot()
+            if path == "/api/system/shutdown":
+                return self.api_system_shutdown()
+            if path == "/api/updates/check":
+                return self._start_apt("update", ["apt-get", "update"])
+            if path == "/api/updates/install":
+                return self._start_apt(
+                    "upgrade",
+                    ["DEBIAN_FRONTEND=noninteractive", "env",
+                     "bash", "-c",
+                     "export DEBIAN_FRONTEND=noninteractive;"
+                     " apt-get upgrade -y"])
+            if path == "/api/screenshot":
+                return self.api_screenshot()
+            if path == "/api/time/set":
+                return self.api_time_set()
+            if path == "/api/time/sync":
+                return self.api_time_sync()
+            if path == "/api/system/ssh":
+                return self.api_ssh_set()
+            if path == "/api/config/upload":
+                return self.api_config_upload()
+            if path == "/api/printers/add":
+                return self.api_printer_add()
+            if path == "/api/printers/test":
+                return self.api_printer_test()
+            if path == "/api/password":
+                return self.api_password_change()
+            if path == "/api/network/wifi/scan":
+                return self.api_wifi_scan()
+            if path == "/api/network/wifi/connect":
+                return self.api_wifi_connect()
+            if path == "/api/network/wifi/disconnect":
+                return self.api_wifi_disconnect()
+            if path == "/api/network/ethernet":
+                return self.api_ethernet_set()
+        except ValueError as e:
+            return self._json(400, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            log(f"ERROR {path}: {e!r}")
+            return self._json(500, {"error": "internal error"})
+        return self._json(404, {"error": "not found"})
+
+    def do_PUT(self):
+        path = urlparse(self.path).path
+        try:
+            if not self._authorized():
+                return self._json(401, {"error": "unauthorized"})
+            if path == "/api/config":
+                return self.api_put_config()
+            if path == "/api/password":
+                return self.api_password_change()
+        except ValueError as e:
+            return self._json(400, {"error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            log(f"ERROR PUT {path}: {e!r}")
+            return self._json(500, {"error": "internal error"})
+        return self._json(404, {"error": "not found"})
+
+    def do_DELETE(self):
+        path = urlparse(self.path).path
+        m = re.match(r"^/api/printers/([^/]+)$", path)
+        mw = re.match(r"^/api/network/wifi/([^/]+)$", path)
+        if not m and not mw:
+            return self._json(404, {"error": "not found"})
+        if not self._authorized():
+            return self._json(401, {"error": "unauthorized"})
+        try:
+            if mw:  # remove a saved Wi-Fi profile
+                name = unquote(mw.group(1))
+                rc, out = wifi_remove(name)
+                return self._json(200, {"ok": rc == 0,
+                                        "detail": out.strip()})
+        except ValueError as e:
+            return self._json(400, {"error": str(e)})
+        name = unquote(m.group(1))
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,63}", name):
+            return self._json(400, {"error": "invalid printer name"})
+        # lpadmin -x takes the BARE queue name; a slash in the name fails
+        # CUPS's validate_name() ("Printer name can only contain printable characters.")
+        rc, out = run(["lpadmin", "-x", name])
+        cfg = load_config()
+        cfg["printers"] = [p for p in cfg.get("printers", [])
+                           if p.get("name") != name]
+        save_config(cfg)
+        return self._json(200, {"ok": rc == 0, "detail": out.strip()})
+
+    # ---------- api ----------
+
+    def api_login(self):
+        body = self._read_json_body()
+        pw = body.get("password", "")
+        if not isinstance(pw, str) or len(pw) > 256:
+            return self._json(400, {"error": "bad request"})
+        # rate limit: max 10 attempts / 10 min per client
+        now = time.time()
+        _LOGIN_ATTEMPTS[:] = [t for t in _LOGIN_ATTEMPTS if now - t < 600]
+        cfg = load_config()
+        if check_password(cfg, pw):
+            tok = secrets.token_hex(32)
+            _TOKENS[tok] = now + TOKEN_TTL
+            # token is returned in the body too so clients whose browsers
+            # block cookies can still authenticate via X-Kiosk-Token header
+            return self._json(200, {"ok": True, "token": tok},
+                              headers={"Set-Cookie":
+                                       f"kiosk_session={tok}; Path=/; "
+                                       "HttpOnly; SameSite=Strict"})
+        _LOGIN_ATTEMPTS.append(now)
+        if len(_LOGIN_ATTEMPTS) >= 10:
+            return self._json(429, {"error": "too many attempts"})
+        return self._json(401, {"error": "wrong password"})
+
+    def api_get_config(self):
+        cfg = load_config()
+        out = json.loads(json.dumps(cfg))  # deep copy
+        if out.get("auth", {}).get("password_hash"):
+            out["auth"] = {"password_set": True}
+        return self._json(200, out)
+
+    def api_put_config(self):
+        body = self._read_json_body()
+        section = body.get("section")
+        value = body.get("value")
+        if section not in ("kiosk", "display", "system", "schedule"):
+            return self._json(400, {"error": "unknown section"})
+        if not isinstance(value, dict):
+            return self._json(400, {"error": "value must be an object"})
+
+        cfg = load_config()
+        merged = {**cfg.get(section, {}), **value}
+
+        # validate per-section
+        if section == "kiosk":
+            url = str(merged.get("url", ""))
+            if not re.match(r"^(https?|file)://\S+$", url):
+                return self._json(400, {"error": "invalid kiosk.url"})
+            flags = merged.get("browser_flags")
+            if not isinstance(flags, list) or \
+               any(not isinstance(f, str) for f in flags):
+                return self._json(400, {"error": "browser_flags must be a list of strings"})
+            pages = merged.get("pages")
+            if pages is not None:
+                if not isinstance(pages, list) or len(pages) > 20 or \
+                   any(not re.match(r"^(https?|file)://\S+$", str(u)) for u in pages):
+                    return self._json(400,
+                        {"error": "kiosk.pages must be a list of up to 20 http(s)/file URLs"})
+            # rotate_seconds is the current unit. Legacy configs may still send
+            # or store rotate_minutes — convert those to seconds on save. An
+            # explicitly sent rotate_seconds always takes precedence.
+            if "rotate_minutes" in value and "rotate_seconds" not in value:
+                try:
+                    rm = float(value["rotate_minutes"])
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "kiosk.rotate_minutes must be a number"})
+                if not (0 <= rm <= 1440):
+                    return self._json(400, {"error": "rotate_minutes must be 0..1440"})
+                merged["rotate_seconds"] = rm * 60
+            elif "rotate_minutes" in merged and "rotate_seconds" not in value:
+                try:
+                    rm = float(merged["rotate_minutes"])
+                except (TypeError, ValueError):
+                    return self._json(400, {"error": "kiosk.rotate_minutes must be a number"})
+                if not (0 <= rm <= 1440):
+                    return self._json(400, {"error": "rotate_minutes must be 0..1440"})
+                merged["rotate_seconds"] = rm * 60
+            merged.pop("rotate_minutes", None)
+            try:
+                rs = float(merged.get("rotate_seconds", 0) or 0)
+            except (TypeError, ValueError):
+                return self._json(400, {"error": "kiosk.rotate_seconds must be a number"})
+            if not (0 <= rs <= 86400):
+                return self._json(400, {"error": "rotate_seconds must be 0..86400"})
+            if "enabled" in merged and not isinstance(merged["enabled"], bool):
+                return self._json(400, {"error": "kiosk.enabled must be true/false"})
+        elif section == "display":
+            scale = float(merged.get("scale", 1.0))
+            if not (0.5 <= scale <= 3.0):
+                return self._json(400, {"error": "scale must be 0.5..3.0"})
+            outs = merged.get("outputs")
+            if isinstance(outs, dict) and outs:
+                # multi-monitor: per-output settings
+                for name, o in outs.items():
+                    if not isinstance(o, dict):
+                        return self._json(400,
+                                          {"error": f"invalid output {name}"})
+                    res = str(o.get("resolution", ""))
+                    if not re.fullmatch(r"\d{2,5}x\d{2,5}", res):
+                        return self._json(400,
+                                          {"error": f"invalid resolution for {name}"})
+                    rate = int(o.get("refresh_rate", 60))
+                    if not (30 <= rate <= 144):
+                        return self._json(400,
+                                          {"error": f"bad refresh_rate for {name}"})
+                    rot = o.get("rotation")
+                    if rot not in (0, 90, 180, 270):
+                        return self._json(400,
+                                          {"error": f"invalid rotation for {name}"})
+                    pos = o.get("pos")
+                    if pos is not None and (not isinstance(pos, list) or
+                                           len(pos) != 2 or
+                                           any(not isinstance(v, int)
+                                               for v in pos)):
+                        return self._json(400,
+                                          {"error": f"invalid pos for {name}"})
+            else:
+                # legacy single-display fields (applied to first output)
+                res = str(merged.get("resolution", ""))
+                if not re.fullmatch(r"\d{2,5}x\d{2,5}", res):
+                    return self._json(400, {"error": "invalid resolution (WxH)"})
+                rate = int(merged.get("refresh_rate", 60))
+                if not (30 <= rate <= 144):
+                    return self._json(400,
+                                      {"error": "refresh_rate must be 30..144"})
+                rot = merged.get("rotation")
+                if rot not in (0, 90, 180, 270):
+                    return self._json(400,
+                                      {"error": "rotation must be 0/90/180/270"})
+        elif section == "system":
+            host = str(merged.get("hostname", ""))
+            if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", host):
+                return self._json(400, {"error": "invalid hostname"})
+        elif section == "schedule":
+            for key in ("display_off_times", "display_on_times"):
+                v = merged.get(key)
+                if not isinstance(v, list) or len(v) > 24:
+                    return self._json(400,
+                                      {"error": f"{key} must be a list of times"})
+                for t in v:
+                    if not (isinstance(t, str) and
+                            re.match(r"^([01]\d|2[0-3]):([0-5]\d)$", t)):
+                        return self._json(400,
+                                          {"error": f"invalid time {t!r} in {key}"})
+            rb = merged.get("auto_reboot_time")
+            if rb not in (None, "") and \
+               not re.match(r"^([01]\d|2[0-3]):([0-5]\d)$", str(rb)):
+                return self._json(400, {"error": "invalid auto_reboot_time"})
+
+        cfg[section] = merged
+        save_config(cfg)
+
+        detail = {}
+        if section == "display":
+            ok, msg = xrandr_apply(merged)
+            detail["display_applied"] = {"ok": ok, "detail": msg}
+        log(f"config updated: {section}")
+        return self._json(200, {"ok": True, **detail})
+
+    @staticmethod
+    def _cpu_sample():
+        """One /proc/stat snapshot: (total_ticks, [per-core ticks])."""
+        cores = []
+        total = None
+        try:
+            with open("/proc/stat") as f:
+                for line in f:
+                    if not line.startswith("cpu"):
+                        continue
+                    fields = [int(x) for x in line.split()[1:]]
+                    idle = fields[3] + (fields[4] if len(fields) > 4 else 0)
+                    busy = sum(fields) - idle
+                    entry = (busy, idle)
+                    if line.startswith("cpu "):
+                        total = entry
+                    else:
+                        cores.append(entry)
+        except OSError:
+            pass
+        return total, cores
+
+    @staticmethod
+    def _pct(busy, idle):
+        tot = busy + idle
+        return round(100.0 * busy / tot) if tot > 0 else 0
+
+    def system_metrics(self):
+        """Dashboard metrics: uptime, per-core CPU load (two samples),
+        memory, disk usage and network interfaces."""
+        m = {"uptime_seconds": None, "cpu": {}, "memory": {}, "disk": [],
+             "interfaces": [], "net": {}, "loadavg": None, "diskio": {}}
+        try:
+            with open("/proc/uptime") as f:
+                m["uptime_seconds"] = int(float(f.read().split()[0]))
+        except (OSError, ValueError):
+            pass
+        t1, c1 = self._cpu_sample()
+        # run the slow subprocesses during the CPU sampling window
+        f_df = _POOL.submit(run, ["df", "-B1", "--output=target,size,used,pcent"])
+        f_ip = _POOL.submit(run, ["ip", "-j", "addr"])
+        time.sleep(0.5)   # CPU sampling window
+        t2, c2 = self._cpu_sample()
+        if t1 and t2:
+            m["cpu"] = {"total_pct": self._pct(t2[0] - t1[0], t2[1] - t1[1]),
+                        "cores": [self._pct(b2 - b1, i2 - i1)
+                                 for (b1, i1), (b2, i2) in zip(c1, c2)]}
+        try:
+            with open("/proc/cpuinfo") as f:
+                for line in f:
+                    if line.lower().startswith("model name"):
+                        m["cpu_model"] = line.split(":", 1)[1].strip()
+                        break
+        except OSError:
+            pass
+        try:
+            with open("/proc/meminfo") as f:
+                info = {}
+                for line in f:
+                    k, v = line.split(":", 1)
+                    if k in ("MemTotal", "MemAvailable", "Buffers", "Cached",
+                             "SwapTotal", "SwapFree"):
+                        info[k] = int(v.strip().split()[0]) * 1024
+            total = info.get("MemTotal", 0)
+            avail = info.get("MemAvailable", 0)
+            m["memory"] = {"total": total, "used": max(total - avail, 0),
+                           "available": avail,
+                           "buffers": info.get("Buffers", 0),
+                           "cached": info.get("Cached", 0),
+                           "swap_total": info.get("SwapTotal", 0),
+                           "swap_used": max(info.get("SwapTotal", 0) - info.get("SwapFree", 0), 0)}
+        except (OSError, ValueError):
+            pass
+        rc, out = f_df.result()
+        if rc == 0:
+            for line in out.strip().splitlines()[1:]:
+                parts = line.split()
+                # only real root/boot filesystems (skip tmpfs/overlay noise)
+                if len(parts) >= 4 and parts[0] in ("/", "/boot"):
+                    try:
+                        pcent = int(str(parts[3]).rstrip("%"))
+                        m["disk"].append({"mount": parts[0], "size": int(parts[1]),
+                                          "used": int(parts[2]), "pcent": pcent})
+                    except ValueError:
+                        pass
+        rc, out = f_ip.result()
+        if rc == 0:
+            try:
+                for iface in json.loads(out):
+                    addrs = []
+                    for a in iface.get("addr_info", []):
+                        if a.get("family") in ("inet", "inet6") and \
+                           not str(a.get("local")).startswith(("fe80", "::1")):
+                            addrs.append({"family": a["family"], "address": a.get("local")})
+                    m["interfaces"].append({
+                        "name": iface.get("ifname"),
+                        "state": iface.get("flags", []),
+                        "up": "UP" in iface.get("flags", []),
+                        "mtu": iface.get("mtu"),
+                        "addresses": addrs,
+                    })
+            except (ValueError, KeyError):
+                pass
+        # cumulative network byte counters (all non-loopback interfaces)
+        try:
+            rx = tx = 0
+            with open("/proc/net/dev") as f:
+                for line in f.readlines()[2:]:
+                    name, _, data = line.partition(":")
+                    if name.strip() == "lo" or not data:
+                        continue
+                    cols = [c.strip() for c in data.split()]
+                    if len(cols) >= 9:
+                        rx += int(cols[0])   # rx_bytes
+                        tx += int(cols[8])   # tx_bytes
+            m["net"] = {"rx_bytes": rx, "tx_bytes": tx}
+        except (OSError, ValueError):
+            pass
+        # load average (btop top bar)
+        try:
+            with open("/proc/loadavg") as f:
+                parts = f.read().split()[:3]
+            m["loadavg"] = {"l1": float(parts[0]), "l5": float(parts[1]),
+                            "l15": float(parts[2])}
+        except (OSError, ValueError):
+            pass
+        # cumulative disk I/O bytes for the device backing /
+        try:
+            dev = None
+            with open("/proc/mounts") as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[1] == "/":
+                        dev = parts[0]
+                        break
+            if dev and not dev.startswith(("tmpfs", "overlay", "squashfs")):
+                name = dev.rsplit("/", 1)[-1]              # vda, mmcblk0p2, nvme0n1p2
+                base = re.sub(r"\d+$", "", name) or name   # strip partition number
+                rd = wr = 0
+                with open("/proc/diskstats") as f:
+                    for line in f:
+                        cols = line.split()
+                        if len(cols) >= 10 and cols[2].startswith(base):
+                            rd += int(cols[5]) * 512    # sectors read
+                            wr += int(cols[9]) * 512   # sectors written
+                m["diskio"] = {"rd_bytes": rd, "wr_bytes": wr, "device": dev}
+        except (OSError, ValueError):
+            pass
+
+        # /proc/stat cumulative counters — the UI derives rates between polls
+        try:
+            stat = {}
+            with open("/proc/stat") as f:
+                for line in f:
+                    parts = line.split()
+                    if len(parts) >= 2 and parts[0] in ("ctxt", "intr", "procs_running", "procs_blocked"):
+                        try:
+                            stat[parts[0]] = int(parts[1])
+                        except ValueError:
+                            pass
+            if stat:
+                m["stat"] = stat
+        except OSError:
+            pass
+
+        # TCP connection counts across tcp + tcp6 (state 01=ESTABLISHED, 0A=LISTEN)
+        try:
+            est = listen = 0
+            for path in ("/proc/net/tcp", "/proc/net/tcp6"):
+                with open(path) as f:
+                    next(f, None)
+                    for line in f:
+                        cols = line.split()
+                        if len(cols) >= 4 and cols[3] == "01":
+                            est += 1
+                        elif len(cols) >= 4 and cols[3] == "0A":
+                            listen += 1
+            m["tcp"] = {"established": est, "listening": listen}
+        except OSError:
+            pass
+
+        # cumulative network errors/drops across all interfaces
+        try:
+            rx_errs = tx_errs = rx_drop = tx_drop = 0
+            with open("/proc/net/dev") as f:
+                for line in list(f)[2:]:
+                    if ":" not in line:
+                        continue
+                    c = line.split(":", 1)[1].split()
+                    if len(c) >= 12:
+                        rx_errs += int(c[2]); rx_drop += int(c[3])
+                        tx_errs += int(c[10]); tx_drop += int(c[11])
+            m["neterr"] = {"rx_errs": rx_errs, "tx_errs": tx_errs,
+                           "rx_drop": rx_drop, "tx_drop": tx_drop}
+        except (OSError, ValueError):
+            pass
+        return m
+
+    @staticmethod
+    def _service_states(units):
+        # query all units in parallel — sequential systemctl calls add up on slow hardware
+        results = dict(zip(units,
+                           _POOL.map(lambda u: run(["systemctl", "is-active", u]),
+                                     units)))
+        states = {}
+        for unit in units:
+            rc, out = results[unit]
+            states[unit] = out.strip() if rc == 0 else (out.strip() or "inactive")
+        return states
+
+    def api_status(self):
+        # fan the independent subprocesses out to a thread pool so they all
+        # finish at once instead of one after another (was ~4s on QEMU)
+        f_uptime = _POOL.submit(run, ["uptime"])
+        f_df = _POOL.submit(run, ["df", "-B1", "/"])
+        f_temp = _POOL.submit(run, ["vcgencmd", "measure_temp"])
+        f_vnc = _POOL.submit(run, ["systemctl", "is-active", "kiosk-vnc"])
+        f_vncup = _POOL.submit(vnc_backend_up)
+        f_browser = _POOL.submit(browser_running)
+        f_printers = _POOL.submit(printer_list)
+        f_disp = _POOL.submit(self.display_power_actual)
+        f_sysinfo = _POOL.submit(system_display_info)
+        mem = {}
+        try:
+            with open("/proc/meminfo") as f:
+                for line in f:
+                    k, v = line.split(":", 1)
+                    if k in ("MemTotal", "MemAvailable"):
+                        mem[k] = int(v.strip().split()[0]) * 1024
+        except OSError:
+            pass
+        metrics = self.system_metrics()
+        # primary IPv4 for the header pill + about page — pick a routable
+        # address on an up interface (skip loopback and link-local). The old
+        # fib_trie scan never matched, so this always fell back to "no ip".
+        ip = ""
+        for iface in metrics.get("interfaces", []):
+            if not iface.get("up"):
+                continue
+            for a in iface.get("addresses", []):
+                addr = a.get("address") or ""
+                if a.get("family") == "inet" and "." in addr \
+                   and not addr.startswith(("127.", "169.254.")):
+                    ip = addr
+                    break
+            if ip:
+                break
+        services = self._service_states(
+            ["ssh", "cups", "lightdm", "kiosk-admin", "kiosk-scheduler"])
+        rc, out = f_uptime.result()
+        rc2, disk = f_df.result()
+        rc3, temp = f_temp.result()
+        cpu_temp = temp.strip() if rc3 == 0 and temp.strip() else None
+        vnc = f_vnc.result()[1]
+        browser_running_now = f_browser.result()
+        printers = f_printers.result()
+        display_power = f_disp.result()
+        sysinfo = f_sysinfo.result()
+        try:
+            browser_enabled = bool(load_config().get("kiosk", {}).get("enabled", True))
+        except Exception:  # noqa: BLE001
+            browser_enabled = True
+        return self._json(200, {
+            "uptime": out.strip(),
+            "memory_bytes": mem,
+            "disk": disk.strip().splitlines()[-1] if rc2 == 0 and disk else "",
+            "ip": ip,
+            "cpu_temp": cpu_temp,
+            "browser_running": browser_running_now,
+            "browser_enabled": browser_enabled,
+            "vnc_active": vnc.strip() == "active" and f_vncup.result(),
+            "display_power": display_power,
+            "scheduler": self._scheduler_status(),
+            "printers": printers,
+            # about-page facts
+            "hostname": os.uname().nodename,
+            "os_pretty": os_pretty_name(),
+            "system": sysinfo,
+            # dashboard metrics (Unraid-style status page)
+            "metrics": metrics,
+            "services": services,
+        })
+
+    def api_kiosk_restart(self):
+        # kill chromium; the lightdm session loop relaunches it with new config
+        rc, out = run(["pkill", "-f", "chromium.*--kiosk"])
+        time.sleep(1)
+        return self._json(200, {"ok": True,
+                                "browser_running_after": browser_running()})
+
+    def api_services_set(self):
+        """Toggle a service on/off from the dashboard System Status card."""
+        body = self._read_json_body()
+        name = str(body.get("name") or "")
+        action = str(body.get("action") or "")
+        if action not in ("start", "stop"):
+            return self._json(400, {"error": "action must be 'start' or 'stop'"})
+        protected = {"lightdm", "kiosk-admin"}
+        allowed = {"ssh", "cups", "kiosk-scheduler", "kiosk-vnc"}
+        if name in protected:
+            return self._json(400, {
+                "error": f"{name} is protected — stopping it would kill the "
+                         "admin panel or the display session"})
+        if name not in allowed:
+            return self._json(400, {"error": "unknown service",
+                                   "allowed": sorted(allowed)})
+        cmd = action
+        if action == "start" and name == "kiosk-vnc":
+            # A stuck unit (x11vnc dead, websockify alive) still reports
+            # "active", where a plain start is a no-op — restart it instead.
+            cur = self._service_states([name])[name]
+            if cur in ("active", "activating"):
+                cmd = "restart"
+        rc, out = run(["systemctl", cmd, name])
+        time.sleep(1)
+        state = self._service_states([name])[name]
+        log(f"service {name} {action} -> {state}")
+        return self._json(200 if rc == 0 else 500,
+                          {"ok": rc == 0, "name": name, "state": state,
+                           "detail": out.strip()[:300]})
+
+    def api_processes(self):
+        """btop-style live process list: top processes by CPU, with MEM%."""
+        rc, out = run(["ps", "-eo", "pid,user,comm,%cpu,%mem",
+                       "--sort=-%cpu"])
+        procs = []
+        if rc == 0:
+            for line in out.splitlines()[1:]:
+                parts = line.split(None, 4)
+                if len(parts) < 5:
+                    continue
+                try:
+                    pid = int(parts[0])
+                    cpu = float(parts[3])
+                    mem = float(parts[4])
+                except ValueError:
+                    continue
+                procs.append({"pid": pid, "user": parts[1],
+                              "name": parts[2][:28],
+                              "cpu": round(cpu, 1), "mem": round(mem, 1)})
+        return self._json(200, {"procs": procs[:14]})
+
+    # ---------- display power + schedule status ----------
+
+    def _xset(self, args):
+        env = x_env()
+        try:
+            p = subprocess.run(["xset"] + args, env=env, capture_output=True,
+                               text=True, timeout=15)
+            return p.returncode, (p.stdout or "") + (p.stderr or "")
+        except Exception as e:  # noqa: BLE001
+            return -1, str(e)
+
+    def display_power_actual(self):
+        """'on', 'off', or None when X is not reachable."""
+        rc, out = self._xset(["q"])
+        if rc != 0:
+            return None
+        low = out.lower()
+        if "monitor is off" in low:
+            return "off"
+        if "monitor is on" in low:
+            return "on"
+        return None
+
+    def api_display_power(self):
+        body = self._read_json_body(limit=1024)
+        state = str(body.get("state", "")).lower()
+        if state not in ("on", "off"):
+            return self._json(400, {"error": "state must be 'on' or 'off'"})
+        rc, out = self._xset(["dpms", "force", state])
+        time.sleep(0.5)
+        actual = self.display_power_actual()
+        ok = (rc == 0 and actual == state)
+        return self._json(200 if ok else 500, {
+            "ok": ok, "requested": state, "actual": actual,
+            "detail": out.strip()[:300]})
+
+    def _scheduler_status(self):
+        try:
+            with open("/run/kiosk-scheduler-status.json") as f:
+                return json.load(f)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def api_schedule_status(self):
+        cfg = load_config()
+        sched = cfg.get("schedule", {}) or {}
+        return self._json(200, {
+            "config": sched,
+            "scheduler": self._scheduler_status(),
+            "display_power": self.display_power_actual(),
+        })
+
+    # ---------- boot image (splash screen) ----------
+
+    def serve_boot_image(self):
+        cfg = load_config()
+        name = str((cfg.get("kiosk", {}) or {}).get("boot_image") or "")
+        if not re.fullmatch(r"boot-image\.(png|jpg)", name):
+            return self._json(404, {"error": "no boot image configured"})
+        fp = os.path.join(WEB_ROOT, name)
+        if not os.path.isfile(fp):
+            return self._json(404, {"error": "boot image file missing"})
+        ctype = "image/png" if name.endswith(".png") else "image/jpeg"
+        with open(fp, "rb") as f:
+            data = f.read()
+        self._send(200, data, ctype=ctype)
+
+    def serve_splash(self):
+        q = parse_qs(urlparse(self.path).query)
+        target = (q.get("url") or [""])[0]
+        if not re.match(r"^(https?|file)://\S+$", target):
+            return self._json(400, {"error": "missing/invalid url parameter"})
+        cfg = load_config()
+        kiosk = cfg.get("kiosk", {}) or {}
+        name = str(kiosk.get("boot_image") or "")
+        wait_ms = 10000
+        try:
+            wait_ms = max(2000, min(60000,
+                                    int(kiosk.get("splash_wait_ms") or 10000)))
+        except (TypeError, ValueError):
+            pass
+
+        if re.fullmatch(r"boot-image\.(png|jpg)", name) \
+           and os.path.isfile(os.path.join(WEB_ROOT, name)):
+            # Custom uploaded boot image takes priority.
+            html = (SPLASH_TEMPLATE.replace("__URL__", target)
+                                    .replace("__WAIT_MS__", str(wait_ms))
+                                    .replace("__IMG__", "/boot-image"))
+        elif kiosk.get("splash_enabled", True):
+            # Built-in splash screen (design A).
+            host = socket.gethostname() or "kiosk"
+            html = (SPLASH_DEFAULT_TEMPLATE.replace("__URL__", target)
+                                            .replace("__WAIT_MS__", str(wait_ms))
+                                            .replace("__HOSTNAME__", host))
+        else:
+            # Splash disabled — hand straight over to the kiosk page.
+            html = ('<!doctype html><meta charset="utf-8">'
+                    '<script>window.location.replace(\"%s\");</script>' % target)
+        self._send(200, html.encode(), ctype="text/html")
+
+    def api_boot_image_upload(self):
+        """Raw-body upload (Content-Type image/png or image/jpeg), max 5 MiB."""
+        ctype = (self.headers.get("Content-Type") or "") \
+                .split(";")[0].strip().lower()
+        if ctype not in ("image/png", "image/jpeg"):
+            return self._json(400, {"error": "upload a PNG or JPEG image"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length <= 0 or length > 5 * 1024 * 1024:
+            return self._json(400, {"error": "image must be 1 B .. 5 MiB"})
+        data = self.rfile.read(length)
+        ext = None
+        if ctype == "image/png" and data[:8] == b"\x89PNG\r\n\x1a\n":
+            ext = "png"
+        elif ctype == "image/jpeg" and data[:3] == b"\xff\xd8\xff":
+            ext = "jpg"
+        else:
+            return self._json(400,
+                              {"error": "file does not match the declared type"})
+
+        cfg = load_config()
+        old = str((cfg.get("kiosk", {}) or {}).get("boot_image") or "")
+        new_name = f"boot-image.{ext}"
+        with open(os.path.join(WEB_ROOT, new_name), "wb") as f:
+            f.write(data)
+        if old and old != new_name \
+           and re.fullmatch(r"boot-image\.(png|jpg)", old):
+            try:
+                os.unlink(os.path.join(WEB_ROOT, old))
+            except OSError:
+                pass
+
+        kiosk = cfg.get("kiosk", {}) or {}
+        kiosk["boot_image"] = new_name
+        cfg["kiosk"] = kiosk
+        save_config(cfg)
+
+        # keep the lightdm greeter background pointing at the current file
+        self._update_lightdm_background(new_name)
+        log(f"boot image updated: {new_name} ({length} bytes)")
+        return self._json(200, {"ok": True, "file": new_name,
+                                "bytes": length})
+
+    @staticmethod
+    def _update_lightdm_background(name):
+        conf = "/etc/lightdm/lightdm.conf.d/10-kiosk.conf"
+        try:
+            with open(conf) as f:
+                text = f.read()
+            line = f"background={WEB_ROOT}/{name}"
+            if re.search(r"^background=.*$", text, flags=re.M):
+                text = re.sub(r"^background=.*$", line, text,
+                              count=1, flags=re.M)
+            else:
+                text += "\n" + line + "\n"
+            with open(conf, "w") as f:
+                f.write(text)
+        except OSError:
+            pass
+
+    # ---------- system power ----------
+
+    def api_system_reboot(self):
+        rc, out = run(["systemctl", "reboot"])
+        return self._json(200 if rc == 0 else 500,
+                          {"ok": rc == 0, "detail": out.strip()})
+
+    def api_system_shutdown(self):
+        rc, out = run(["systemctl", "power-off"])
+        return self._json(200 if rc == 0 else 500,
+                          {"ok": rc == 0, "detail": out.strip()})
+
+    # ---------- screen sharing (noVNC + screenshot) ----------
+
+    def _serve_novnc(self, rel):
+        """Serve noVNC client files under /novnc/ (auth-gated by do_GET)."""
+        if not rel or rel.startswith("/"):
+            return self._json(400, {"error": "bad path"})
+        root = os.path.realpath(NOVNC_ROOT)
+        fp = os.path.realpath(os.path.join(root, unquote(rel)))
+        if fp != root and not fp.startswith(root + os.sep):
+            return self._json(403, {"error": "forbidden"})
+        if not os.path.isfile(fp):
+            return self._json(404, {"error": "not found (is noVNC installed?)"})
+        with open(fp, "rb") as f:
+            data = f.read()
+        ext = os.path.splitext(fp)[1]
+        self._send(200, data,
+                   ctype=_NOVNC_TYPES.get(ext, "application/octet-stream"))
+
+    def api_screenshot(self):
+        env = x_env()
+        shot = "/tmp/kiosk-shot.png"
+        rc, out = run(["scrot", "-o", shot], env=env)
+        if rc != 0 or not os.path.isfile(shot):
+            return self._json(503,
+                              {"error": "screenshot failed (no X session?)",
+                               "detail": out.strip()})
+        with open(shot, "rb") as f:
+            data = f.read()
+        self._send(200, data, ctype="image/png")
+
+    # ---------- updates (background apt) ----------
+
+    def _start_apt(self, kind, cmd):
+        with _UPDATES["lock"]:
+            if _UPDATES["state"] == "running":
+                return self._json(409,
+                                  {"error": "an update operation is already running"})
+        threading.Thread(target=_run_apt_bg, args=(kind, cmd),
+                         daemon=True).start()
+        log(f"updates: started '{kind}'")
+        return self._json(200, {"ok": True, "state": "running"})
+
+    def api_updates_status(self):
+        with _UPDATES["lock"]:
+            state = _UPDATES["state"]
+            current = _UPDATES["current"]
+            tail = list(_UPDATES["log"])[-150:]
+        upgradable = []
+        if state in ("done", "idle"):
+            try:
+                upgradable = upgradable_packages()
+            except Exception:  # noqa: BLE001
+                pass
+        return self._json(200, {
+            "state": state,
+            "current": current,
+            "log_tail": tail,
+            "upgradable_count": len(upgradable),
+            "upgradable": upgradable[:50],
+            "reboot_required": os.path.exists("/var/run/reboot-required"),
+        })
+
+    # ---------- logs viewer ----------
+
+    def api_logs(self):
+        q = urlparse(self.path).query
+        params = dict(p.split("=", 1) for p in q.split("&") if "=" in p)
+        unit = unquote(params.get("unit", "kiosk-admin"))
+        if not re.fullmatch(r"[A-Za-z0-9@._:-]{1,64}", unit):
+            return self._json(400, {"error": "invalid unit name"})
+        try:
+            lines = max(10, min(2000, int(params.get("lines", 200))))
+        except ValueError:
+            lines = 200
+        rc, out = run(["journalctl", "-u", unit, f"-n{lines}", "--no-pager"])
+        if rc != 0:
+            return self._json(500,
+                              {"error": "journalctl failed",
+                               "detail": out.strip()})
+        return self._json(200, {"unit": unit, "log": out.rstrip("\n")})
+
+    # ---------- time & date ----------
+
+    def _time_info(self):
+        tz = ""
+        try:
+            with open("/etc/timezone") as f:
+                tz = f.read().strip()
+        except OSError:
+            pass
+        rc, out = run(["timedatectl"])
+        ntp = "unknown"
+        if rc == 0:
+            m = re.search(r"NTP service:\s*(\S+)", out)
+            if m:
+                ntp = {"active": "on", "inactive": "off",
+                       "n/a": "unavailable"}.get(m.group(1), m.group(1))
+        return {"now": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "timezone": tz, "ntp": ntp}
+
+    def api_time_get(self):
+        zones = []
+        base = "/usr/share/zoneinfo"
+        for region in ("Europe", "America", "Asia", "Australia"):
+            d = os.path.join(base, region)
+            if os.path.isdir(d):
+                try:
+                    zones += [f"{region}/{z}" for z in sorted(os.listdir(d))
+                              if "/" not in z]
+                except OSError:
+                    pass
+        return self._json(200, {**self._time_info(), "zones": zones})
+
+    def api_time_set(self):
+        body = self._read_json_body()
+        tz = str(body.get("timezone", ""))
+        if not re.fullmatch(r"[A-Za-z_]+/[A-Za-z_+-]+(/[A-Za-z_+-]+)?", tz):
+            return self._json(400, {"error": "invalid timezone (Region/City)"})
+        rc, out = run(["timedatectl", "set-timezone", tz])
+        if rc != 0:
+            return self._json(500,
+                              {"error": "failed to set timezone",
+                               "detail": out.strip()})
+        log(f"timezone set to {tz}")
+        return self._json(200, {"ok": True, **self._time_info()})
+
+    def api_time_sync(self):
+        rc, out = run(["timedatectl", "set-ntp", "true"])
+        if rc == 0:
+            time.sleep(1)  # give systemd-timesyncd a moment to sync
+        return self._json(200 if rc == 0 else 500,
+                          {"ok": rc == 0, **self._time_info(),
+                           "detail": out.strip()})
+
+    # ---------- ssh toggle ----------
+
+    def api_ssh_state(self):
+        rc1, enabled = run(["systemctl", "is-enabled", "ssh"])
+        rc2, active = run(["systemctl", "is-active", "ssh"])
+        return self._json(200, {
+            "enabled": enabled.strip() == "enabled",
+            "active": active.strip() == "active",
+        })
+
+    def api_ssh_set(self):
+        body = self._read_json_body()
+        want = bool(body.get("enabled"))
+        if want:
+            rc1, o1 = run(["systemctl", "enable", "ssh"])
+            rc2, o2 = run(["systemctl", "start", "ssh"])
+        else:
+            rc1, o1 = run(["systemctl", "disable", "ssh"])
+            rc2, o2 = run(["systemctl", "stop", "ssh"])
+        ok = rc1 == 0 and rc2 == 0
+        log(f"sshd {'enabled' if want else 'disabled'}")
+        return self._json(200 if ok else 500,
+                          {"ok": ok, "detail": (o1 + o2).strip()})
+
+    # ---------- config backup / restore ----------
+
+    def api_config_download(self):
+        cfg = load_config()
+        self._send(200, json.dumps(cfg, indent=2), ctype="application/json",
+                   headers={"Content-Disposition":
+                            'attachment; filename="kiosk-config.json"'})
+
+    def api_config_upload(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 65536:
+            return self._json(400, {"error": "config too large"})
+        raw = self.rfile.read(n) if n else b"{}"
+        try:
+            data = json.loads(raw.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return self._json(400, {"error": "invalid JSON"})
+        allowed = {"kiosk", "display", "system", "auth", "printers",
+                   "schedule"}
+        if not isinstance(data, dict) or not set(data) <= allowed:
+            return self._json(
+                400,
+                {"error": f"unknown config sections (allowed: {sorted(allowed)})"})
+        save_config(data)
+        log("config restored from upload")
+        return self._json(200, {"ok": True})
+
+    # ---------- display outputs (multi-monitor) ----------
+
+    def api_outputs(self):
+        env = x_env()
+        rc, out = run(["xrandr", "--query"], env=env)
+        if rc != 0:
+            return self._json(503, {"error": "no active X session"})
+        cfg = load_config()
+        return self._json(200, {
+            "outputs": parse_xrandr(out),
+            "configured": (cfg.get("display") or {}).get("outputs"),
+        })
+
+    # ---------- websocket terminal ----------
+
+    def ws_terminal(self):
+        """Interactive bash over WebSocket. Auth via the session cookie."""
+        if not self._authorized():
+            return self._json(401, {"error": "unauthorized"})
+        q = urlparse(self.path).query
+        params = dict(p.split("=", 1) for p in q.split("&") if "=" in p)
+        try:
+            cols = max(20, min(500, int(params.get("cols", 100))))
+            rows = max(5, min(200, int(params.get("rows", 30))))
+        except ValueError:
+            cols, rows = 100, 30
+
+        if not ws_handshake(self):
+            return self._json(400, {"error": "not a websocket upgrade"})
+        self.close_connection = True
+
+        master, slave = os.openpty()
+        env = dict(os.environ, TERM="xterm-256color",
+                   COLUMNS=str(cols), LINES=str(rows))
+        pid = os.fork()
+        if pid == 0:
+            # child: become a session leader with the pty as controlling tty,
+            # so bash gets real job control (no "cannot set terminal process
+            # group" / "no job control in this shell" warnings)
+            try:
+                os.setsid()
+                os.dup2(slave, 0)
+                os.dup2(slave, 1)
+                os.dup2(slave, 2)
+                if slave > 2:
+                    os.close(slave)
+                fcntl.ioctl(0, termios.TIOCSCTTY, 0)
+            except OSError:
+                os._exit(127)
+            os.execvpe("bash", ["bash", "--login"], env=env)
+        os.close(slave)
+
+        sock = self.connection
+        stop = threading.Event()
+        ws_lock = threading.Lock()  # serialize writes from both threads
+        log(f"ws terminal session from {self.address_string()} "
+            f"(pid={pid}, {cols}x{rows})")
+
+        def pty_to_ws():
+            while not stop.is_set():
+                try:
+                    data = os.read(master, 4096)
+                except OSError:
+                    break
+                if not data:
+                    break
+                try:
+                    with ws_lock:
+                        ws_write_frame(sock, data)
+                except OSError:
+                    break
+
+        t = threading.Thread(target=pty_to_ws, daemon=True)
+        t.start()
+
+        try:
+            while True:
+                try:
+                    opcode, payload = ws_read_frame(sock)
+                except ConnectionError as e:  # oversized frame etc.
+                    log(f"ws terminal: {e}")
+                    break
+                if opcode is None or opcode == 0x8:  # EOF or close frame
+                    break
+                if opcode == 0x9:  # ping -> pong
+                    with ws_lock:
+                        ws_write_frame(sock, payload, opcode=0xA)
+                    continue
+                if opcode in (0x1, 0x2):
+                    text = payload.decode("utf-8", "replace")
+                    try:
+                        msg = json.loads(text)
+                        if isinstance(msg, dict) and \
+                                isinstance(msg.get("resize"), list) and \
+                                len(msg["resize"]) == 2:
+                            r, c = int(msg["resize"][0]), int(msg["resize"][1])
+                            fcntl.ioctl(master, fcntl.TIOCSWINSZ,
+                                        struct.pack("HHHH", r, c, 0, 0))
+                            continue
+                    except (ValueError, TypeError):
+                        pass
+                    try:
+                        os.write(master, payload)
+                    except OSError:
+                        break
+        finally:
+            stop.set()
+            t.join(timeout=2)
+            try:
+                os.kill(pid, signal.SIGTERM)
+            except OSError:
+                pass
+            for _ in range(15):
+                done_pid, _ = os.waitpid(pid, os.WNOHANG)
+                if done_pid == pid:
+                    break
+                time.sleep(0.2)
+            else:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except OSError:
+                    pass
+            try:
+                os.close(master)
+            except OSError:
+                pass
+        log(f"ws terminal session closed (pid={pid})")
+
+    # ---------- network (NetworkManager) ----------
+
+    def api_network_overview(self):
+        try:
+            data = net_overview()
+        except Exception as e:  # noqa: BLE001
+            return self._json(500, {"error": f"nmcli failed: {e!r}"})
+        data["wifi_saved"] = wifi_saved()
+        return self._json(200, data)
+
+    def api_wifi_scan(self):
+        try:
+            nets = wifi_scan()
+        except Exception as e:  # noqa: BLE001
+            return self._json(500, {"error": f"scan failed: {e!r}"})
+        if not nets and _wifi_device() is None:
+            return self._json(200, {"networks": [], "note":
+                "no Wi-Fi adapter detected on this machine"})
+        return self._json(200, {"networks": nets})
+
+    def api_wifi_connect(self):
+        body = self._read_json_body()
+        ssid = (body.get("ssid") or "").strip()
+        password = body.get("password") or ""
+        if not re.fullmatch(r"[\x20-\x7e]{1,32}", ssid):
+            raise ValueError("invalid SSID")
+        rc, out = wifi_connect(ssid, password)
+        return self._json(200, {"ok": rc == 0,
+                                "detail": out.strip() or ("connected"
+                                                          if rc == 0 else "failed")})
+
+    def api_wifi_disconnect(self):
+        body = self._read_json_body()
+        ssid = (body.get("ssid") or "").strip()
+        if not re.fullmatch(r"[\x20-\x7e]{1,32}", ssid):
+            raise ValueError("invalid SSID")
+        rc, out = wifi_disconnect(ssid)
+        return self._json(200, {"ok": rc == 0,
+                                "detail": out.strip() or ("disconnected"
+                                                          if rc == 0 else "failed")})
+
+    def api_ethernet_get(self):
+        try:
+            data = eth_current()
+        except Exception as e:  # noqa: BLE001
+            return self._json(500, {"error": f"nmcli failed: {e!r}"})
+        return self._json(200, data)
+
+    def api_ethernet_set(self):
+        body = self._read_json_body()
+        mode = (body.get("mode") or "dhcp").strip().lower()
+        address = (body.get("address") or "").strip()
+        netmask = (body.get("netmask") or "").strip()
+        gateway = (body.get("gateway") or "").strip()
+        dns_raw = body.get("dns") or []
+        if isinstance(dns_raw, str):
+            dns_raw = [d.strip() for d in re.split(r"[,\s]+", dns_raw) if d.strip()]
+        dns = [d for d in dns_raw[:4] if _valid_ip(d)]
+        if mode == "static":
+            if not _valid_ip(address):
+                raise ValueError("invalid static IP address")
+            if gateway and not _valid_ip(gateway):
+                raise ValueError("invalid gateway address")
+        try:
+            result = eth_apply(mode, address=address, netmask=netmask,
+                               gateway=gateway, dns=dns)
+        except ValueError as e:
+            return self._json(400, {"error": str(e)})
+        return self._json(200, result)
+
+    def api_printers_list(self):
+        return self._json(200, printer_list())
+
+    def api_printer_add(self):
+        body = self._read_json_body()
+        name = str(body.get("name", ""))
+        uri = str(body.get("uri", ""))
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,63}", name):
+            return self._json(400, {"error": "invalid printer name"})
+        if not re.match(r"^[a-z][a-z0-9+.-]*://\S+$", uri):
+            return self._json(400, {"error": "invalid printer URI (e.g. ipp://host:631/printers/HP)"})
+        rc, out = run(["lpadmin", "-E", "-p", name, "-v", uri, "-m", "everywhere"])
+        if rc != 0:
+            return self._json(500, {"error": "lpadmin failed", "detail": out.strip()})
+        # CUPS may leave the queue disabled (e.g. PPD fetch from an unreachable
+        # host). Re-enable until lpstat shows it accepting jobs.
+        status_out = ""
+        for _ in range(6):
+            time.sleep(1.5)
+            rc2, status_out = run(["lpstat", "-p", name])
+            if "disabled" not in status_out:
+                break
+            run(["lpadmin", "-p", name, "-E"])
+        cfg = load_config()
+        printers = [p for p in cfg.get("printers", []) if p.get("name") != name]
+        printers.append({"name": name, "uri": uri})
+        cfg["printers"] = printers
+        save_config(cfg)
+        return self._json(200, {"ok": True, "detail": out.strip(),
+                                "status": status_out.strip()})
+
+    def api_printer_test(self):
+        body = self._read_json_body()
+        name = str(body.get("name", ""))
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,63}", name):
+            return self._json(400, {"error": "invalid printer name"})
+        testfile = "/tmp/kiosk-testpage.txt"
+        with open(testfile, "w") as f:
+            f.write(f"KIOSK TEST PAGE\nhost: {os.uname().nodename}\n"
+                    f"time: {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
+                    f"printer: {name}\n")
+        rc, out = run(["lp", "-d", name, testfile])
+        if rc != 0:
+            return self._json(500, {"ok": False, "detail": out.strip()})
+        m = re.search(r"request id is (\S+)", out)
+        job_id = m.group(1) if m else None
+        # Wait for the actual outcome — a job CUPS accepted can still fail in
+        # the backend (bad SMB share, offline printer, ...). The UI shows a
+        # spinner meanwhile; this call blocks only its own thread.
+        ok, result = wait_for_print_job(name, job_id or "")
+        return self._json(200 if ok else 500,
+                          {"ok": ok, "job": job_id, "result": result,
+                           "detail": out.strip()})
+
+    def api_password_change(self):
+        body = self._read_json_body()
+        cur, new = str(body.get("current", "")), str(body.get("new", ""))
+        if len(new) < 4 or len(new) > 256:
+            return self._json(400, {"error": "new password must be 4..256 chars"})
+        cfg = load_config()
+        if not check_password(cfg, cur):
+            return self._json(401, {"error": "current password wrong"})
+        salt = secrets.token_hex(8)
+        cfg["auth"] = {"password_hash": hash_password(new, salt), "salt": salt}
+        save_config(cfg)
+        log("admin password changed")
+        return self._json(200, {"ok": True})
+
+
+def main():
+    if not os.path.isfile(CONFIG_PATH):
+        print(f"missing {CONFIG_PATH}", file=sys.stderr)
+        sys.exit(1)
+    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    log(f"listening on 0.0.0.0:{PORT}")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

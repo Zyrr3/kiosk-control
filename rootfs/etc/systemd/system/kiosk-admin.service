@@ -1,0 +1,13 @@
+[Unit]
+Description=Kiosk admin web panel (port 8080)
+After=network.target cups.service
+Wants=cups.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/kiosk-admin.py
+Restart=always
+RestartSec=5
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,23 @@
+{
+  "auth": {
+    "password_hash": "f4b010335e82e7ba44ed6e2a1509ad9eb24521b995ec8178123aa4b0ab275e63",
+    "salt": "kiosksalt0001"
+  },
+  "kiosk": {
+    "url": "http://127.0.0.1:8080/demo",
+    "browser_flags": ["--no-sandbox"],
+    "auto_relaunch": true,
+    "relaunch_delay_seconds": 3,
+    "boot_image": "boot-image.png"
+  },
+  "display": {
+    "resolution": "1920x1080",
+    "refresh_rate": 60,
+    "rotation": 0,
+    "scale": 1.0
+  },
+  "printers": [],
+  "system": {
+    "hostname": "kiosk"
+  }
+}

@@ -1,0 +1,178 @@
+#!/bin/bash
+# Launch the kiosk browser according to /etc/kiosk/config.json.
+# Reads config with python3 (stdlib json), waits for network, applies
+# per-output display settings via xrandr (multi-monitor aware; legacy
+# single-display fields still work as a fallback), then execs Chromium
+# in --kiosk mode.
+
+CONFIG=/etc/kiosk/config.json
+
+eval "$(python3 - "$CONFIG" <<'PYEOF'
+import json, shlex, sys
+try:
+    with open(sys.argv[1]) as f:
+        cfg = json.load(f)
+except Exception:
+    cfg = {}
+k = cfg.get("kiosk", {}) or {}
+d = cfg.get("display", {}) or {}
+import os, urllib.parse
+url = str(k.get("url") or "about:blank")
+pages = k.get("pages") if isinstance(k.get("pages"), list) else []
+pages = [str(p).strip() for p in pages if str(p).strip()]
+if not pages and url != "about:blank":
+    pages = [url]
+elif not pages:
+    pages = ["about:blank"]
+# Splash screen: shown fullscreen before page 1 loads. The admin server
+# decides which design to serve — the uploaded boot image if one is set,
+# otherwise the built-in splash. Only page 1 gets it; rotation swaps
+# straight between pages.
+if k.get("splash_enabled", True) and pages[0] != "about:blank":
+    port = os.environ.get("KIOSK_ADMIN_PORT", "8080")
+    target = urllib.parse.quote(pages[0], safe="")
+    pages[0] = "http://127.0.0.1:%s/splash?url=%s" % (port, target)
+print("PAGES=(%s)" % " ".join(shlex.quote(p) for p in pages))
+try:
+    if k.get("rotate_seconds") is not None:
+        rot_sec = float(k["rotate_seconds"])
+    else:  # legacy minute-based configs
+        rot_sec = float(k.get("rotate_minutes") or 0) * 60
+except (TypeError, ValueError):
+    rot_sec = 0
+if not (0 <= rot_sec <= 86400):
+    rot_sec = 0
+print("ROTATE_SEC=%d" % int(rot_sec))
+flags = " ".join(shlex.quote(x) for x in (k.get("browser_flags") or []))
+print("BROWSER_FLAGS=(%s)" % flags)
+# Build the xrandr argument list from display.outputs (multi-monitor).
+# Without an outputs map, fall back to the legacy single-display fields,
+# applied to the first connected output (resolved in bash below via the
+# __FIRST__ placeholder).
+outs = d.get("outputs") if isinstance(d.get("outputs"), dict) and d.get("outputs") else None
+legacy = 0
+if not outs:
+    legacy = 1
+    rot = d.get("rotation", 0)
+    try:
+        rate = int(d.get("refresh_rate", 60))
+    except (TypeError, ValueError):
+        rate = 60
+    outs = {"__FIRST__": {
+        "enabled": True,
+        "resolution": str(d.get("resolution") or "1920x1080"),
+        "refresh_rate": rate,
+        "rotation": rot if rot in (0, 90, 180, 270) else 0,
+    }}
+
+ROT_NAMES = {0: "normal", 90: "right", 180: "inverted", 270: "left"}
+parts = []
+for name, o in outs.items():
+    if not isinstance(o, dict):
+        continue
+    parts += ["--output", shlex.quote(name)]
+    if not bool(o.get("enabled", True)):
+        parts.append("--off")
+        continue
+    res = str(o.get("resolution") or "1920x1080")
+    try:
+        rate = int(o.get("refresh_rate") or 60)
+    except (TypeError, ValueError):
+        rate = 60
+    rot = ROT_NAMES.get(int(o.get("rotation") or 0), "normal")
+    parts += ["--mode", shlex.quote(res), "--rate", str(rate), "--rotate", rot]
+    pos = o.get("pos")
+    if isinstance(pos, (list, tuple)) and len(pos) == 2:
+        parts += ["--pos", "%sx%s" % (int(pos[0]), int(pos[1]))]
+
+print("LEGACY=%d" % legacy)
+print("XRANDR_PARTS=(%s)" % " ".join(parts))
+PYEOF
+)"
+
+# --- network gate: wait up to 90 s for a global IPv4 address -------------
+for i in $(seq 1 45); do
+    ip -4 addr show scope global 2>/dev/null | grep -q inet && break
+    sleep 2
+done
+
+# --- apply display settings (best effort; xrandr may not be ready yet) ----
+export DISPLAY=:0
+export XAUTHORITY="$HOME/.Xauthority"
+if [ "${LEGACY:-0}" = "1" ]; then
+    FIRST=$(xrandr --query 2>/dev/null | awk '/ connected/ {print $1; exit}')
+    if [ -n "$FIRST" ] && [ ${#XRANDR_PARTS[@]} -gt 0 ]; then
+        ARGS=()
+        for a in "${XRANDR_PARTS[@]}"; do
+            ARGS+=("${a/__FIRST__/$FIRST}")
+        done
+        xrandr "${ARGS[@]}" 2>/dev/null || true
+    fi
+elif [ ${#XRANDR_PARTS[@]} -gt 0 ]; then
+    xrandr "${XRANDR_PARTS[@]}" 2>/dev/null || true
+fi
+
+# --- launch Chromium in kiosk mode ----------------------------------------
+# Baseline flags tuned for a Raspberry Pi kiosk (low RAM, small /dev/shm,
+# no GPU driver headaches). Extra/override flags come from config.json
+# browser_flags and are appended after these.
+run_chromium() {
+    /usr/bin/chromium \
+        --kiosk \
+        --no-sandbox \
+        --no-first-run \
+        --no-default-browser-check \
+        --noerrdialogs \
+        --disable-session-crashed-bubble \
+        --disable-infobars \
+        --hide-scrollbars \
+        --disable-gpu \
+        --enable-low-end-device-mode \
+        --disable-dev-shm-usage \
+        --disable-background-networking \
+        --disable-component-update \
+        --disable-breakpad \
+        --disable-logging \
+        --log-level=3 \
+        --disable-pings \
+        --disable-extensions \
+        --disable-default-apps \
+        --disable-sync-preferences \
+        --disable-renderer-backgrounding \
+        --disable-background-timer-throttling \
+        --disable-features=Translate,MediaRouter \
+        ${BROWSER_FLAGS[@]+"${BROWSER_FLAGS[@]}"} \
+        "$1"
+}
+
+if [ "${ROTATE_SEC:-0}" -gt 0 ] && [ ${#PAGES[@]} -gt 1 ]; then
+    # Page rotation: show each page for ROTATE_SEC seconds, then swap to the
+    # next. If Chromium exits before the timer fires (crash) we move on to
+    # the next page immediately — self-healing.
+    i=0
+    while :; do
+        run_chromium "${PAGES[$i]}" &
+        pid=$!
+        sleep "$ROTATE_SEC" &
+        tid=$!
+        wait -n "$pid" "$tid" 2>/dev/null || true
+        if kill -0 "$pid" 2>/dev/null; then
+            # Timer fired — close this page and swap to the next one.
+            kill "$pid" 2>/dev/null || true
+            for _ in $(seq 1 5); do
+                kill -0 "$pid" 2>/dev/null || break
+                sleep 1
+            done
+            kill -9 "$pid" 2>/dev/null || true
+        fi
+        # Chromium crashed before the timer — go straight to the next page.
+        kill "$tid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null; wait "$tid" 2>/dev/null
+        i=$(( (i + 1) % ${#PAGES[@]} ))
+    done
+else
+    # NOTE: plain call, NOT `exec` — bash's exec builtin does not resolve
+    # shell functions ("exec: run_chromium: not found", rc=127). The script
+    # exits right after anyway; its exit status is Chromium's.
+    run_chromium "${PAGES[0]}"
+fi

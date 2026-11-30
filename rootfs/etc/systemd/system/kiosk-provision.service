@@ -1,0 +1,13 @@
+[Unit]
+Description=Kiosk first-boot provisioning (apply /boot/kiosk.conf)
+After=network-manager.service dbus.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/kiosk-provision.py
+TimeoutStartSec=180
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=multi-user.target

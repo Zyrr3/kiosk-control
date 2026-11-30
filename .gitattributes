@@ -1,0 +1,9 @@
+# This is a Linux kiosk distro — every text file must stay LF in the repo and
+# on checkout, regardless of the developer's OS. Prevents CRLF from sneaking in
+# via git (Windows autocrlf) and breaking LF-only parsers like Plymouth's INI
+# reader at install time. Binaries are left untouched.
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+*.ttf binary
+*.img binary

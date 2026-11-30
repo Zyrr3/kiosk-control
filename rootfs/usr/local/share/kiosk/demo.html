@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KIOSK — system info</title>
+<style>
+  :root {
+    --bg: #0a101d;
+    --panel: rgba(255,255,255,.045);
+    --line: rgba(255,255,255,.10);
+    --blue: #4d8dff;
+    --blue-soft: #7fb0ff;
+    --green: #6fe3a5;
+    --red: #ff7b7b;
+    --amber: #fbbf24;
+    --text: #eaf1ff;
+    --muted: #93a5c9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 14.5px/1.5 system-ui, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column;
+    overflow-x: hidden;
+  }
+
+  /* ---------- header ---------- */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 30px 14px; border-bottom: 1px solid var(--line);
+  }
+  .wordmark { font-size: 21px; font-weight: 800; letter-spacing: .3em; background: linear-gradient(120deg, #eaf1ff 20%, var(--blue-soft) 60%, var(--blue)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .wordmark small { display: block; font-size: 10.5px; letter-spacing: .18em; color: var(--muted); font-weight: 600; margin-top: 2px; -webkit-text-fill-color: initial; }
+  .badge-live { display: inline-flex; align-items: center; gap: 9px; padding: 6px 15px; border-radius: 999px; background: rgba(111,227,165,.08); border: 1px solid rgba(111,227,165,.35); color: var(--green); font-size: 12px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; }
+  .badge-live.down { background: rgba(255,123,123,.08); border-color: rgba(255,123,123,.35); color: var(--red); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 currentColor; opacity: 1; } 50% { box-shadow: 0 0 0 7px transparent; opacity: .65; } }
+
+  /* ---------- card grid ---------- */
+  main { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 20px 30px; align-content: start; max-width: 1560px; width: 100%; margin: 0 auto; }
+  @media (max-width: 980px) { main { grid-template-columns: repeat(2, 1fr); } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 15px 18px; min-height: 168px; display: flex; flex-direction: column; transition: border-color .15s ease; }
+  .card:hover { border-color: rgba(127,176,255,.4); }
+  .card h3 { margin: 0 0 10px; font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--blue-soft); font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .card h3 .ico { font-size: 14px; opacity: .9; }
+
+  .kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5.5px 0; border-bottom: 1px dashed rgba(255,255,255,.07); font-size: 13.5px; }
+  .kv:last-child { border-bottom: none; }
+  .kv .k { color: var(--muted); white-space: nowrap; }
+  .kv .v { font-weight: 650; text-align: right; word-break: break-word; font-variant-numeric: tabular-nums; }
+  .v.ok { color: var(--green); } .v.bad { color: var(--red); } .v.warn { color: var(--amber); }
+
+  .big { font-size: 21px; font-weight: 750; letter-spacing: .02em; margin-bottom: 4px; word-break: break-all; }
+  .link-badge { display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px; border-radius: 999px; font-size: 12px; font-weight: 650; background: rgba(77,141,255,.1); border: 1px solid rgba(77,141,255,.35); color: var(--blue-soft); margin-bottom: 8px; }
+  .link-badge.wifi { background: rgba(111,227,165,.08); border-color: rgba(111,227,165,.35); color: var(--green); }
+
+  .bar { height: 7px; border-radius: 4px; background: rgba(255,255,255,.08); overflow: hidden; margin-top: 4px; }
+  .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--blue), #6fa3ff); border-radius: 4px; transition: width .5s ease; }
+
+  footer { padding: 12px 30px 16px; text-align: center; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wordmark">KIOSK<small>SYS&#8209;INFO &middot; LIVE FROM THE MACHINE</small></div>
+  <div class="badge-live" id="live-badge"><span class="dot"></span><span id="live-text">checking system…</span></div>
+</header>
+
+<main>
+  <!-- SYSTEM -->
+  <section class="card">
+    <h3><span class="ico">&#128421;&#65039;</span>System</h3>
+    <div class="kv"><span class="k">Hostname</span><span class="v" id="s-host">&mdash;</span></div>
+    <div class="kv"><span class="k">OS</span><span class="v" id="s-os">&mdash;</span></div>
+    <div class="kv"><span class="k">Uptime</span><span class="v" id="s-uptime">&mdash;</span></div>
+    <div class="kv"><span class="k">Load average</span><span class="v" id="s-load">&mdash;</span></div>
+  </section>
+
+  <!-- NETWORK -->
+  <section class="card">
+    <h3><span class="ico">&#128250;</span>Network</h3>
+    <div class="big" id="s-ip">&mdash;</div>
+    <span class="link-badge" id="s-link">&hellip;</span>
+    <div class="kv"><span class="k">Interface</span><span class="v" id="s-iface">&mdash;</span></div>
+    <div class="kv"><span class="k">Admin console</span><span class="v" id="s-console">&mdash;</span></div>
+  </section>
+
+  <!-- DISPLAY -->
+  <section class="card">
+    <h3><span class="ico">&#128424;</span>Display</h3>
+    <div id="s-displays"><div class="kv"><span class="k">Outputs</span><span class="v">&mdash;</span></div></div>
+    <div class="kv" style="margin-top:auto"><span class="k">Screen power</span><span class="v" id="s-power">&mdash;</span></div>
+  </section>
+
+  <!-- KIOSK BROWSER -->
+  <section class="card">
+    <h3><span class="ico">&#127760;</span>Kiosk browser</h3>
+    <div class="kv"><span class="k">Chromium kiosk</span><span class="v" id="s-browser">&mdash;</span></div>
+    <div class="kv"><span class="k">Enabled in config</span><span class="v" id="s-benabled">&mdash;</span></div>
+    <div class="kv"><span class="k">Remote view (noVNC)</span><span class="v" id="s-vnc">&mdash;</span></div>
+  </section>
+
+  <!-- RESOURCES -->
+  <section class="card">
+    <h3><span class="ico">&#9881;&#65039;</span>Resources</h3>
+    <div class="kv"><span class="k">CPU</span><span class="v" id="s-cpu">&mdash;</span></div>
+    <div class="bar"><i id="b-cpu"></i></div>
+    <div style="height:8px"></div>
+    <div class="kv"><span class="k">Memory</span><span class="v" id="s-mem">&mdash;</span></div>
+    <div class="bar"><i id="b-mem"></i></div>
+    <div style="height:8px"></div>
+    <div class="kv"><span class="k">Disk /</span><span class="v" id="s-disk">&mdash;</span></div>
+    <div class="bar"><i id="b-disk"></i></div>
+  </section>
+
+  <!-- SERVICES -->
+  <section class="card">
+    <h3><span class="ico">&#9881;</span>Services</h3>
+    <div class="kv"><span class="k">Active</span><span class="v" id="s-svc">&mdash;</span></div>
+    <div class="kv"><span class="k">Printers configured</span><span class="v" id="s-print">&mdash;</span></div>
+    <div class="kv"><span class="k">Display schedule</span><span class="v" id="s-sched">&mdash;</span></div>
+  </section>
+</main>
+
+<footer>KIOSK &middot; Debian bookworm base &middot; Chromium kiosk mode &middot; systemd &middot; CUPS &middot; noVNC &middot; <a href="/" style="color:var(--blue-soft)">open the admin console</a></footer>
+
+<script>
+const $ = id => document.getElementById(id);
+function fmtBytes(n) {
+  if (n == null) return null;
+  const gb = n / 1073741824;
+  return gb >= 1 ? gb.toFixed(1) + " GB" : Math.round(n / 1048576) + " MB";
+}
+function setBar(id, pct) { $(id).style.width = (Math.max(0, Math.min(100, pct || 0)) ) + "%"; }
+
+async function poll() {
+  try {
+    const r = await fetch("/api/status", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+
+    // live badge
+    const up = !!(d.browser_running && d.browser_enabled !== false);
+    $("live-badge").classList.toggle("down", !up);
+    $("live-text").textContent = up ? "LIVE — kiosk is running" : "KIOSK BROWSER NOT RUNNING";
+
+    // system
+    if (d.hostname) $("s-host").textContent = d.hostname;
+    if (d.os_pretty) $("s-os").textContent = d.os_pretty;
+    if (d.uptime) {
+      const m1 = d.uptime.match(/up\s+([^,]+)/);
+      $("s-uptime").textContent = m1 ? m1[1].trim() : d.uptime.split(",")[0];
+      const load = (d.uptime.match(/load average:\s*([\d.,\s]+)/) || [])[1];
+      if (load) $("s-load").textContent = load.trim().split(",").slice(0, 3).join(" / ");
+    }
+
+    // network
+    const ip = (d.ip || "").trim();
+    $("s-ip").textContent = ip || "local only";
+    const sys = d.system || {};
+    if (sys.link_type === "wifi") {
+      $("s-link").className = "link-badge wifi";
+      $("s-link").innerHTML = "&#128246; Wi-Fi" + (sys.ssid ? " &middot; " + sys.ssid : "");
+    } else if (sys.link_type) {
+      $("s-link").className = "link-badge";
+      $("s-link").textContent = sys.link_type === "ethernet" ? "&#128268; Wired (Ethernet)" : sys.link_type;
+    } else {
+      $("s-link").textContent = "no link detected";
+    }
+    const m = d.metrics || {};
+    const iface = (m.interfaces || []).find(i => i.up && i.addresses.some(a => a.family === "inet"));
+    if (iface) $("s-iface").textContent = iface.name + (iface.mtu ? " · MTU " + iface.mtu : "");
+    $("s-console").textContent = location.origin;
+
+    // display
+    const outs = sys.displays || [];
+    if (outs.length) {
+      $("s-displays").innerHTML = outs.map(o =>
+        '<div class="kv"><span class="k">' + o.name + '</span><span class="v">' + o.resolution.replace("x", " × ") + "</span></div>").join("");
+    } else {
+      $("s-displays").innerHTML = '<div class="kv"><span class="k">Outputs</span><span class="v">none detected</span></div>';
+    }
+    if (d.display_power === "on") { $("s-power").textContent = "On"; $("s-power").className = "v ok"; }
+    else if (d.display_power === "off") { $("s-power").textContent = "Off (DPMS)"; $("s-power").className = "v warn"; }
+
+    // kiosk browser
+    const b = $("s-browser");
+    if (d.browser_running) { b.textContent = "Running"; b.className = "v ok"; }
+    else { b.textContent = "Stopped"; b.className = "v bad"; }
+    $("s-benabled").textContent = d.browser_enabled === false ? "No" : "Yes";
+    const v = $("s-vnc");
+    if (d.vnc_active) { v.textContent = "Active"; v.className = "v ok"; }
+    else { v.textContent = "Off"; v.className = ""; }
+
+    // resources
+    if (m.cpu && m.cpu.total_pct != null) {
+      $("s-cpu").textContent = m.cpu.total_pct + "%";
+      setBar("b-cpu", m.cpu.total_pct);
+    }
+    const mem = d.memory_bytes || {};
+    if (mem.MemTotal) {
+      const used = Math.max(0, mem.MemTotal - (mem.MemAvailable || 0));
+      $("s-mem").textContent = fmtBytes(used) + " / " + fmtBytes(mem.MemTotal);
+      setBar("b-mem", 100 * used / mem.MemTotal);
+    }
+    const disk = (m.disk || []).find(x => x.mount === "/");
+    if (disk) {
+      $("s-disk").textContent = fmtBytes(disk.used) + " / " + fmtBytes(disk.size) + " (" + disk.pcent + "%)";
+      setBar("b-disk", disk.pcent);
+    }
+
+    // services
+    const svcs = d.services || {};
+    const names = Object.keys(svcs);
+    const active = names.filter(n => svcs[n] === "active").length;
+    $("s-svc").textContent = names.length ? active + " / " + names.length : "—";
+    const pr = (d.printers && d.printers.printers) || [];
+    $("s-print").textContent = pr.length ? pr.join(", ") : "none";
+    const sch = d.scheduler;
+    if (sch && (sch.expected_display != null)) {
+      $("s-sched").textContent = sch.expected_display === "off" ? "screen off now" : "screen on now";
+    } else {
+      $("s-sched").textContent = "not configured";
+    }
+  } catch (e) {
+    $("live-badge").classList.add("down");
+    $("live-text").textContent = "ADMIN SERVER UNREACHABLE";
+  }
+}
+poll(); setInterval(poll, 3000);
+</script>
+</body>
+</html>

@@ -1,0 +1,2184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiosk Control</title>
+<style>
+  /* ============ PortWatch-inspired design system (light-first, dark via prefers-color-scheme) ============ */
+  @font-face { font-family: "Inter"; src: url("/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Inter Tight"; src: url("/fonts/inter-tight.woff2") format("woff2"); font-weight: 400 900; font-style: normal; font-display: swap; }
+
+  :root {
+    --bg: #0a0e1a;
+    --card: #101625;
+    --elevated: #171f33;
+    --text: #e8ecf7;
+    --muted: #8b94ad;
+    --border: #232c44;
+    --input-border: #2a3552;
+    --primary: #4f8bff;
+    --accent-ii: #22d3ee;
+    --danger: #ff7b81;
+    --success: #3ecf8e;
+    --success-bg: #0f2a1f;
+    --warn: #ffc24d;
+    --warn-bg: #33270f;
+    --grad: linear-gradient(90deg, #4f8bff 0%, #22d3ee 60%, #a78bfa 100%);
+    --radius: 22px;
+    --shadow-sm: 0 1px 2px rgba(0,0,0,.5), 0 10px 28px rgba(0,0,0,.35);
+    --shadow-lg: 0 32px 70px -26px rgba(0,0,0,.7);
+    --card-glass: rgba(16,22,37,.9);
+    --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
+    --font-head: "Inter Tight", "Inter", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f7fc;
+      --card: #ffffff;
+      --elevated: #eef2fa;
+      --text: #10162a;
+      --muted: #5d6883;
+      --border: #dde4f0;
+      --input-border: #c9d3e6;
+      --primary: #3574e6;
+      --accent-ii: #0ea5e9;
+      --danger: #dc2626;
+      --success: #16a36a;
+      --success-bg: #e8f8f0;
+      --warn: #d97706;
+      --warn-bg: #fdf3e3;
+      --grad: linear-gradient(90deg, #3574e6 0%, #0ea5e9 60%, #7c6cf0 100%);
+      --shadow-sm: 0 1px 2px rgba(16,18,30,.04), 0 8px 24px rgba(16,18,30,.05);
+      --shadow-lg: 0 32px 70px -26px rgba(16,18,30,.25);
+      --card-glass: rgba(255,255,255,.9);
+    }
+  }
+  * { box-sizing: border-box; }
+  /* slim themed scrollbars */
+  * { scrollbar-width: thin; scrollbar-color: #2a3550 transparent; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #26314b; border-radius: 8px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: #3574e6; }
+  html, body { margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 14px; line-height: 1.5;
+         -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+  h2, h3 { font-family: var(--font-head); margin: 0; letter-spacing: -.01em; }
+  .muted { color: var(--muted); }
+
+  /* ---------- top bar (glassy sticky nav) ---------- */
+  .topbar { display: flex; align-items: center; gap: 18px; padding: 12px 26px;
+            background: rgba(10,14,26,.85); border-bottom: 1px solid var(--border);
+            position: sticky; top: 0; z-index: 5; backdrop-filter: blur(14px) saturate(1.4); }
+  @media (prefers-color-scheme: light) { .topbar { background: rgba(244,247,252,.85); } }
+  .brand { font-family: var(--font-head); font-size: 16px; letter-spacing: .02em; font-weight: 800; }
+  .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  #topnav { display: flex; gap: 4px; margin-left: 10px; flex-wrap: wrap; align-items: center; }
+  .nav-sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; flex: none; }
+  #topnav button { background: none; border: 0; color: var(--muted); font-family: var(--font-head);
+                   font-size: 13.5px; letter-spacing: .01em; font-weight: 600;
+                   padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap; position: relative; }
+  #topnav button.notify::before { content: ""; position: absolute; top: 8px; right: 8px; width: 6px; height: 6px;
+    border-radius: 50%; background: var(--accent-ii); animation: navpulse 2.2s ease-in-out infinite; }
+  @keyframes navpulse { 0%,100% { opacity: .35; box-shadow: 0 0 0 0 rgba(34,211,238,0); }
+                        50%     { opacity: 1;  box-shadow: 0 0 8px 2px rgba(34,211,238,.5); } }
+  #topnav button:hover { color: var(--text); background: var(--elevated); }
+  #topnav button.active { color: var(--text); background: var(--elevated); font-weight: 700; }
+  .top-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+
+  /* ---------- generic widgets ---------- */
+  .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
+          background: var(--elevated); color: var(--muted); border: 1px solid var(--border); }
+  .pill.on { color: var(--success); border-color: rgba(22,163,106,.4); background: var(--success-bg); }
+  .pill.bad { color: var(--danger); border-color: rgba(255,123,129,.4); background: rgba(255,123,129,.08); }
+  input[type=text], input[type=password], input[type=url], input[type=number], input[type=time],
+  select, textarea { width: 100%; padding: 9px 13px; border-radius: 12px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--input-border); font-family: inherit; font-size: 13.5px; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,139,255,.18); }
+  label { display: block; color: var(--muted); font-size: 12.5px; margin-bottom: 5px; letter-spacing: .02em; font-weight: 600; }
+  .btn { padding: 9px 18px; border-radius: 12px; border: 1px solid var(--border); cursor: pointer;
+    background: var(--card); color: var(--text); font-family: inherit; font-size: 13.5px; font-weight: 600;
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none; }
+  .btn:hover { border-color: var(--primary); }
+  .btn.primary { background: var(--grad); border-color: transparent; color: #fff; font-weight: 700;
+    box-shadow: 0 4px 14px rgba(79,139,255,.45); }
+  .btn.primary:hover { filter: brightness(1.06); }
+  .btn.secondary { background: transparent; }
+  .btn.danger { color: var(--danger); border-color: rgba(229,72,77,.45); }
+  .btn.danger:hover { background: rgba(255,123,129,.1); }
+  /* ---------- styled file pickers (replaces native Choose File / No file chosen) ---------- */
+  .filepick { position: relative; display: inline-flex; align-items: center; gap: 10px; max-width: 360px; }
+  .filepick input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+  .fp-btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 12px; cursor: pointer;
+            background: var(--elevated); color: var(--text); font-family: var(--font-head); font-weight: 700; font-size: 13.5px;
+            border: 1px solid var(--input-border); transition: all .18s ease; white-space: nowrap; }
+  .fp-btn:hover { background: rgba(79,139,255,.14); border-color: var(--primary); color: var(--primary); }
+  .fp-name { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .msg { min-height: 20px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+  .msg.ok { color: var(--success); }
+  .msg.err { color: var(--danger); }
+
+  /* the hidden attribute must always win over author display rules */
+  [hidden] { display: none !important; }
+
+  /* ---------- login (aurora in the PortWatch palette) ---------- */
+  #login-view { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; position: relative;
+    background:
+      radial-gradient(900px 520px at 18% 10%, rgba(79,139,255,.18), transparent 62%),
+      radial-gradient(720px 440px at 85% 18%, rgba(34,211,238,.13), transparent 62%),
+      radial-gradient(900px 540px at 72% 96%, rgba(167,139,250,.15), transparent 62%),
+      var(--bg); }
+  .login-card { width: 400px; max-width: 100%; background: var(--card); border: 1px solid var(--border);
+    border-radius: 24px; box-shadow: var(--shadow-lg), var(--shadow-sm); padding: 30px 38px 26px;
+    position: relative; overflow: hidden; text-align: center; }
+  .login-card::before { content: ""; position: absolute; top: 0; left: 10%; right: 10%; height: 4px; border-radius: 0 0 6px 6px;
+    background: var(--grad); box-shadow: 0 2px 18px rgba(79,139,255,.4); }
+  .login-brand { font-family: var(--font-head); font-size: 17px; letter-spacing: .3em; text-indent: .3em; color: var(--text); margin-bottom: 18px; font-weight: 800; }
+  .login-icon { width: 62px; height: 62px; border-radius: 18px; margin: 0 auto 14px; display: flex; align-items: center; justify-content: center;
+    background: var(--grad); box-shadow: 0 8px 26px rgba(79,139,255,.45), 0 4px 14px rgba(34,211,238,.3); }
+  .login-icon svg { width: 34px; height: 34px; fill: #fff; display: block; }
+  .login-name { font-family: var(--font-head); font-size: 21px; color: var(--text); margin-bottom: 20px; letter-spacing: -.01em; font-weight: 700; }
+  .login-field { background: var(--elevated); border: 1px solid var(--input-border); border-radius: 12px; padding: 12px 16px;
+    color: var(--text); font-size: 14.5px; width: 100%; box-sizing: border-box; outline: none; margin-bottom: 12px; }
+  .login-field:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,139,255,.2); background: var(--card); }
+  .login-btn { width: 100%; padding: 13px; border-radius: 12px; border: 0; cursor: pointer; font-family: var(--font-head);
+    font-size: 14.5px; letter-spacing: .06em; color: #fff; background: var(--grad); font-weight: 700;
+    box-shadow: 0 4px 22px rgba(79,139,255,.5); margin-top: 6px; }
+  .login-btn:hover { filter: brightness(1.08); }
+  .login-foot { margin-top: 16px; font-size: 12px; color: var(--muted); opacity: .7; }
+
+  /* ---------- views ---------- */
+  .view { display: none; padding: 14px 22px 34px; max-width: 1500px; margin: 0 auto; }
+  .view.active { display: block; }
+
+  /* ---------- stats strip ---------- */
+  .stats-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .stat { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+          padding: 16px 20px; box-shadow: var(--shadow-sm); }
+  .stat .lbl { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
+  .stat .val { font-family: var(--font-head); font-size: 27px; font-weight: 800; line-height: 1.1; letter-spacing: -.02em;
+               font-variant-numeric: tabular-nums; }
+  .stat .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+  /* ---------- card grid ---------- */
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; align-items: stretch; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+          padding: 18px 20px; box-shadow: var(--shadow-sm); display: flex; flex-direction: column; }
+  .card h3 { font-size: 15px; letter-spacing: -.01em; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .card h3 .tag { margin-left: auto; font-family: var(--font-body); font-size: 12px; color: var(--muted); letter-spacing: 0; font-weight: 500; }
+
+  /* service rows */
+  .svc-row, .iface-row { display: flex; align-items: center; gap: 9px; padding: 6.5px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  .svc-row:last-child, .iface-row:last-child { border-bottom: 0; }
+  .svc-row span:nth-child(2), .iface-row strong { flex: 1; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+  .dot.on { background: var(--success); box-shadow: 0 0 0 3px rgba(22,163,106,.18); }
+  .dot.off { background: var(--danger); box-shadow: 0 0 0 3px rgba(229,72,77,.15); }
+
+  /* btop-style process table — value with a proportional bar behind it */
+  .proc-head, .proc-row { display: grid; grid-template-columns: 52px 78px minmax(0,1fr) 96px 96px; gap: 10px; align-items: center; font-size: 12.5px; }
+  .proc-head { color: var(--muted); letter-spacing: .08em; text-transform: uppercase; font-size: 10.5px; padding-bottom: 7px; border-bottom: 1px solid var(--border); margin-bottom: 6px; font-weight: 600; }
+  .proc-row { padding: 2px 0; font-family: ui-monospace, Consolas, monospace; }
+  .proc-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pval { position: relative; display: flex; justify-content: flex-end; align-items: center; height: 19px; min-width: 0; }
+  .pval i { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 3px; background: rgba(79,139,255,.28); transition: width .6s ease; }
+  .pval.mem i { background: rgba(34,211,238,.26); }
+  .pval b { position: relative; font-weight: 600; font-size: 12px; font-family: var(--font-body); }
+
+  /* btop layout — header bar + 3-column graph grid */
+  .bt-topbar { display: flex; align-items: center; gap: 28px; flex-wrap: wrap; background: var(--card);
+               border: 1px solid var(--border); border-radius: var(--radius); padding: 9px 20px;
+               margin-bottom: 16px; box-shadow: var(--shadow-sm); }
+  .bt-host { font-family: var(--font-head); letter-spacing: .1em; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 800; }
+  .bt-big { color: var(--muted); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; white-space: nowrap; font-weight: 600; }
+  .bt-big b { display: block; font-family: var(--font-head); font-size: 26px; line-height: 1.05;
+              color: var(--text); margin-top: 1px; letter-spacing: -.02em; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .bt-item { color: var(--muted); font-size: 11.5px; letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; font-weight: 600; }
+  .bt-item b { color: var(--text); font-family: var(--font-head); margin-left: 6px; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .bt-clock { margin-left: auto; font-family: var(--font-head); font-size: 15px; color: var(--muted); letter-spacing: .08em; }
+
+  .bt-main { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; align-items: stretch; }
+  .bt-main article.card { display: flex; flex-direction: column; }
+  .bt-main .chart { flex: 1 1 auto; min-height: 36px; }
+  .bt-bottom { display: grid; grid-template-columns: minmax(300px,1fr) minmax(430px,1.7fr);
+               gap: 12px; margin-top: 12px; align-items: stretch; }
+  @media (max-width: 980px) { .bt-main { grid-template-columns: 1fr; } .bt-bottom { grid-template-columns: 1fr; } }
+
+  /* dashboard view: services + power widget */
+  .dash-grid { display: grid; grid-template-columns: minmax(300px,1fr) minmax(340px,1.25fr); gap: 12px; align-items: stretch; }
+  @media (max-width: 980px) { .dash-grid { grid-template-columns: 1fr; } }
+
+  /* Processor widget */
+  .cpu-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .cpu-ico { width: 32px; height: 32px; border-radius: 9px; background: rgba(79,139,255,.14); border: 1px solid rgba(79,139,255,.35);
+    display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 15px; flex: none; }
+  .cpu-tt { min-width: 0; }
+  .cpu-tt b { font-family: var(--font-head); font-size: 15.5px; letter-spacing: -.01em; display: block; line-height: 1.2; font-weight: 700; }
+  .cpu-tt small { color: var(--muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+  .cpu-overall { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+  .cpu-overall b { color: var(--success); font-family: var(--font-head); min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+  .cpu-overall i { flex: 1; height: 5px; background: var(--elevated); border-radius: 3px; overflow: hidden; display: block; }
+  .cpu-overall u { display: block; height: 100%; width: 0; text-decoration: none; transition: width .6s ease;
+                   background: var(--grad); }
+  .core-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .ctile { background: var(--elevated); border: 1px solid var(--border); border-radius: 10px; padding: 7px 10px 8px; min-width: 0; }
+  .ctile .ct-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 11.5px; color: var(--muted); margin-bottom: 6px; gap: 6px; }
+  .ctile b { color: var(--success); font-family: var(--font-head); font-size: 12.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ctbar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+  .ctbar i { display: block; height: 100%; width: 0; transition: width .6s ease; background: var(--grad); }
+
+  /* dashboard — everything fits without scrolling */
+  #view-dashboard canvas.chart { height: 36px; }
+  #view-dashboard .card { padding: 10px 16px; }
+  #view-dashboard .cpu-head { margin-bottom: 7px; }
+  #view-dashboard .panel-foot { margin-top: 6px; padding-top: 5px; }
+  #view-dashboard .cpu-overall { margin-bottom: 8px; }
+  #view-dashboard .proc-head, #view-dashboard .proc-row { line-height: 1.3; }
+  #view-dashboard .card h3 { margin-bottom: 9px; font-size: 14px; }
+
+  /* ---- app-wide polish: aurora backdrop, glass cards, hover glow, entrance (all views) ---- */
+  .view { position: relative; overflow-x: hidden; padding-bottom: 20px; }
+  #view-dashboard { padding-bottom: 18px; }
+
+  /* tighter metrics so the whole page fits without scrolling on a normal screen.
+     Rows size to their content first (flex-basis auto) and grow equally to fill
+     the viewport when there's room — if the window is short, the view scrolls
+     instead of clipping cards like Disk I/O */
+  #view-dashboard.active { display: flex; flex-direction: column; gap: 14px;
+    height: calc(100vh - 89px); overflow-y: auto; }
+  #view-dashboard .bt-topbar { margin-bottom: 0; }
+  #view-dashboard .dash-grid, #view-dashboard .bt-main, #view-dashboard .bt-bottom {
+    flex: 1 0 auto; min-height: 0; margin-top: 0; grid-template-rows: auto; }   /* content-sized rows that grow to fill */
+  #view-dashboard .svc-row { padding: 0; border-bottom: 0;
+    font-size: 13px; line-height: 20px; }
+  /* the global form-label rule adds margin-bottom to every <label> — kill it in rows */
+  #view-dashboard .svc-row label.switch, #view-dashboard .iface-row label.switch { margin: 0; }
+  #view-dashboard .cpu-head { margin-bottom: 4px; }
+  #view-dashboard .panel-foot { margin-top: 4px; }
+  /* Services card absorbs slack; service list scrolls internally if cramped */
+  #view-dashboard .dash-grid > article.card { display: flex; flex-direction: column; min-height: 0; }
+  #view-dashboard #svc-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  #view-dashboard .pw-widget { padding: 13px 18px; }
+  #view-dashboard .pw-head { margin-bottom: 10px; }
+  #view-dashboard .pw-clock { font-size: 34px; }
+  #view-dashboard .pw-date { margin-bottom: 10px; }
+  #view-dashboard .core-tiles { margin-bottom: 6px; }
+  #view-dashboard .ctile { padding: 4px 10px 5px; }
+  #view-dashboard .du-row { margin-bottom: 3px; }
+  #view-dashboard .bt-main, #view-dashboard .bt-bottom { gap: 10px; }
+  .view::before { content: ""; position: absolute; left: -5%; right: -5%; top: -140px; height: 680px; z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(720px 380px at 14% 30%, rgba(79,139,255,.12), transparent 65%),
+      radial-gradient(560px 320px at 86% 20%, rgba(34,211,238,.09), transparent 65%),
+      radial-gradient(780px 420px at 55% 115%, rgba(167,139,250,.11), transparent 65%); }
+  .view > * { position: relative; z-index: 1; }
+  .view .card, .view .panel, .view .bt-topbar { background: var(--card-glass);
+    transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
+  .view .card:hover, .view .panel:hover { transform: translateY(-3px); border-color: rgba(79,139,255,.45);
+    box-shadow: var(--shadow-sm), 0 0 0 1px rgba(79,139,255,.14), 0 18px 40px -18px rgba(79,139,255,.3); }
+  #view-dashboard .bt-topbar { overflow: hidden; }
+  #view-dashboard .bt-topbar::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(79,139,255,.8), rgba(34,211,238,.8), transparent);
+    background-size: 45% 100%; background-repeat: no-repeat; animation: topbarShine 8s ease-in-out infinite; }
+  @keyframes topbarShine { 0%, 50% { background-position: -60% 0; } 90%, 100% { background-position: 170% 0; } }
+  .view.active > * { animation: cardIn .5s cubic-bezier(.2,.7,.3,1) backwards; }
+  .view.active > *:nth-child(2) { animation-delay: .07s; }
+  .view.active > *:nth-child(3) { animation-delay: .14s; }
+  .view.active > *:nth-child(4) { animation-delay: .21s; }
+  @keyframes cardIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+  /* footer strip under each graph panel */
+  .panel-foot { margin-top: 9px; padding-top: 7px; border-top: 1px solid var(--border);
+                font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 20px; }
+  .panel-foot b { color: var(--text); font-family: var(--font-head); letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  /* keep each stat (label + value) on one line — without this, narrow cards wrap
+     mid-span and the footer reads as a squashed vertical stack */
+  .panel-foot span { white-space: nowrap; }
+
+  /* settings panel section headers — same icon-tile language as the dashboard panels */
+  .panel .cpu-head { margin-bottom: 4px; }
+  .sub-head { display: flex; align-items: center; gap: 9px; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border); }
+  .sub-ico { width: 26px; height: 26px; border-radius: 8px; background: rgba(79,139,255,.12); border: 1px solid rgba(79,139,255,.3);
+    display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 13px; flex: none; }
+  .sub-head b { font-family: var(--font-head); font-size: 14.5px; letter-spacing: -.01em; font-weight: 700; }
+
+  /* live indicator in the dashboard top bar */
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); flex: none;
+    box-shadow: 0 0 0 3px rgba(62,207,142,.18); animation: livepulse 2.4s ease-in-out infinite; }
+  @keyframes livepulse { 0%,100% { opacity: .55; box-shadow: 0 0 0 3px rgba(62,207,142,.18); } 50% { opacity: 1; box-shadow: 0 0 0 5px rgba(62,207,142,.3); } }
+
+  /* process search box */
+  .proc-search { margin-left: auto; background: var(--bg); border: 1px solid var(--input-border); color: var(--text);
+                 border-radius: 9px; padding: 4.5px 10px; font-size: 12px; width: 160px; outline: none;
+                 font-family: var(--font-body); }
+  .proc-search:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,139,255,.18); }
+  .du-row { display: flex; align-items: center; gap: 10px; font-size: 13px; margin-bottom: 9px; }
+  .du-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--elevated); overflow: hidden; min-width: 60px; }
+  .du-bar i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width .6s ease;
+              background: linear-gradient(90deg, #4f8bff, #22d3ee); }
+  .du-bar.amber i { background: linear-gradient(90deg, #ff8a3d, #facc15); }
+
+  /* toggle switch */
+  .switch { position: relative; width: 34px; height: 19px; flex: none; display: inline-block; }
+  .switch input { opacity: 0; width: 0; height: 0; position: absolute; margin: 0; }
+  .switch .track { position: absolute; inset: 0; border-radius: 10px; background: var(--input-border); transition: background .18s ease, box-shadow .18s ease; }
+  .switch .knob { position: absolute; top: 2.5px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff;
+    box-shadow: 0 1px 3px rgba(16,18,30,.3); transition: transform .18s ease, background .18s ease; }
+  .switch input:checked + .track { background: var(--grad); box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+  .switch input:checked + .track .knob { transform: translateX(15px); background: #fff; box-shadow: 0 1px 4px rgba(16,18,30,.35); }
+  .switch input:disabled + .track { opacity: .45; cursor: not-allowed; }
+
+  /* vnc direct link */
+  .vnc-link-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 9px 12px; background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; font-size: 13px; }
+  .vnc-link-row a { flex: 1; color: var(--primary); text-decoration: none; word-break: break-all; }
+  .vnc-link-row a:hover { text-decoration: underline; }
+
+  /* cpu card */
+  .cpu-big { font-family: var(--font-head); font-size: 34px; font-weight: 800; line-height: 1; margin-bottom: 10px; letter-spacing: -.02em;
+             font-variant-numeric: tabular-nums; }
+  .core-bars { display: flex; gap: 5px; align-items: flex-end; height: 46px; margin-bottom: 12px; }
+  .core { flex: 1; background: var(--primary); border-radius: 3px 3px 0 0; min-height: 3px; transition: width .5s, height .5s; }
+  .core.warm { background: var(--warn); }
+  .core.hot { background: var(--danger); }
+  canvas.spark { width: 100%; height: 46px; display: block; }
+
+  /* donuts */
+  .donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+  .donut-box { position: relative; width: 128px; height: 128px; flex: none; }
+  .donut-box.small { width: 96px; height: 96px; }
+  .donut-box svg { width: 100%; height: 100%; display: block; }
+  .donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-family: var(--font-head); }
+  .donut-center .big { font-size: 21px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .donut-center .small-txt { font-size: 11px; color: var(--muted); font-family: var(--font-body); }
+  .mem-side, .disk-side { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 8px; justify-content: center; }
+
+  /* power widget */
+  .pw-widget { padding: 16px 20px; }
+  .pw-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .pw-logo { width: 34px; height: 34px; border-radius: 10px; background: rgba(79,139,255,.14); border: 1px solid rgba(79,139,255,.35);
+    display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 16px; flex: none; }
+  .pw-head b { font-family: var(--font-head); font-size: 15.5px; letter-spacing: -.01em; font-weight: 700; }
+  .pw-actions { margin-left: auto; display: flex; gap: 9px; align-items: center; }
+  .icobtn { width: 34px; height: 34px; border-radius: 50%; background: var(--elevated); border: 1px solid var(--border);
+    color: var(--muted); font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1; padding: 0;
+    transition: background .18s ease, border-color .18s ease, color .18s ease, transform .12s ease; }
+  .icobtn svg { width: 17px; height: 17px; display: block; stroke-width: 2.25; }
+  .icobtn:hover { background: rgba(79,139,255,.16); border-color: rgba(79,139,255,.55); color: var(--text); transform: translateY(-1px); }
+  .icobtn.danger:hover { background: rgba(229,72,77,.12); border-color: rgba(229,72,77,.55); color: var(--danger); }
+  .pw-clock { font-family: var(--font-head); font-size: 38px; line-height: 1.05; margin-bottom: 2px; letter-spacing: -.02em;
+              font-weight: 800; font-variant-numeric: tabular-nums; }
+  .pw-date { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+  .pw-rows { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--border); padding-top: 12px; }
+  .pw-row { font-size: 11.5px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; display: flex; gap: 12px; align-items: baseline; min-width: 0; font-weight: 600; }
+  .pw-row b { color: var(--text); font-family: var(--font-head); letter-spacing: -.01em; font-size: 13.5px; text-transform: none;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* ---------- settings view ---------- */
+  .sec-title { font-size: 17px; letter-spacing: -.01em; margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--border); font-weight: 700; }
+  .item-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .item-card { display: flex; align-items: center; gap: 11px; padding: 15px 16px; border-radius: var(--radius); cursor: pointer;
+    background: var(--card); border: 1px solid var(--border); color: var(--text); font-family: inherit; font-size: 13.5px; text-align: left; }
+  .item-card:hover { border-color: rgba(79,139,255,.55); }
+  .item-card.active { border-color: var(--primary); background: var(--elevated); box-shadow: inset 0 0 0 1px var(--primary), var(--shadow-sm); }
+  .item-icon { font-size: 20px; flex: none; }
+
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 18px; box-shadow: var(--shadow-sm); }
+  .panel h3 { font-size: 15.5px; margin-bottom: 4px; }
+  .panel .desc { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; align-items: end; }
+  .btn-row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+
+  /* chips */
+  .chip { display: inline-flex; align-items: center; gap: 7px; background: var(--elevated); border: 1px solid var(--border);
+    padding: 5px 8px 5px 12px; border-radius: 999px; font-size: 13px; margin: 0 6px 6px 0; }
+  .chip button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 2px; line-height: 1; }
+  .chip button:hover { color: var(--danger); }
+
+  /* monitor cards */
+  .out-card { background: var(--elevated); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+  .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
+
+  /* activity charts */
+  .charts-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  canvas.chart { width: 100%; height: 150px; display: block; }
+  .chart-legend { display: flex; gap: 16px; margin-top: 8px; font-size: 12.5px; color: var(--muted); flex-wrap: wrap; }
+  .lg { display: inline-flex; align-items: center; gap: 6px; }
+  .lg i { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+
+  /* terminal */
+  #term-out { background: #05070b; border: 1px solid var(--border); border-radius: 14px; padding: 13px 15px; min-height: 62vh; max-height: none;
+    overflow-y: auto; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; white-space: pre-wrap; word-break: break-all; color: #c9d4e3; }
+  #term-out:focus { outline: none; border-color: var(--primary); }
+
+  /* logs / updates */
+  pre.logbox { background: #05070b; border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px; max-height: 320px; overflow: auto;
+    font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; color: #b9c6d8; white-space: pre-wrap; }
+
+  /* updates tab */
+  .state-badge { margin-left: auto; align-self: center; font-family: var(--font-head); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase;
+    padding: 4px 13px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: #0a0f1a; font-weight: 700; }
+  .state-badge.running { color: #7cc4ff; border-color: rgba(79,139,255,.5); background: rgba(79,139,255,.12); animation: badgepulse 1.8s ease-in-out infinite; }
+  .state-badge.done { color: var(--success); border-color: rgba(62,207,142,.4); background: rgba(62,207,142,.08); }
+  .state-badge.error { color: #ff9d9d; border-color: rgba(255,107,107,.45); background: rgba(255,107,107,.1); }
+  @keyframes badgepulse { 0%,100% { box-shadow: 0 0 0 3px rgba(79,139,255,.18); } 50% { box-shadow: 0 0 0 6px rgba(79,139,255,.32); } }
+  .upd-grid { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(360px, 1.6fr); gap: 14px; margin-top: 12px; align-items: start; }
+  @media (max-width: 980px) { .upd-grid { grid-template-columns: 1fr; } }
+  .upd-stats { display: flex; gap: 10px; margin-bottom: 14px; }
+  .ustat { flex: 1; background: rgba(79,139,255,.07); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; text-align: center;
+    display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .ustat b { font-family: var(--font-head); font-size: 24px; line-height: 1.1; color: #cfe3ff; letter-spacing: -.02em;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ustat span { font-size: 10px; text-transform: uppercase; letter-spacing: .14em; color: var(--muted); font-weight: 600; }
+  .ustat.warn { background: rgba(217,119,6,.1); border-color: rgba(217,119,6,.35); }
+  .pkg-list { max-height: 280px; overflow: auto; display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start;
+    background: #05070b; border: 1px solid var(--border); border-radius: 14px; padding: 10px 12px; }
+  .pkg-list p { margin: 0; width: 100%; }
+  .pkg-chip { font-family: Consolas, "Cascadia Mono", monospace; font-size: 11.5px; color: #cfe3ff; background: rgba(79,139,255,.1);
+    border: 1px solid rgba(79,139,255,.28); padding: 3px 10px; border-radius: 999px; }
+  .pkg-chip.more { color: var(--muted); background: transparent; border-style: dashed; }
+  .upd-log { max-height: 400px; }
+
+  table.tbl { width: 100%; border-collapse: collapse; margin-top: 14px; }
+  table.tbl th, table.tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  table.tbl th { color: var(--muted); font-weight: 500; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
+
+  /* Remote tab fills the viewport exactly — no page scrollbar.
+     Flex is applied ONLY while Remote is active (class toggled in JS), so
+     other panels keep normal block layout with margin collapsing. */
+  #view-settings.remote-active { display: flex; flex-direction: column; }
+  #panel-remote { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
+  iframe.vnc { width: 100%; height: auto; flex: 1 1 auto; min-height: 260px; border: 1px solid var(--border); border-radius: 10px; background: #000; margin-top: 12px; }
+  .shot-img { max-width: 100%; max-height: 38vh; object-fit: contain; border: 1px solid var(--border); border-radius: 10px; margin-top: 12px; display: block; }
+
+  @media (max-width: 760px) {
+    .topbar { flex-wrap: wrap; padding: 12px 14px; }
+    .view { padding: 16px 14px 50px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="login-view">
+  <form class="login-card" id="login-form">
+    <div class="login-brand">KIOSK</div>
+    <div class="login-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9.5 18h5L16 20.5H8z"/></svg></div>
+    <div class="login-name">Kiosk</div>
+    <input type="password" id="login-pw" class="login-field" placeholder="Password" autocomplete="current-password">
+    <button class="login-btn" type="submit">Login</button>
+    <div id="login-msg" class="msg"></div>
+    <div class="login-foot">kiosk distro &middot; admin console</div>
+  </form>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app-view" hidden>
+  <header class="topbar">
+    <div class="brand"><b>KIOSK</b> CONTROL</div>
+    <nav id="topnav">
+      <button data-view="dashboard" class="active">Dashboard</button>
+      <span class="nav-sep"></span>
+      <button data-panel="kiosk">&#127760; Kiosk</button>
+      <button data-panel="display">&#128421;&#65039; Display</button>
+      <button data-panel="power">&#9201; Power</button>
+      <button data-panel="time">&#128336; Time</button>
+      <button data-panel="security">&#128274; Security</button>
+      <span class="nav-sep"></span>
+      <button data-panel="network">&#128225; Network</button>
+      <button data-panel="printers">&#128424; Printers</button>
+      <button data-panel="remote">&#128250; Remote</button>
+      <button data-panel="terminal">&#9000; Terminal</button>
+      <span class="nav-sep"></span>
+      <button data-panel="updates">&#11014;&#65039; Updates</button>
+      <button data-panel="backup">&#128190; Backup</button>
+      <button data-panel="logs">&#128220; Logs</button>
+    </nav>
+    <div class="top-right">
+      <a class="btn secondary" href="/demo" target="_blank">About</a>
+      <button class="btn secondary" onclick="logout()">Log out</button>
+    </div>
+  </header>
+
+  <!-- ============ DASHBOARD VIEW (status + power + live monitor, one page) ============ -->
+  <section id="view-dashboard" class="view active">
+    <!-- header bar: host + big CPU/MEM numbers -->
+    <div class="bt-topbar">
+      <span class="bt-host"><b>KIOSK</b><span class="live-dot" title="live monitor"></span><span id="host-pill2" class="pill"></span></span>
+      <span class="bt-big">CPU<b><span id="cpu-total">—</span>%</b></span>
+      <span class="bt-big">MEM<b><span id="mem-pct">—</span>%</b></span>
+      <span class="bt-big">DISK<b><span id="disk-pct">—</span>%</b></span>
+      <span class="bt-item">Uptime<b id="st-uptime">—</b></span>
+      <span class="bt-item">Load<b id="st-load">—</b></span>
+    </div>
+
+    <div class="dash-grid">
+      <article class="card">
+        <div class="cpu-head"><span class="cpu-ico">&#9881;</span><div class="cpu-tt"><b>Services</b><small id="svc-sub">&mdash;</small></div>
+          <span class="tag" style="margin-left:auto" id="sys-tag"></span></div>
+        <div id="svc-list"><p class="muted">loading…</p></div>
+        <div class="panel-foot"><span><b id="svc-count">&mdash;</b> services</span><span id="svc-state">&mdash;</span></div>
+      </article>
+
+      <article class="card pw-widget">
+        <div class="pw-head">
+          <span class="pw-logo">&#9889;</span>
+          <b>Kiosk</b>
+          <span class="pw-actions">
+            <button class="icobtn" title="Reboot system" aria-label="Reboot" onclick="power('reboot')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-3.2-6.6"/><path d="M20.5 2.5v5h-5"/></svg></button>
+            <button class="icobtn danger" title="Shut down system" aria-label="Shutdown" onclick="power('shutdown')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M12 3v8"/><path d="M7.1 6.3a7.5 7.5 0 1 0 9.8 0"/></svg></button>
+          </span>
+        </div>
+        <div class="pw-clock" id="pw-clock">--:--</div>
+        <div class="pw-date" id="pw-date"></div>
+        <div class="pw-rows">
+          <div class="pw-row"><span>Model</span><b id="pw-model">&mdash;</b></div>
+          <div class="pw-row"><span>OS</span><b>Kiosk Distro &middot; Debian</b></div>
+          <div class="pw-row"><span>Uptime</span><b id="pw-uptime">&mdash;</b></div>
+        </div>
+        <div id="pw-msg" class="msg"></div>
+      </article>
+    </div>
+
+    <!-- btop-style 3-column graph grid -->
+    <div class="bt-main">
+      <article class="card">
+        <div class="cpu-head"><span class="cpu-ico">&#9638;</span><div class="cpu-tt"><b>Processor</b><small id="cpu-model">&mdash;</small></div>
+          <span class="tag" style="margin-left:auto"><span id="cpu-cores-tag"></span></span></div>
+        <div class="cpu-overall">Overall Load:<b id="cpu-total2">&mdash;%</b><i><u id="cpu-bar-fill"></u></i></div>
+        <div class="core-tiles" id="core-bars"></div>
+        <canvas class="chart" id="cpu-chart" width="640" height="150"></canvas>
+        <div class="panel-foot">
+          <span>temp <b id="proc-temp">&mdash;</b></span>
+          <span>load <b id="proc-load">&mdash;</b></span>
+          <span>ctx <b id="ctx-rate">&mdash;</b>/s</span>
+          <span>intr <b id="intr-rate">&mdash;</b>/s</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="cpu-head"><span class="cpu-ico">&#9684;</span><div class="cpu-tt"><b>Memory</b><small id="mem-sub">&mdash;</small></div></div>
+        <canvas class="chart" id="mem-chart" width="640" height="150"></canvas>
+        <div class="panel-foot">
+          <span>used <b id="st-mem">—</b> of <span id="mem-text">—</span></span>
+          <span>avail <b id="mem-avail">&mdash;</b></span>
+          <span id="swap-text" class="muted">no swap</span>
+        </div>
+      </article>
+
+      <article class="card">
+        <div class="cpu-head"><span class="cpu-ico">&#8645;</span><div class="cpu-tt"><b>Network</b><small id="net-sub">&mdash;</small></div>
+          <span class="tag" style="margin-left:auto" id="net-tag"></span></div>
+        <canvas class="chart" id="net-chart" width="640" height="150"></canvas>
+        <div class="panel-foot">
+          <span>&#8595; total <b id="st-netrx">—</b></span>
+          <span>&#8593; total <b id="st-nettx">—</b></span>
+          <span>TCP <b id="tcp-count">&mdash;</b></span>
+          <span>errs/drops <b id="net-errs">0</b></span>
+        </div>
+      </article>
+
+    </div>
+
+    <!-- bottom row: disk + processes + status + power -->
+    <div class="bt-bottom">
+      <article class="card">
+        <div class="cpu-head"><span class="cpu-ico">&#9635;</span><div class="cpu-tt"><b>Disk I/O</b><small id="dio-sub">&mdash;</small></div>
+          <span class="tag" style="margin-left:auto" id="dio-tag"></span></div>
+        <canvas class="chart" id="dio-chart" width="640" height="150"></canvas>
+        <div class="panel-foot">
+          <span>R since boot <b id="dio-rd-total">&mdash;</b></span>
+          <span>W since boot <b id="dio-wr-total">&mdash;</b></span>
+        </div>
+        <div class="du-row"><span style="width:42px">/</span><div class="du-bar"><i id="dr-fill2"></i></div><b id="dr-label">—</b></div>
+        <div class="muted" id="dr-size"></div>
+        <div class="du-row" style="margin-bottom:0"><span style="width:42px">/boot</span><div class="du-bar amber"><i id="db-fill2"></i></div><b id="db-label">—</b></div>
+        <div class="muted" id="db-size"></div>
+      </article>
+
+      <article class="card">
+        <div class="cpu-head"><span class="cpu-ico">&#9776;</span><div class="cpu-tt"><b>Processes</b><small id="procs-sub">&mdash;</small></div>
+          <input type="text" class="proc-search" id="proc-search" placeholder="search…" autocomplete="off">
+          <span class="tag" style="margin-left:8px" id="procs-tag"></span></div>
+        <div class="proc-head"><span>PID</span><span>User</span><span>Name</span><span>CPU %</span><span>MEM %</span></div>
+        <div id="proc-list"><p class="muted">loading…</p></div>
+      </article>
+
+    </div>
+  </section>
+
+  <!-- ============ SETTINGS VIEW ============ -->
+  <section id="view-settings" class="view">
+
+    <!-- kiosk browser -->
+    <div class="panel" id="panel-kiosk">
+      <div class="cpu-head"><span class="cpu-ico">&#127760;</span><div class="cpu-tt"><b>Kiosk Browser</b></div></div>
+      <p class="desc">The URL shown in fullscreen Chromium, plus one launch flag per line.</p>
+      <div class="form-grid">
+        <div><label>Website URL</label><input type="url" id="k-url" placeholder="https://example.com"></div>
+        <div><label>Browser flags (one per line)</label><textarea id="k-flags" rows="4" spellcheck="false"></textarea></div>
+      </div>
+
+      <div class="sub-head"><span class="sub-ico">&#8635;</span><b>Page Rotation</b></div>
+      <p class="desc" style="margin-top:8px">List the pages to cycle through (one URL per line). The browser swaps to the next page every N seconds. Leave empty or set 0 seconds to show a single fixed page.</p>
+      <div class="form-grid">
+        <div><label>Pages (one URL per line)</label><textarea id="k-pages" rows="4" spellcheck="false" placeholder="https://example.com/page1&#10;https://example.com/page2"></textarea></div>
+        <div><label>Swap every N seconds (0 = off)</label><input type="number" id="k-rotate-secs" min="0" max="86400" step="1"></div>
+      </div>
+
+      <label style="margin-top:14px;display:flex;gap:8px;align-items:center">
+        <input type="checkbox" id="k-splash" checked> Show splash screen at startup
+      </label>
+      <p class="desc" style="margin-top:6px">A short branded splash plays before page 1 loads. An uploaded boot image (Power Options) takes priority when set.</p>
+
+      <div class="btn-row"><button class="btn primary" onclick="saveKiosk()">Save &amp; Restart Browser</button></div>
+      <div id="k-msg" class="msg"></div>
+    </div>
+
+    <!-- display / monitors -->
+    <div class="panel" id="panel-display" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#128421;&#65039;</span><div class="cpu-tt"><b>Display &amp; Monitors</b></div></div>
+      <p class="desc">Per-monitor resolution, refresh rate, rotation and position. Apply pushes the layout live via xrandr.</p>
+      <div class="form-grid" style="margin-bottom:14px">
+        <div><label>UI scale factor</label><input type="number" id="d-scale" step="0.1" min="0.5" max="3"></div>
+      </div>
+      <div id="out-list"><p class="muted">loading displays…</p></div>
+      <div class="btn-row">
+        <button class="btn secondary" onclick="loadOutputs()">Refresh Displays</button>
+        <button class="btn primary" onclick="saveDisplay()">Apply Display Settings</button>
+      </div>
+      <div id="d-msg" class="msg"></div>
+    </div>
+
+    <!-- power options -->
+    <div class="panel" id="panel-power" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#9889;</span><div class="cpu-tt"><b>Power Options</b></div></div>
+      <p class="desc">Turn the display on/off now, schedule daily off/on times (display sleeps; system stays up), an optional automatic reboot time, and a boot splash image.</p>
+
+      <label style="margin-top:6px">Display power — right now</label>
+      <div class="btn-row" style="margin-top:8px">
+        <button class="btn secondary" onclick="displayPower('on')">Turn Display ON</button>
+        <button class="btn secondary" onclick="displayPower('off')">Turn Display OFF</button>
+      </div>
+      <div id="dp-msg" class="msg"></div>
+
+      <label style="margin-top:14px">Display OFF times (daily)</label>
+      <div id="off-chips" style="margin:8px 0"></div>
+      <div class="btn-row" style="margin-top:6px">
+        <input type="time" id="off-new" style="max-width:150px"><button class="btn secondary" onclick="addTime('off')">Add OFF time</button>
+      </div>
+
+      <label style="margin-top:14px">Display ON times (daily)</label>
+      <div id="on-chips" style="margin:8px 0"></div>
+      <div class="btn-row" style="margin-top:6px">
+        <input type="time" id="on-new" style="max-width:150px"><button class="btn secondary" onclick="addTime('on')">Add ON time</button>
+      </div>
+
+      <label style="margin-top:14px">Automatic reboot (daily, HH:MM — empty = disabled)</label>
+      <input type="time" id="reboot-time" style="max-width:150px;margin-top:6px">
+
+      <label style="margin-top:14px">Boot splash image (shown while the browser starts)</label>
+      <div class="btn-row" style="margin-top:8px">
+        <span class="filepick"><input type="file" id="bi-file" accept="image/png,image/jpeg"><label for="bi-file" class="fp-btn">&#128193; Choose Image</label><span class="fp-name" id="bi-fname"></span></span>
+        <button class="btn secondary" onclick="uploadBootImage()">Upload Boot Image</button>
+      </div>
+      <img id="bi-preview" class="shot-img" hidden alt="boot image preview">
+
+      <div class="btn-row"><button class="btn primary" onclick="saveSchedule()">Save Schedule</button></div>
+      <div id="sch-msg" class="msg"></div>
+      <label style="margin-top:14px">Scheduler state (live)</label>
+      <pre class="logbox" id="sched-status">(not loaded)</pre>
+      <div id="bi-msg" class="msg"></div>
+    </div>
+
+    <!-- date & time -->
+    <div class="panel" id="panel-time" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#128336;</span><div class="cpu-tt"><b>Date &amp; Time</b></div></div>
+      <p class="desc">System timezone and NTP clock sync.</p>
+      <div id="time-now" class="muted" style="margin-bottom:14px">loading…</div>
+      <div class="form-grid">
+        <div><label>Timezone</label><select id="tz-select"></select></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn primary" onclick="setTz()">Set Timezone</button>
+        <button class="btn secondary" onclick="syncNtp()">Sync Clock (NTP)</button>
+      </div>
+      <div id="time-msg" class="msg"></div>
+    </div>
+
+    <!-- security -->
+    <div class="panel" id="panel-security" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#128274;</span><div class="cpu-tt"><b>Security</b></div></div>
+      <p class="desc">Change the admin password and control SSH access.</p>
+      <label>SSH server</label>
+      <div class="btn-row" style="margin-top:8px">
+        <label style="display:flex;align-items:center;gap:9px;margin:0;color:var(--text)">
+          <input type="checkbox" id="ssh-toggle" style="width:auto;height:17px" onchange="toggleSsh()"> Enable SSH (root@kiosk)
+        </label>
+      </div>
+      <div id="ssh-msg" class="msg"></div>
+
+      <label style="margin-top:18px">Current password</label>
+      <input type="password" id="pw-cur" autocomplete="current-password">
+      <label style="margin-top:12px">New password (min 6 chars)</label>
+      <input type="password" id="pw-new" autocomplete="new-password">
+      <div class="btn-row"><button class="btn primary" onclick="changePassword()">Change Password</button></div>
+      <div id="s-msg" class="msg"></div>
+    </div>
+
+    <!-- network & wifi -->
+    <div class="panel" id="panel-network" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#128225;</span><div class="cpu-tt"><b>Network Connections</b></div></div>
+      <p class="desc">Wi-Fi and wired connections, managed by NetworkManager. Changes apply immediately.</p>
+
+      <label>Connection overview</label>
+      <pre class="logbox" id="n-overview">(loading…)</pre>
+
+      <div style="display:flex;gap:10px;margin-top:6px;align-items:center">
+        <button class="btn secondary" onclick="wifiScan()">Scan for Wi-Fi Networks</button>
+        <span id="n-scan-msg" class="muted"></span>
+      </div>
+
+      <table class="tbl" style="margin-top:12px">
+        <thead><tr><th>Network (SSID)</th><th>Signal</th><th>Security</th><th style="width:90px"></th></tr></thead>
+        <tbody id="n-wifi-list"><tr><td colspan="4" class="muted">(press “Scan for Wi-Fi Networks”)</td></tr></tbody>
+      </table>
+
+      <div id="n-connect-box" hidden style="margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:8px">
+        <label>Connect to <b id="n-ssid"></b></label>
+        <input type="password" id="n-wifi-pw" placeholder="Wi-Fi password (leave empty for open networks)" style="margin-top:6px">
+        <div class="btn-row" style="margin-top:10px">
+          <button class="btn primary" onclick="wifiDoConnect()">Connect</button>
+          <button class="btn secondary" onclick="closeConnectBox()">Cancel</button>
+        </div>
+      </div>
+
+      <label style="margin-top:18px">Saved Wi-Fi networks</label>
+      <table class="tbl">
+        <thead><tr><th>Name</th><th>Device</th><th style="width:200px"></th></tr></thead>
+        <tbody id="n-saved-list"><tr><td colspan="3" class="muted">(none saved)</td></tr></tbody>
+      </table>
+
+      <label style="margin-top:18px">Wired (Ethernet) settings</label>
+      <div class="form-grid">
+        <div><label>Mode</label>
+          <select id="e-mode" onchange="ethModeChanged()">
+            <option value="dhcp">DHCP (automatic)</option>
+            <option value="static">Static IP</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-grid" id="e-static-fields" hidden style="margin-top:10px">
+        <div><label>IP address</label><input type="text" id="e-addr" placeholder="192.168.1.50"></div>
+        <div><label>Netmask</label><input type="text" id="e-mask" placeholder="255.255.255.0"></div>
+        <div><label>Gateway (optional)</label><input type="text" id="e-gw" placeholder="192.168.1.1"></div>
+        <div><label>DNS servers (comma separated, optional)</label><input type="text" id="e-dns" placeholder="1.1.1.1, 8.8.8.8"></div>
+      </div>
+      <div class="btn-row"><button class="btn primary" onclick="saveEthernet()">Apply Wired Settings</button></div>
+      <div id="n-msg" class="msg"></div>
+    </div>
+
+    <!-- printers -->
+    <div class="panel" id="panel-printers" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#128424;</span><div class="cpu-tt"><b>Network Printers</b></div></div>
+      <p class="desc">CUPS-managed printers. URI formats: <code>smb://host/share</code>, <code>ipp://host:631/printers/Name</code>, <code>lpd://host</code>.</p>
+      <div class="form-grid">
+        <div><label>Name</label><input type="text" id="p-name" placeholder="Office Printer"></div>
+        <div><label>URI</label><input type="text" id="p-uri" placeholder="smb://192.168.1.50/HP"></div>
+      </div>
+      <div class="btn-row"><button class="btn primary" onclick="addPrinter()">Add Printer</button></div>
+      <table class="tbl">
+        <thead><tr><th>Name</th><th>URI</th><th>Status</th><th style="width:170px"></th></tr></thead>
+        <tbody id="p-list"><tr><td colspan="4" class="muted">(no printers configured)</td></tr></tbody>
+      </table>
+      <div id="p-msg" class="msg"></div>
+    </div>
+
+    <!-- remote access -->
+    <div class="panel" id="panel-remote" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#128250;</span><div class="cpu-tt"><b>Remote Access</b></div></div>
+      <p class="desc">Live VNC viewer of the kiosk display (port 6080), plus on-demand screenshots.</p>
+      <div class="btn-row" style="margin-top:4px">
+        <button class="btn primary" onclick="ensureVnc()">Connect Live Viewer</button>
+        <button class="btn secondary" onclick="takeShot()">Capture Screenshot</button>
+      </div>
+      <div class="vnc-link-row">
+        <span class="muted" style="flex:none">Direct link:</span>
+        <a id="vnc-direct" href="#" target="_blank" rel="noopener"></a>
+        <button class="btn secondary" onclick="copyVncLink()">Copy</button>
+      </div>
+      <iframe id="vnc-frame" class="vnc" title="live viewer"></iframe>
+      <img id="shot-img" class="shot-img" hidden alt="screenshot">
+      <div id="sc-msg" class="msg"></div>
+    </div>
+
+    <!-- terminal -->
+    <div class="panel" id="panel-terminal" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#9000;</span><div class="cpu-tt"><b>Terminal</b></div></div>
+      <p class="desc">Root bash over WebSocket. Click the pane, then type — Enter sends.</p>
+      <div id="t-msg" class="msg"></div>
+      <div id="term-out" tabindex="0" spellcheck="false">$ </div>
+    </div>
+
+    <!-- updates -->
+    <div class="panel" id="panel-updates" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#11014;&#65039;</span><div class="cpu-tt"><b>System Updates</b></div>
+        <span class="state-badge idle" id="u-badge">idle</span></div>
+      <p class="desc">Check for APT package updates, or install them all. Installs can take several minutes.</p>
+
+      <div class="upd-grid">
+        <div class="upd-left">
+          <div class="upd-stats">
+            <div class="ustat"><b id="u-count">&mdash;</b><span>upgradable</span></div>
+            <div class="ustat"><b id="u-state2">idle</b><span>state</span></div>
+            <div class="ustat warn" id="u-reboot-tile" hidden><b>&#9851;</b><span>reboot required</span></div>
+          </div>
+          <div class="btn-row">
+            <button class="btn primary" onclick="startUpdate('check')">&#128269; Check for Updates</button>
+            <button class="btn danger" onclick="startUpdate('install')">&#11014;&#65039; Install All Updates</button>
+          </div>
+          <div class="btn-row">
+            <button class="btn secondary" id="u-reboot-btn" hidden onclick="power('reboot')">&#8635; Reboot Now &mdash; finish applying updates</button>
+          </div>
+          <div id="u-msg" class="msg"></div>
+        </div>
+
+        <div class="upd-right">
+          <label>Upgradable packages <span class="muted" id="u-pkgs-count"></span></label>
+          <div class="pkg-list" id="u-pkgs"><p class="muted">(none listed)</p></div>
+        </div>
+      </div>
+
+      <label style="margin-top:14px">Update log</label>
+      <pre class="logbox upd-log" id="u-log">(no output yet)</pre>
+    </div>
+
+    <!-- backup -->
+    <div class="panel" id="panel-backup" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#128190;</span><div class="cpu-tt"><b>Config Backup</b></div></div>
+      <p class="desc">Download the full kiosk configuration, or restore a previously saved one.</p>
+      <div class="btn-row" style="margin-top:4px">
+        <button class="btn primary" onclick="downloadConfig()">Download Config</button>
+        <span class="filepick"><input type="file" id="cfg-file" accept=".json,application/json"><label for="cfg-file" class="fp-btn">&#128194; Choose File</label><span class="fp-name" id="cfg-fname"></span></span>
+        <button class="btn secondary" onclick="uploadConfig()">Restore Config</button>
+      </div>
+      <div id="bk-msg" class="msg"></div>
+    </div>
+
+    <!-- logs -->
+    <div class="panel" id="panel-logs" hidden>
+      <div class="cpu-head"><span class="cpu-ico">&#128220;</span><div class="cpu-tt"><b>Service Logs</b></div></div>
+      <p class="desc">Tail the journal for any kiosk service.</p>
+      <div class="form-grid">
+        <div><label>Unit</label>
+          <select id="log-unit" onchange="loadLogs()">
+            <option>kiosk-admin</option><option>kiosk-scheduler</option>
+            <option>kiosk-provision</option><option>NetworkManager</option>
+            <option>lightdm</option><option>cups</option><option>ssh</option>
+          </select>
+        </div>
+        <div><label>Lines</label><input type="number" id="log-lines" value="200" min="10" max="5000"></div>
+      </div>
+      <div class="btn-row"><button class="btn primary" onclick="loadLogs()">Load Log</button></div>
+      <pre class="logbox" id="log-out">(empty)</pre>
+      <div id="log-msg" class="msg"></div>
+    </div>
+
+  </section>
+</div>
+
+<script>
+const $ = sel => document.querySelector(sel);
+let cfg = null;
+let sessionToken = null;   // fallback auth for browsers that block cookies
+
+async function api(path, opts) {
+  const o = Object.assign({}, opts || {});
+  if (sessionToken) o.headers = Object.assign({ "X-Kiosk-Token": sessionToken }, o.headers || {});
+  const res = await fetch(path, o);
+  if (o.body && !res.headers.get("content-type")?.includes("json")) return res.json().catch(() => ({}));
+  let body = {};
+  try { body = await res.json(); } catch (e) {}
+  if (res.status === 401 && !path.startsWith("/api/login")) {
+    showLogin();
+    const lm = $("#login-msg");
+    if (lm) { lm.textContent = "session expired \u2014 please sign in again"; lm.className = "msg err"; }
+    throw new Error("session expired");
+  }
+  return { status: res.status, ...body };
+}
+
+function msg(el, text, ok) { el.textContent = text || ""; el.className = "msg " + (ok ? "ok" : "err"); }
+
+function trace(step) {
+  const el = $("#login-trace");
+  if (!el) return;
+  const t = new Date().toTimeString().slice(0, 8);
+  el.textContent += `[${t}] ${step}\u2713\n`;
+}
+
+async function loadConfig() {
+  cfg = await api("/api/config");
+  const pages = Array.isArray(cfg.kiosk?.pages) ? cfg.kiosk.pages : [];
+  $("#k-url").value = pages[0] || cfg.kiosk?.url || "";
+  $("#k-flags").value = (cfg.kiosk?.browser_flags || []).join("\n");
+  $("#k-pages").value = pages.join("\n");
+  $("#k-rotate-secs").value = cfg.kiosk?.rotate_seconds ?? (cfg.kiosk?.rotate_minutes != null ? Math.round(cfg.kiosk.rotate_minutes * 60) : 0);
+  $("#k-splash").checked = cfg.kiosk?.splash_enabled !== false;
+  $("#d-scale").value = cfg.display?.scale ?? 1.0;
+  loadOutputs();
+  renderPrinters();
+  loadSchedule();
+}
+
+function showApp() {
+  $("#login-view").hidden = true;
+  $("#app-view").hidden = false;
+  loadConfig().catch(e => msg($("#k-msg"), e.message));
+  loadStatus();
+  loadProcs();
+  startClock();
+  startStatusPoll();
+  loadTime();
+  loadSshState();
+}
+function showLogin() { $("#app-view").hidden = true; $("#login-view").hidden = false; $("#login-pw").focus(); }
+
+let clockStarted = false;
+function startClock() {
+  if (clockStarted) return;
+  clockStarted = true;
+  const pwClock = $("#pw-clock"), pwDate = $("#pw-date");
+  const tzName = (Intl.DateTimeFormat().resolvedOptions().timeZone || "").split("/").pop().replace("_", " ");
+  const tick = () => {
+    const now = new Date();
+    if (pwClock) pwClock.textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    if (pwDate) pwDate.textContent = now.toLocaleString([], { weekday: "short", day: "numeric", month: "short", year: "numeric" }) + (tzName ? ", " + tzName : "");
+  };
+  tick();
+  setInterval(tick, 1000);
+}
+
+async function trySession() {
+  trace("page loaded \u2014 checking for an existing session\u2026");
+  let r;
+  try { r = await api("/api/config"); }
+  catch (e) { trace(`no valid session (${e.message}) \u2014 showing login form`); showLogin(); return; }
+  if (r.status === 200) { cfg = r; showApp(); trace("existing session OK \u2014 app view shown"); return; }
+  trace(`no valid session (HTTP ${r.status}) \u2014 showing login form`);
+  showLogin();
+}
+
+$("#login-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const pw = $("#login-pw").value;
+  trace(`sign-in clicked (password length ${pw.length})`);
+  try {
+    trace("POST /api/login sent\u2026");
+    const r = await api("/api/login", { method: "POST", body: JSON.stringify({ password: pw }) });
+    trace(`login response: ok=${r.ok} token=${r.token ? "yes" : "no"}`);
+    if (r.ok) {
+      sessionToken = r.token || null;
+      $("#login-pw").value = "";
+      const lm = $("#login-msg"); if (lm) { lm.textContent = ""; lm.className = "msg"; }
+      showApp();
+      trace("showApp() done \u2014 the dashboard should be visible now");
+    }
+    else msg($("#login-msg"), r.error || "wrong password");
+  } catch (err) { trace(`ERROR: ${err}`); msg($("#login-msg"), err.message); }
+});
+
+async function logout() { sessionToken = null; await api("/api/logout", { method: "POST" }).catch(() => {}); location.reload(); }
+
+// ---------- top-menu navigation (every section lives in the top bar) ----------
+function activateNav(btn) {
+  document.querySelectorAll("#topnav button").forEach(x => x.classList.toggle("active", x === btn));
+}
+document.querySelectorAll("#topnav button").forEach(b => b.addEventListener("click", () => {
+  activateNav(b);
+  const panel = b.dataset.panel;
+  if (!panel) { // Dashboard / btop views
+    const vid = "view-" + (b.dataset.view || "dashboard");
+    document.getElementById("view-settings").classList.remove("remote-active");
+    document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === vid));
+    termDisconnect();
+    stopUpdPoll();
+    return;
+  }
+  document.querySelectorAll(".view").forEach(v => v.classList.toggle("active", v.id === "view-settings"));
+  openPanel(panel);
+}));
+
+function openPanel(name) {
+  const btn = document.querySelector('#topnav button[data-panel="' + name + '"]');
+  if (btn) activateNav(btn);
+  document.getElementById("view-settings").classList.toggle("remote-active", name === "remote");
+  document.querySelectorAll(".panel").forEach(p => p.hidden = (p.id !== "panel-" + name));
+  termDisconnect();
+  stopUpdPoll();
+  if (name === "terminal") termConnect();
+  else if (name === "updates") updPoll();
+  else if (name === "remote") ensureVnc();
+  else if (name === "power") loadScheduleStatus();
+  else if (name === "network") loadNetwork();
+  else if (name === "logs") loadLogs();
+}
+
+// ---------- schedule tab ----------
+function renderChips(elId, times) {
+  const el = $(elId);
+  el.innerHTML = "";
+  (times || []).forEach(t => {
+    const s = document.createElement("span");
+    s.className = "chip";
+    s.dataset.t = t;
+    s.textContent = t + " ";
+    const x = document.createElement("button");
+    x.type = "button";
+    x.textContent = "\u00d7";
+    x.onclick = () => s.remove();
+    s.appendChild(x);
+    el.appendChild(s);
+  });
+}
+
+function chipTimes(elId) {
+  return [...$(elId).querySelectorAll(".chip")].map(c => c.dataset.t);
+}
+
+async function loadSchedule() {
+  try {
+    if (!cfg?.schedule) cfg = await api("/api/config");
+    const s = cfg.schedule || {};
+    renderChips("#off-chips", s.display_off_times || []);
+    renderChips("#on-chips", s.display_on_times || []);
+    $("#reboot-time").value = s.auto_reboot_time || "";
+  } catch (e) { /* not critical */ }
+}
+
+async function saveSchedule() {
+  const value = {
+    display_off_times: chipTimes("#off-chips"),
+    display_on_times: chipTimes("#on-chips"),
+    auto_reboot_time: $("#reboot-time").value,
+  };
+  try {
+    const r = await api("/api/config", { method: "PUT", body: JSON.stringify({ section: "schedule", value }) });
+    if (!r.ok) return msg($("#sch-msg"), r.error);
+    cfg.schedule = value;
+    msg($("#sch-msg"), "Schedule saved — the scheduler picks it up within 15 s.", true);
+    loadScheduleStatus();
+  } catch (e) { msg($("#sch-msg"), e.message); }
+}
+
+function addTime(kind) {
+  const inp = $(kind === "off" ? "#off-new" : "#on-new");
+  const el = $(kind === "off" ? "#off-chips" : "#on-chips");
+  const t = inp.value;
+  if (!t) return;
+  if ([...el.querySelectorAll(".chip")].some(c => c.dataset.t === t)) { inp.value = ""; return; }
+  renderChips(el.id, [...chipTimes(el.id), t]);
+  inp.value = "";
+}
+
+async function displayPower(state) {
+  try {
+    const r = await api("/api/display/power", { method: "POST", body: JSON.stringify({ state }) });
+    msg($("#dp-msg"), r.ok ? `Display is now ${r.actual}.` : (r.error || (`requested ${state}, actual ${r.actual}`)), !!r.ok);
+  } catch (e) { msg($("#dp-msg"), e.message); }
+}
+
+async function uploadBootImage() {
+  const f = $("#bi-file").files[0];
+  if (!f) return msg($("#bi-msg"), "Choose an image first.");
+  try {
+    const res = await fetch("/api/boot-image", { method: "POST", body: f, headers: { "Content-Type": f.type } });
+    let r = {};
+    try { r = await res.json(); } catch (e) {}
+    if (!r.ok) return msg($("#bi-msg"), r.error || (`upload failed (${res.status})`));
+    const img = $("#bi-preview");
+    img.src = "/boot-image?t=" + Date.now();
+    img.hidden = false;
+    msg($("#bi-msg"), `Uploaded ${f.name} (${(r.bytes / 1024).toFixed(0)} KiB) — shown at the next browser start.`, true);
+  } catch (e) { msg($("#bi-msg"), e.message); }
+}
+
+async function loadScheduleStatus() {
+  try {
+    const r = await api("/api/schedule");
+    $("#sched-status").textContent = JSON.stringify(r, null, 2);
+  } catch (e) { $("#sched-status").textContent = "error: " + e.message; }
+}
+
+// ---------- network & wifi (NetworkManager) ----------
+function nEsc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function loadNetwork() {
+  const el = $("#n-overview");
+  try {
+    const [net, eth] = await Promise.all([api("/api/network"), api("/api/network/ethernet")]);
+    if (net.error) throw new Error(net.error);
+    const lines = [];
+    for (const i of net.interfaces || []) {
+      const act = net.active?.[i.name];
+      lines.push(`${String(i.name).padEnd(8)} ${String(i.type).padEnd(10)} ${i.state}${act ? "  (" + act + ")" : ""}`);
+    }
+    for (const a of net.ipv4 || []) lines.push(`IPv4     ${a.iface}: ${a.addr}`);
+    if (net.gateway) lines.push("Gateway  " + net.gateway);
+    if (net.dns?.length) lines.push("DNS      " + net.dns.join(", "));
+    el.textContent = lines.length ? lines.join("\n") : "(no interfaces reported)";
+
+    const rows = (net.wifi_saved || []).map(s =>
+      `<tr><td>${nEsc(s.name)}</td><td class="muted">${s.device ?? ""}</td>
+       <td style="text-align:right;white-space:nowrap">
+         <button class="btn secondary" onclick="wifiDisconnect('${nEsc(s.name)}')">Disconnect</button> ` +
+      `<button class="btn danger" onclick="wifiRemove('${nEsc(s.name)}')">Remove</button></td></tr>`).join("");
+    $("#n-saved-list").innerHTML = rows || '<tr><td colspan="3" class="muted">(none saved)</td></tr>';
+
+    $("#e-mode").value = (eth.mode === "manual") ? "static" : "dhcp";
+    if (eth.addresses?.length) {
+      const [addr, pfx] = eth.addresses[0].split("/");
+      $("#e-addr").value = addr || "";
+      const bits = parseInt(pfx || "24", 10);
+      if (!isNaN(bits)) {
+        const m = (0xFFFFFFFF << (32 - bits) & 0xFFFFFFFF).toString(16).padStart(8, "0");
+        $("#e-mask").value = [0, 1, 2, 3].map(i => parseInt(m.substr(i * 2, 2), 16)).join(".");
+      }
+    }
+    if (eth.gateway) $("#e-gw").value = eth.gateway;
+    if (eth.dns?.length) $("#e-dns").value = eth.dns.join(", ");
+    ethModeChanged();
+  } catch (e) { el.textContent = "error: " + e.message; }
+}
+
+async function wifiScan() {
+  const el = $("#n-scan-msg");
+  el.textContent = "scanning…";
+  try {
+    const r = await api("/api/network/wifi/scan", { method: "POST" });
+    if (r.error) throw new Error(r.error);
+    const rows = (r.networks || []).map(n =>
+      `<tr><td>${nEsc(n.ssid)}</td><td>${n.signal}%</td><td class="muted">${nEsc(n.security)}</td>
+       <td style="text-align:right"><button class="btn secondary" onclick="openConnectBox('${nEsc(n.ssid)}')">Connect</button></td></tr>`).join("");
+    $("#n-wifi-list").innerHTML = rows || `<tr><td colspan="4" class="muted">${r.note ? nEsc(r.note) : "(no networks found)"}</td></tr>`;
+    el.textContent = (r.networks?.length ?? 0) + " network(s) found";
+  } catch (e) { el.textContent = e.message; }
+}
+
+let _wifiPick = null;
+function openConnectBox(ssid) {
+  _wifiPick = ssid;
+  $("#n-ssid").textContent = ssid;
+  $("#n-wifi-pw").value = "";
+  $("#n-connect-box").hidden = false;
+  $("#n-wifi-pw").focus();
+}
+function closeConnectBox() { $("#n-connect-box").hidden = true; _wifiPick = null; }
+
+async function wifiDoConnect() {
+  const el = $("#n-msg");
+  try {
+    const r = await api("/api/network/wifi/connect", {
+      method: "POST",
+      body: JSON.stringify({ ssid: _wifiPick, password: $("#n-wifi-pw").value }) });
+    if (!r.ok) return msg(el, (r.error || "connect failed") + " — " + (r.detail || ""));
+    closeConnectBox();
+    msg(el, `Connected to ${_wifiPick}.`, true);
+    loadNetwork();
+  } catch (e) { msg(el, e.message); }
+}
+
+async function wifiDisconnect(ssid) {
+  const el = $("#n-msg");
+  try {
+    const r = await api("/api/network/wifi/disconnect", { method: "POST", body: JSON.stringify({ ssid }) });
+    msg(el, (r.ok ? `Disconnected from ${ssid}.` : ((r.error || "disconnect failed") + " — " + (r.detail || ""))), !!r.ok);
+    loadNetwork();
+  } catch (e) { msg(el, e.message); }
+}
+
+async function wifiRemove(name) {
+  const el = $("#n-msg");
+  if (!confirm(`Remove saved network '${name}'?`)) return;
+  try {
+    const r = await api("/api/network/wifi/" + encodeURIComponent(name), { method: "DELETE" });
+    msg(el, (r.ok ? `Removed ${name}.` : ((r.error || "remove failed") + " — " + (r.detail || ""))), !!r.ok);
+    loadNetwork();
+  } catch (e) { msg(el, e.message); }
+}
+
+function ethModeChanged() { $("#e-static-fields").hidden = ($("#e-mode").value !== "static"); }
+
+async function saveEthernet() {
+  const el = $("#n-msg");
+  const mode = $("#e-mode").value;
+  const body = { mode };
+  if (mode === "static") {
+    body.address = $("#e-addr").value.trim();
+    body.netmask = $("#e-mask").value.trim();
+    body.gateway = $("#e-gw").value.trim();
+    body.dns = $("#e-dns").value;
+  }
+  try {
+    const r = await api("/api/network/ethernet", { method: "POST", body: JSON.stringify(body) });
+    if (!r.ok) return msg(el, (r.error || "apply failed") + " — " + (r.detail || ""));
+    msg(el, `Wired settings applied (${mode}).`, true);
+    loadNetwork();
+  } catch (e) { msg(el, e.message); }
+}
+
+async function saveKiosk() {
+  const pages = $("#k-pages").value.split("\n").map(s => s.trim()).filter(Boolean);
+  const value = {
+    url: (pages[0] || $("#k-url").value).trim(),
+    browser_flags: $("#k-flags").value.split("\n").map(s => s.trim()).filter(Boolean),
+    pages,
+    rotate_seconds: Number($("#k-rotate-secs").value) || 0,
+    splash_enabled: $("#k-splash").checked,
+  };
+  try {
+    const r = await api("/api/config", { method: "PUT", body: JSON.stringify({ section: "kiosk", value }) });
+    if (!r.ok) return msg($("#k-msg"), r.error);
+    await restartBrowser();
+    msg($("#k-msg"), "Saved — browser restarting with new settings.", true);
+  } catch (e) { msg($("#k-msg"), e.message); }
+}
+
+async function restartBrowser() {
+  try {
+    const r = await api("/api/kiosk/restart", { method: "POST" });
+    if (!r.ok) throw new Error(r.error || "restart failed");
+  } catch (e) { msg($("#k-msg"), e.message); }
+}
+
+// ---------- multi-monitor display ----------
+let outputsInfo = null;
+
+async function loadOutputs() {
+  try {
+    const r = await api("/api/outputs");
+    if (r.status !== 200) throw new Error(r.error || "no display info");
+    outputsInfo = r.outputs;
+    renderOutputs(r.configured);
+  } catch (e) {
+    $("#out-list").innerHTML = `<p style="color:var(--muted)">Could not enumerate displays: ${e.message}</p>`;
+    outputsInfo = null;
+  }
+}
+
+function renderOutputs(configured) {
+  const wrap = $("#out-list");
+  wrap.innerHTML = "";
+  if (!outputsInfo) return;
+  for (const [name, info] of Object.entries(outputsInfo)) {
+    const card = document.createElement("div");
+    card.className = "out-card";
+    card.dataset.name = name;
+    if (!info.connected) {
+      card.innerHTML = `<div class="row" style="display:flex;gap:10px;align-items:center">
+        <strong>${name}</strong><span class="pill">disconnected</span></div>`;
+      wrap.appendChild(card);
+      continue;
+    }
+    const cfgOut = (configured && configured[name]) || {};
+    const modes = info.modes.length ? [...info.modes]
+                                    : [{ mode: "1920x1080", preferred: true, rates: [60] }];
+    modes.sort((a, b) => (b.preferred - a.preferred));
+    const cur = cfgOut.resolution || (info.current ? info.current.join("x") : null);
+    const selMode = (modes.find(m => m.mode === cur) || modes[0]).mode;
+
+    card.innerHTML = `
+      <div class="row" style="display:flex;gap:12px;align-items:center;margin-bottom:8px">
+        <strong>${name}</strong><span class="pill on">connected</span>
+        ${info.current ? `<span class="pill">current ${info.current.join("x")}</span>` : ""}
+      </div>
+      <div class="grid2" style="margin-bottom:14px">
+        <label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" class="o-enabled" checked style="width:auto"> enabled</label>
+        <div><label>Mode</label><select class="o-mode"></select></div>
+        <div><label>Refresh (Hz)</label><select class="o-rate"></select></div>
+        <div><label>Rotation</label><select class="o-rot">
+          <option value="0">Normal (0\u00b0)</option><option value="90">Right (90\u00b0)</option>
+          <option value="180">Inverted (180\u00b0)</option><option value="270">Left (270\u00b0)</option>
+        </select></div>
+      </div>
+      <div class="row" style="display:flex;gap:14px;align-items:center;margin-bottom:6px">
+        <label style="display:flex;align-items:center;gap:8px;margin:0"><input type="checkbox" class="o-auto" checked style="width:auto"> auto position</label>
+        <span style="color:var(--muted);font-size:13px">or place at</span>
+        <input type="number" class="o-x" placeholder="x" disabled style="max-width:90px">
+        <input type="number" class="o-y" placeholder="y" disabled style="max-width:90px">
+      </div>`;
+
+    const modeSel = card.querySelector(".o-mode");
+    for (const m of modes) {
+      const o = document.createElement("option");
+      o.value = m.mode;
+      o.textContent = m.mode + (m.preferred ? " (preferred)" : "");
+      modeSel.appendChild(o);
+    }
+    modeSel.value = selMode;
+
+    const rateSel = card.querySelector(".o-rate");
+    function fillRates() {
+      const m = modes.find(x => x.mode === modeSel.value) || modes[0];
+      rateSel.innerHTML = "";
+      for (const r of m.rates) {
+        const o = document.createElement("option");
+        o.value = String(Math.round(r));
+        o.textContent = r + " Hz";
+        rateSel.appendChild(o);
+      }
+      const want = cfgOut.refresh_rate ? String(cfgOut.refresh_rate) : null;
+      const vals = m.rates.map(x => String(Math.round(x)));
+      rateSel.value = vals.includes(want) ? want : vals[0];
+    }
+    fillRates();
+    modeSel.onchange = fillRates;
+
+    card.querySelector(".o-rot").value = String(cfgOut.rotation ?? 0);
+    if (cfgOut.pos && cfgOut.pos.length === 2) {
+      card.querySelector(".o-auto").checked = false;
+      card.querySelector(".o-x").disabled = false;
+      card.querySelector(".o-y").disabled = false;
+      card.querySelector(".o-x").value = String(cfgOut.pos[0]);
+      card.querySelector(".o-y").value = String(cfgOut.pos[1]);
+    }
+    const autoBox = card.querySelector(".o-auto");
+    autoBox.onchange = () => {
+      card.querySelector(".o-x").disabled = autoBox.checked;
+      card.querySelector(".o-y").disabled = autoBox.checked;
+    };
+
+    wrap.appendChild(card);
+  }
+}
+
+async function saveDisplay() {
+  if (!outputsInfo) return msg($("#d-msg"), "No display info loaded — refresh the page first.");
+  const value = { scale: parseFloat($("#d-scale").value) };
+  value.outputs = {};
+  for (const [name, info] of Object.entries(outputsInfo)) {
+    if (!info.connected) continue;
+    const card = document.querySelector(`.out-card[data-name="${CSS.escape(name)}"]`);
+    if (!card) continue;
+    const auto = card.querySelector(".o-auto").checked;
+    value.outputs[name] = {
+      enabled: card.querySelector(".o-enabled").checked,
+      resolution: card.querySelector(".o-mode").value,
+      refresh_rate: parseInt(card.querySelector(".o-rate").value, 10),
+      rotation: parseInt(card.querySelector(".o-rot").value, 10),
+      pos: auto ? null : [parseInt(card.querySelector(".o-x").value || "0", 10),
+                          parseInt(card.querySelector(".o-y").value || "0", 10)],
+    };
+  }
+  try {
+    const r = await api("/api/config", { method: "PUT", body: JSON.stringify({ section: "display", value }) });
+    if (!r.ok) return msg($("#d-msg"), r.error);
+    const d = r.display_applied || {};
+    msg($("#d-msg"), (d.ok ? "Applied. " : "Saved, but live apply failed: ") + (d.detail || ""), !!d.ok);
+    loadOutputs();
+  } catch (e) { msg($("#d-msg"), e.message); }
+}
+
+// ---------- power ----------
+async function power(action) {
+  const verb = action === "reboot" ? "Rebooting" : "Shutting down";
+  if (!confirm(`${verb} this kiosk now?`)) return;
+  try {
+    const r = await api("/api/system/" + action, { method: "POST" });
+    msg($("#pw-msg"), (r.ok ? verb + "\u2026" : "") + " " + (r.detail || ""), !!r.ok);
+  } catch (e) { msg($("#pw-msg"), e.message); }
+}
+
+// ---------- terminal (WebSocket) ----------
+let termWs = null;
+const termOutEl = () => $("#term-out");
+
+function termAppend(text) {
+  const el = termOutEl();
+  // strip escape sequences we don't emulate; keep plain text + CR/LF
+  let clean = text
+    .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")          // CSI: colors, cursor moves
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?/g, "")  // OSC (title etc.)
+    .replace(/\x1b[=>]/g, "");                        // mode switches
+  el.textContent += clean;
+  if (el.textContent.length > 200000) el.textContent = el.textContent.slice(-150000);
+  el.scrollTop = el.scrollHeight;
+}
+
+function termConnect() {
+  if (termWs && termWs.readyState === WebSocket.OPEN) return;
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  let ws;
+  try { ws = new WebSocket(`${proto}://${location.host}/ws/terminal?cols=100&rows=24`); }
+  catch (e) { return msg($("#t-msg"), e.message); }
+  ws.onopen = () => {
+    msg($("#t-msg"), "connected — bash ready", true);
+    termOutEl().focus();
+  };
+  ws.onmessage = ev => { if (typeof ev.data === "string") termAppend(ev.data); };
+  ws.onclose = () => { termWs = null; msg($("#t-msg"), "disconnected"); };
+  ws.onerror = () => { try { ws.close(); } catch (e) {} };
+  termWs = ws;
+}
+
+function termDisconnect() {
+  if (!termWs) return;
+  try { termWs.close(); } catch (e) {}
+  termWs = null;
+}
+
+termOutEl().addEventListener("click", () => termOutEl().focus());
+termOutEl().addEventListener("keydown", e => {
+  if (!termWs || termWs.readyState !== WebSocket.OPEN) return;
+  let data = null;
+  if (e.key === "Enter") data = "\r";
+  else if (e.key === "Backspace") data = "\x7f";
+  else if (e.key === "Tab") { e.preventDefault(); data = "\t"; }
+  else if (["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft"].includes(e.key)) {
+    data = "\x1b[" + { ArrowUp: "A", ArrowDown: "B", ArrowRight: "C", ArrowLeft: "D" }[e.key];
+  }
+  else if (e.ctrlKey && !e.shiftKey && !e.altKey) {
+    const c = e.key.toLowerCase();
+    if (c >= "a" && c <= "z") data = String.fromCharCode(c.charCodeAt(0) - 96);
+  }
+  else if (e.key.length === 1 && !e.ctrlKey) data = e.key;
+  if (data !== null) { e.preventDefault(); termWs.send(data); }
+});
+
+const escHtml = s => String(s).replace(/[&<>\"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function printerStatusCell(st) {
+  if (!st || !st.state) return '<span class="pill">unknown</span>';
+  const bad = /disabled|offline|error/i.test(st.state);
+  const label = st.reason ? `${st.state} — ${st.reason}` : st.state;
+  return `<span class="pill ${bad ? "bad" : "on"}" title="${escHtml(label)}">${escHtml(st.state)}</span>` +
+    (st.reason ? ` <span style="color:var(--muted);font-size:12px">${escHtml(st.reason)}</span>` : "");
+}
+
+async function renderPrinters() {
+  const list = cfg?.printers || [];
+  // live per-printer state from CUPS (lpstat) — online/idle vs disabled/offline + reason
+  let live = {};
+  try {
+    const r = await api("/api/printers");
+    for (const p of (r.printers || [])) live[p.name] = p;
+  } catch (e) { /* CUPS unreachable — status shows "unknown" */ }
+  $("#p-list").innerHTML = "";
+  if (!list.length) {
+    $("#p-list").innerHTML = '<tr><td colspan="4" class="muted">(no printers configured)</td></tr>';
+    return;
+  }
+  for (const p of list) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${p.name}</td><td style="color:var(--muted);font-size:13px">${p.uri}</td>
+      <td>${printerStatusCell(live[p.name])}</td>
+      <td class="btns">
+        <button class="btn secondary" data-act="test">Test</button>
+        <button class="btn danger" data-act="del">Remove</button>
+      </td>`;
+    tr.querySelector('[data-act=test]').onclick = () => testPrinter(p.name, tr);
+    tr.querySelector('[data-act=del]').onclick = async () => {
+      const r = await api("/api/printers/" + encodeURIComponent(p.name), { method: "DELETE" });
+      msg($("#p-msg"), r.ok ? `Removed ${p.name}.` : (r.error || r.detail), !!r.ok);
+      loadConfig();
+    };
+    $("#p-list").appendChild(tr);
+  }
+}
+
+async function addPrinter() {
+  const body = { name: $("#p-name").value.trim(), uri: $("#p-uri").value.trim() };
+  try {
+    const r = await api("/api/printers/add", { method: "POST", body: JSON.stringify(body) });
+    if (!r.ok) return msg($("#p-msg"), (r.error || "") + " " + (r.detail || ""));
+    $("#p-name").value = ""; $("#p-uri").value = "";
+    msg($("#p-msg"), `Added ${body.name}.`, true);
+    loadConfig();
+  } catch (e) { msg($("#p-msg"), e.message); }
+}
+
+async function testPrinter(name, tr) {
+  const cell = tr.querySelector(".btns");
+  cell.innerHTML = '<span class="pill">printing\u2026 (waiting for result)</span>';
+  try {
+    // the server waits until CUPS reports a real outcome — success or failure reason
+    const r = await api("/api/printers/test", { method: "POST", body: JSON.stringify({ name }) });
+    msg($("#p-msg"), r.ok ? `${name}: ${r.result || "printed"}` : `Print failed (${name}): ${r.result || r.detail || "unknown error"}`, !!r.ok);
+  } catch (e) { msg($("#p-msg"), e.message); }
+  loadConfig();   // re-fetch live status — the queue may have changed
+}
+
+// ---------- dashboard status ----------
+let cpuHistory = [], memHistory = [], netRxHist = [], netTxHist = [];
+let coreHist = [];                       // per-core CPU% history (array of arrays)
+let memUsedHist = [], memCachedHist = [], memBuffHist = [];   // bytes, btop-style MEM chart
+let dioRdHist = [], dioWrHist = [];
+let lastNetBytes = null, lastNetTs = 0;
+let lastDiskBytes = null, lastDiskTs = 0;
+let lastStat = null, lastStatTs = 0;
+let statusTimer = null;
+
+let statusSeq = 0, statusRendered = 0;
+function startStatusPoll() {
+  if (!statusTimer) statusTimer = setInterval(() => { loadStatus(); loadProcs(); }, 2000);
+}
+
+async function loadStatus() {
+  const seq = ++statusSeq;   // render any response newer than what's on screen — slow ones never starve
+  let s;
+  try { s = await api("/api/status"); } catch (e) { return; }
+  if (seq <= statusRendered) return;   // an even newer response already painted
+  statusRendered = seq;
+  // dashboard header pill — the server now reports a real routable IP
+  const hp2 = $("#host-pill2"); if (hp2) hp2.textContent = s.ip || "no ip";
+  const m = s.metrics || {};
+
+  // btop top bar + power widget uptime row
+  const upTxt = m.uptime_seconds != null ? fmtUptime(m.uptime_seconds)
+    : ((s.uptime.match(/up\s+([0-9hms ]+)/) || [])[1] || "—");
+  $("#st-uptime").textContent = upTxt;
+  const pu = $("#pw-uptime"); if (pu) pu.textContent = upTxt;
+  if (m.loadavg) {
+    const lt = `${m.loadavg.l1} ${m.loadavg.l5} ${m.loadavg.l15}`;
+    $("#st-load").textContent = lt;
+    const pl = $("#proc-load"); if (pl) pl.textContent = lt;
+  }
+
+  const cpuTotal = m.cpu?.total_pct;
+  if (cpuTotal != null) {
+    $("#cpu-total").textContent = cpuTotal;
+    const t2 = $("#cpu-total2"); if (t2) t2.textContent = cpuTotal + "%";
+    const bf = $("#cpu-bar-fill"); if (bf) bf.style.width = Math.min(cpuTotal, 100) + "%";
+    cpuHistory.push(cpuTotal);
+    if (cpuHistory.length > 90) cpuHistory.shift();
+  }
+
+  // processor model name (Processor subtitle + power widget MODEL row)
+  const cm = m.cpu_model;
+  if (cm) {
+    const el1 = $("#cpu-model"); if (el1) el1.textContent = cm;
+    const el2 = $("#pw-model"); if (el2) el2.textContent = cm;
+  }
+
+  // per-core history for the btop-style CPU chart
+  if (Array.isArray(m.cpu?.cores)) {
+    if (coreHist.length !== m.cpu.cores.length) coreHist = m.cpu.cores.map(() => []);
+    m.cpu.cores.forEach((p, i) => {
+      coreHist[i].push(p);
+      if (coreHist[i].length > 90) coreHist[i].shift();
+    });
+  }
+
+  const mem = m.memory;
+  if (mem && mem.total) {
+    const pct = pctOf(mem.used, mem.total);
+    $("#st-mem").textContent = fmtBytes(mem.used);
+    $("#mem-pct").textContent = pct;
+    $("#mem-text").textContent = fmtBytes(mem.total);
+    memUsedHist.push(mem.used);
+    memCachedHist.push(mem.cached || 0);
+    memBuffHist.push(mem.buffers || 0);
+    [memUsedHist, memCachedHist, memBuffHist].forEach(a => { if (a.length > 90) a.shift(); });
+    const ms = $("#mem-sub"); if (ms) ms.textContent = `${fmtBytes(mem.used)} of ${fmtBytes(mem.total)}`;
+    const ma = $("#mem-avail"); if (ma && mem.available != null) ma.textContent = fmtBytes(mem.available);
+    $("#swap-text").textContent = mem.swap_total > 0 ? `Swap ${fmtBytes(mem.swap_used)} / ${fmtBytes(mem.swap_total)}` : "No swap";
+  }
+
+  const rootDisk = (m.disk || []).find(d => d.mount === "/");
+  if (rootDisk) {
+    $("#dr-fill2").style.width = rootDisk.pcent + "%";
+    $("#dr-label").textContent = rootDisk.pcent + "%";
+    $("#dr-size").textContent = `${fmtBytes(rootDisk.used)} used of ${fmtBytes(rootDisk.size)}`;
+    const dp = $("#disk-pct"); if (dp) dp.textContent = rootDisk.pcent;
+  }
+  const bootDisk = (m.disk || []).find(d => d.mount === "/boot");
+  if (bootDisk) {
+    $("#db-fill2").style.width = bootDisk.pcent + "%";
+    $("#db-label").textContent = bootDisk.pcent + "%";
+    $("#db-size").textContent = `${fmtBytes(bootDisk.used)} used`;
+  }
+
+  // network throughput history (rate between polls)
+  if (m.net && m.net.rx_bytes != null) {
+    const now = Date.now();
+    if (lastNetBytes && now > lastNetTs) {
+      const dt = Math.max((now - lastNetTs) / 1000, 0.5);
+      netRxHist.push(Math.max(0, (m.net.rx_bytes - lastNetBytes.rx) / dt));
+      netTxHist.push(Math.max(0, (m.net.tx_bytes - lastNetBytes.tx) / dt));
+      if (netRxHist.length > 90) netRxHist.shift();
+      if (netTxHist.length > 90) netTxHist.shift();
+    }
+    lastNetBytes = { rx: m.net.rx_bytes, tx: m.net.tx_bytes };
+    lastNetTs = now;
+    $("#net-tag").textContent = "\u2193 " + fmtRate(netRxHist[netRxHist.length - 1] || 0) + "   \u2191 " + fmtRate(netTxHist[netTxHist.length - 1] || 0);
+  }
+
+  // disk I/O history (rate between polls)
+  if (m.diskio && m.diskio.rd_bytes != null) {
+    const now = Date.now();
+    if (lastDiskBytes && now > lastDiskTs) {
+      const dt = Math.max((now - lastDiskTs) / 1000, 0.5);
+      dioRdHist.push(Math.max(0, (m.diskio.rd_bytes - lastDiskBytes.rd) / dt));
+      dioWrHist.push(Math.max(0, (m.diskio.wr_bytes - lastDiskBytes.wr) / dt));
+      if (dioRdHist.length > 90) dioRdHist.shift();
+      if (dioWrHist.length > 90) dioWrHist.shift();
+    }
+    lastDiskBytes = { rd: m.diskio.rd_bytes, wr: m.diskio.wr_bytes };
+    lastDiskTs = now;
+    $("#dio-tag").textContent = "R " + fmtRate(dioRdHist[dioRdHist.length - 1] || 0) + "   W " + fmtRate(dioWrHist[dioWrHist.length - 1] || 0);
+  }
+
+  // btop-style graph panels — per-core CPU lines + total; used/cached/buff memory
+  const palette = ["#4f8bff", "#a78bfa", "#22d3ee", "#fbbf24", "#fb7185", "#86efac"];
+  if (cpuHistory.length >= 2) {
+    const seriesList = coreHist.map((h, i) => ({ data: h, color: palette[i % palette.length], width: 1.5 }));
+    seriesList.push({ data: cpuHistory, color: "#dbe4ff", width: 2.5 });
+    drawChart($("#cpu-chart"), seriesList, { max: 100 });
+  }
+  if (memUsedHist.length >= 2) {
+    drawChart($("#mem-chart"), [
+      { data: memUsedHist, color: "#4f8bff", fill: true },
+      { data: memCachedHist, color: "#22d3ee" },
+      { data: memBuffHist, color: "#a78bfa" },
+    ]);
+  }
+  if (dioRdHist.length >= 2) {
+    drawChart($("#dio-chart"), [
+      { data: dioRdHist, color: "#22d3ee", fill: true },
+      { data: dioWrHist, color: "#fbbf24", fill: false },
+    ]);
+  }
+  if (netRxHist.length >= 2) {
+    drawChart($("#net-chart"), [
+      { data: netRxHist, color: "#22d3ee", fill: true },
+      { data: netTxHist, color: "#fbbf24", fill: false },
+    ]);
+  }
+
+  // CPU temperature → Processor card footer (no longer a fake service row)
+  if (s.cpu_temp) $("#proc-temp").textContent = String(s.cpu_temp).replace("temp=", "").replace("'", "");
+
+  // services card — with on/off switches
+  const svcEl = $("#svc-list");
+  if (s.services) {
+    let html = "";
+    for (const [name, state] of Object.entries(s.services)) {
+      const ok = state === "active";
+      const prot = PROTECTED_SVCS.has(name);
+      const title = prot ? "protected service — cannot be toggled from the panel"
+                         : (ok ? "click to stop" : "click to start");
+      html += `<div class="svc-row"><span class="dot ${ok ? "on" : "off"}"></span><span>${name}</span>` +
+        `<label class="switch" title="${title}"><input type="checkbox" ${ok ? "checked" : ""} ` +
+        (prot ? "disabled" : `onclick="toggleService('${name}', this.checked)"`) +
+        `><span class="track"><span class="knob"></span></span></label>` +
+        `<span class="muted">${state}</span></div>`;
+    }
+    const bEnabled = s.browser_enabled !== false;
+    html += `<div class="svc-row"><span class="dot ${bEnabled && s.browser_running ? "on" : "off"}"></span><span>chromium browser</span>` +
+      `<label class="switch" title="${bEnabled ? 'click to stop the kiosk browser' : 'click to start the kiosk browser'}"><input type="checkbox" ${bEnabled ? "checked" : ""} onclick="setBrowserEnabled(this.checked)"><span class="track"><span class="knob"></span></span></label>` +
+      `<span class="muted">${!bEnabled ? "off" : (s.browser_running ? "active" : "starting…")}</span></div>`;
+    html += `<div class="svc-row"><span class="dot ${s.vnc_active ? "on" : "off"}"></span><span>vnc viewer</span>` +
+      `<label class="switch" title="${s.vnc_active ? 'click to stop screen sharing' : 'click to start screen sharing'}"><input type="checkbox" ${s.vnc_active ? "checked" : ""} onclick="toggleService('kiosk-vnc', this.checked)"><span class="track"><span class="knob"></span></span></label>` +
+      `<span class="muted">${s.vnc_active ? "active" : "inactive"}</span></div>`;
+    const vd = $("#vnc-direct");
+    if (vd) { vd.textContent = vncUrl(); vd.href = vncUrl(); }
+    if (s.display_power) html += `<div class="svc-row"><span class="dot ${s.display_power === "on" ? "on" : "off"}"></span><span>display</span><span class="muted">${s.display_power}</span></div>`;
+    svcEl.innerHTML = html;
+
+    // summary footer: how many services are up vs down
+    let downN = 0;
+    for (const st of Object.values(s.services)) if (st !== "active") downN++;
+    if (!bEnabled) downN++;
+    const totalN = Object.keys(s.services).length + 2; // + browser row + vnc row
+    const stateTxt = downN === 0 ? "all active" : downN + " down";
+    $("#svc-count").textContent = String(totalN);
+    $("#svc-state").textContent = stateTxt;
+    $("#svc-sub").textContent = totalN + " services · " + stateTxt;
+  }
+
+  // per-core tiles (UNRAID Processor widget style)
+  if (Array.isArray(m.cpu?.cores)) {
+    $("#cpu-cores-tag").textContent = m.cpu.cores.length + " cores";
+    const ct = $("#core-bars");
+    if (ct) ct.innerHTML = m.cpu.cores.map((p, i) =>
+      `<div class="ctile"><span class="ct-top"><span>CPU ${i}</span><b>${p}%</b></span><div class="ctbar"><i style="width:${Math.min(p, 100)}%"></i></div></div>`).join("");
+  }
+
+  // interfaces (NETWORK panel subtitle) + TCP counts + errors/drops
+  if (Array.isArray(m.interfaces)) {
+    $("#net-sub").textContent = m.interfaces.map(it =>
+      `${it.name} ${((it.addresses || []).map(a => a.address).join(", ")) || "(no address)"}`).join("   ·   ");
+  }
+  if (m.tcp) $("#tcp-count").textContent = `${m.tcp.established} est / ${m.tcp.listening} listen`;
+  if (m.neterr) {
+    const n = m.neterr.rx_errs + m.neterr.tx_errs + m.neterr.rx_drop + m.neterr.tx_drop;
+    $("#net-errs").textContent = String(n);
+  }
+
+  // /proc/stat rates: context switches + interrupts per second (delta between polls)
+  if (m.stat && m.stat.ctxt != null) {
+    const now = Date.now();
+    if (lastStat && now > lastStatTs) {
+      const dt = Math.max((now - lastStatTs) / 1000, 0.5);
+      $("#ctx-rate").textContent = fmtNum(Math.max(0, m.stat.ctxt - lastStat.ctxt) / dt);
+      if (m.stat.intr != null && lastStat.intr != null)
+        $("#intr-rate").textContent = fmtNum(Math.max(0, m.stat.intr - lastStat.intr) / dt);
+    }
+    lastStat = { ctxt: m.stat.ctxt, intr: m.stat.intr };
+    lastStatTs = now;
+  }
+
+  // processes subtitle: running / blocked from /proc/stat
+  if (m.stat && m.stat.procs_running != null)
+    $("#procs-sub").textContent = `${m.stat.procs_running} running · ${m.stat.procs_blocked ?? "?"} blocked`;
+
+  // disk I/O panel: device name + cumulative totals since boot
+  if (m.diskio) {
+    const ds = $("#dio-sub"); if (ds && m.diskio.device) ds.textContent = m.diskio.device;
+    $("#dio-rd-total").textContent = fmtBytes(m.diskio.rd_bytes);
+    $("#dio-wr-total").textContent = fmtBytes(m.diskio.wr_bytes);
+  }
+}
+
+function fmtBytes(n) {
+  if (n == null) return "\u2014";
+  const gb = n / 1073741824;
+  if (gb >= 1) return gb.toFixed(1) + " GB";
+  return Math.round(n / 1048576) + " MB";
+}
+
+function fmtUptime(sec) {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), mi = Math.floor((sec % 3600) / 60);
+  return (d ? d + "d " : "") + h + "h " + mi + "m";
+}
+
+function pctOf(used, total) { return total > 0 ? Math.round(100 * used / total) : 0; }
+
+function setDonut(id, pct) {
+  const c = document.getElementById(id);
+  if (!c) return;
+  const r = parseFloat(c.getAttribute("r"));
+  const C = 2 * Math.PI * r;
+  c.style.strokeDasharray = `${(Math.min(Math.max(pct, 0), 100) / 100) * C} ${C}`;
+}
+
+function drawSpark(canvas, data) {
+  const ctx = canvas.getContext("2d");
+  const w = canvas.width, h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+  if (data.length < 2) return;
+  // gridline at 50% (theme-aware)
+  ctx.strokeStyle = cssVar("--muted") + "40";
+  ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = (i / (data.length - 1)) * w;
+    const y = h - (Math.min(v, 100) / 100) * (h - 4) - 2;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = "#4f8bff";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+function cssVar(name) {
+  return (getComputedStyle(document.documentElement).getPropertyValue(name) || "").trim() || "#6b6f7e";
+}
+
+function niceMax(v) {
+  const pow = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 2, 5, 10]) if (v <= m * pow) return m * pow;
+  return 10 * pow;
+}
+
+function fmtAxis(v) {
+  if (v >= 1e6) return (v / 1e6).toFixed(1) + "M";
+  if (v >= 1e3) return Math.round(v / 1e3) + "k";
+  return String(Math.round(v));
+}
+
+function fmtRate(bps) {
+  if (bps >= 1e6) return (bps / 1e6).toFixed(2) + " MB/s";
+  if (bps >= 1e3) return Math.round(bps / 1e3) + " kB/s";
+  return Math.round(bps) + " B/s";
+}
+
+function fmtNum(n) {
+  if (n == null || isNaN(n)) return "\u2014";
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+  if (n >= 1e3) return Math.round(n / 1e3) + "k";
+  return String(Math.round(n));
+}
+
+function drawChart(canvas, seriesList, opts = {}) {
+  // Render at the element's actual CSS size (DPI-aware) so charts stay crisp
+  // when flexbox stretches them to fill their card.
+  const dpr = window.devicePixelRatio || 1;
+  const w0 = canvas.clientWidth || Math.round(canvas.width / dpr);
+  const h0 = canvas.clientHeight || Math.round(canvas.height / dpr);
+  if (canvas.width !== Math.round(w0 * dpr) || canvas.height !== Math.round(h0 * dpr)) {
+    canvas.width = Math.round(w0 * dpr);
+    canvas.height = Math.round(h0 * dpr);
+  }
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = w0, h = h0;
+  ctx.clearRect(0, 0, w, h);
+  if (!seriesList.length || Math.max(...seriesList.map(s => s.data.length)) < 2) {
+    ctx.fillStyle = cssVar("--muted");
+    ctx.font = "12px sans-serif";
+    ctx.fillText("collecting data\u2026", 8, h / 2);
+    return;
+  }
+  let maxV = opts.max != null ? opts.max : 0;
+  if (opts.max == null) {
+    for (const s of seriesList) for (const v of s.data) maxV = Math.max(maxV, v);
+    maxV = niceMax(Math.max(maxV, 1));
+  }
+  // gridlines + y-axis labels — adaptive: squashed sparkline charts (dashboard
+  // forces ~36px) would overlap all five axis labels into an unreadable blob,
+  // so they skip the text and use fewer, saner-spaced gridlines instead.
+  const small = h < 56;
+  const steps = small ? 2 : 4;
+  const padL = small ? 4 : 30;   // no label gutter needed on sparklines
+  ctx.font = "10px sans-serif";
+  for (let g = 0; g <= steps; g++) {
+    const y = h - 14 - (h - 22) * g / steps;
+    ctx.strokeStyle = cssVar("--muted") + "2e";
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w, y); ctx.stroke();
+    if (!small) {
+      ctx.fillStyle = cssVar("--muted");
+      ctx.fillText(fmtAxis(maxV * g / steps), 2, y + 3);
+    }
+  }
+  for (const s of seriesList) {
+    const n = s.data.length;
+    if (n < 2) continue;
+    const pts = s.data.map((v, i) => [
+      padL + (w - padL - 4) * i / (n - 1),
+      h - 14 - (h - 22) * Math.min(Math.max(v, 0), maxV) / maxV,
+    ]);
+    if (s.fill) {
+      ctx.beginPath();
+      ctx.moveTo(pts[0][0], pts[0][1]);
+      for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y);
+      ctx.lineTo(pts[n - 1][0], h - 14); ctx.lineTo(pts[0][0], h - 14); ctx.closePath();
+      const grad = ctx.createLinearGradient(0, 0, 0, h);
+      grad.addColorStop(0, s.color + "55");
+      grad.addColorStop(1, s.color + "00");
+      ctx.fillStyle = grad; ctx.fill();
+    }
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (const [x, y] of pts.slice(1)) ctx.lineTo(x, y);
+    const strokeStyle = s.color;
+    ctx.strokeStyle = strokeStyle; ctx.lineWidth = s.width || 2; ctx.lineJoin = "round"; ctx.stroke();
+    if ((s.width || 2) >= 2) {
+      const [lx, ly] = pts[n - 1];
+      ctx.beginPath(); ctx.arc(lx, ly, 3, 0, Math.PI * 2); ctx.fillStyle = s.color; ctx.fill();
+    }
+  }
+}
+
+// ---------- notification pulse ----------
+function setNotify(panel, on) {
+  const b = document.querySelector('#topnav button[data-panel="' + panel + '"]');
+  if (b) b.classList.toggle("notify", !!on);
+}
+
+// ---------- updates tab ----------
+let updTimer = null;
+function stopUpdPoll() { if (updTimer) { clearInterval(updTimer); updTimer = null; } }
+
+async function updPoll() {
+  let r;
+  try { r = await api("/api/updates/status"); } catch (e) { return; }
+  const label = r.state === "running" ? (r.current || "working") : r.state;
+  const badge = $("#u-badge");
+  if (badge) { badge.textContent = label; badge.className = "state-badge " + r.state; }
+  const st2 = $("#u-state2");
+  if (st2) st2.textContent = label;
+
+  const countEl = $("#u-count");
+  const pkgsEl = $("#u-pkgs");
+  if (r.upgradable_count > 0) {
+    if (countEl) countEl.textContent = String(r.upgradable_count);
+    if (pkgsEl) {
+      pkgsEl.innerHTML = "";
+      for (const p of (r.upgradable || []).slice(0, 60)) {
+        const s = document.createElement("span");
+        s.className = "pkg-chip";
+        s.textContent = p;
+        pkgsEl.appendChild(s);
+      }
+      if (r.upgradable_count > 60) {
+        const m = document.createElement("span");
+        m.className = "pkg-chip more";
+        m.textContent = "+" + (r.upgradable_count - 60) + " more";
+        pkgsEl.appendChild(m);
+      }
+    }
+    const pc = $("#u-pkgs-count");
+    if (pc) pc.textContent = "(" + r.upgradable_count + ")";
+  } else {
+    if (countEl) countEl.textContent = "0";
+    if (pkgsEl) pkgsEl.innerHTML = '<p class="muted">No upgradable packages \u2014 system is current.</p>';
+    const pc = $("#u-pkgs-count");
+    if (pc) pc.textContent = "";
+  }
+
+  const logEl = $("#u-log");
+  if (logEl) {
+    const nearBottom = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 80;
+    logEl.textContent = (r.log_tail || []).join("\n") || "(no output yet)";
+    if (nearBottom || r.state === "running") logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  const needReboot = !!r.reboot_required && r.state !== "running";
+  const rb = $("#u-reboot-btn");
+  if (rb) rb.hidden = !needReboot;
+  const rt = $("#u-reboot-tile");
+  if (rt) rt.hidden = !r.reboot_required;
+  if (needReboot) msg($("#u-msg"), "Reboot required to finish applying updates.", false);
+
+  setNotify("updates", r.state === "running" || r.upgradable_count > 0 || !!r.reboot_required);
+  if (r.state === "running") {
+    if (!updTimer) updTimer = setInterval(updPoll, 1500);
+  } else stopUpdPoll();
+}
+
+async function startUpdate(kind) {
+  const path = kind === "check" ? "/api/updates/check" : "/api/updates/install";
+  try {
+    const r = await api(path, { method: "POST" });
+    if (!r.ok) return msg($("#u-msg"), r.error);
+    msg($("#u-msg"), kind === "check" ? "Checking for updates\u2026" : "Installing updates — this can take a few minutes.", true);
+    updPoll();
+  } catch (e) { msg($("#u-msg"), e.message); }
+}
+
+// ---------- screen tab ----------
+async function ensureVnc() {
+  const f = $("#vnc-frame");
+  // Always verify screen sharing is really up before (re)loading the viewer —
+  // a stuck unit can look "active" while x11vnc is dead, and clicking this
+  // button again should recover it.
+  try {
+    let s;
+    try { s = await api("/api/status"); } catch (e) {}
+    if (!(s && s.vnc_active)) {
+      msg($("#sc-msg"), "Starting screen sharing…", true);
+      await api("/api/services", { method: "POST",
+        body: JSON.stringify({ name: "kiosk-vnc", action: "start" }) });
+      for (let i = 0; i < 25; i++) {
+        await new Promise(r => setTimeout(r, 1000));
+        try { s = await api("/api/status"); } catch (e) { continue; }
+        if (s && s.vnc_active) break;
+      }
+    }
+    if (!(s && s.vnc_active)) {
+      throw new Error("screen sharing didn't come up — check the Services card on the dashboard");
+    }
+  } catch (e) { msg($("#sc-msg"), e.message, false); }
+  // Point straight at websockify (:6080) — same origin as the shareable
+  // direct link, so noVNC's WebSocket connects to ws://host:6080/websockify.
+  f.src = vncUrl();
+}
+
+function vncUrl() {
+  return `${location.protocol}//${location.hostname}:6080/vnc.html?autoconnect=true&resize=scale`;
+}
+
+async function copyVncLink() {
+  const u = vncUrl();
+  try { await navigator.clipboard.writeText(u); msg($("#sc-msg"), "Direct link copied to clipboard.", true); }
+  catch (e) { window.prompt("Copy this link:", u); }
+}
+
+// ---------- btop-style process table (with search filter) ----------
+let lastProcs = [];
+
+async function loadProcs() {
+  let r;
+  try { r = await api("/api/processes"); } catch (e) { return; }
+  if (!Array.isArray(r.procs)) return;
+  lastProcs = r.procs;
+  renderProcs($("#proc-search") ? $("#proc-search").value.trim() : "");
+}
+
+function renderProcs(filter) {
+  const el = $("#proc-list");
+  if (!el) return;
+  let procs = lastProcs;
+  if (filter) {
+    const q = filter.toLowerCase();
+    procs = procs.filter(p => String(p.pid).includes(q)
+      || p.user.toLowerCase().includes(q)
+      || p.name.toLowerCase().includes(q));
+  } else {
+    procs = procs.slice(0, 6);   // keep the dashboard compact — search shows all matches
+  }
+  const maxCpu = Math.max(1, ...procs.map(p => p.cpu));
+  el.innerHTML = procs.map(p => `
+    <div class="proc-row">
+      <span>${p.pid}</span>
+      <span class="muted">${p.user}</span>
+      <span class="proc-name" title="${p.name} — ${p.user}">${p.name}</span>
+      <span class="pval"><i style="width:${Math.min(100, p.cpu / maxCpu * 100).toFixed(1)}%"></i><b>${p.cpu.toFixed(1)}</b></span>
+      <span class="pval mem"><i style="width:${Math.min(100, p.mem).toFixed(1)}%"></i><b>${p.mem.toFixed(1)}</b></span>
+    </div>`).join("") || '<div class="muted" style="padding:8px 0;">no matching processes</div>';
+  const tag = $("#procs-tag");
+  if (tag) tag.textContent = procs.length + " of " + lastProcs.length + " · live";
+}
+
+$("#proc-search").addEventListener("input", e => renderProcs(e.target.value.trim()));
+
+// ---------- service on/off switches (dashboard Services card) ----------
+const PROTECTED_SVCS = new Set(["lightdm", "kiosk-admin"]);
+
+async function toggleService(name, on) {
+  try {
+    const r = await api("/api/services", { method: "POST", body: JSON.stringify({ name, action: on ? "start" : "stop" }) });
+    if (!r.ok) throw new Error(r.error || (r.detail || ""));
+    loadStatus();
+  } catch (e) { alert(e.message); }
+}
+
+async function setBrowserEnabled(on) {
+  try {
+    const r = await api("/api/config", { method: "PUT", body: JSON.stringify({ section: "kiosk", value: { enabled: !!on } }) });
+    if (!r.ok) throw new Error(r.error);
+    if (!on) await api("/api/kiosk/restart", { method: "POST" }); // stop the running browser; the session loop won't relaunch while disabled
+    loadStatus();
+  } catch (e) { alert(e.message); }
+}
+
+async function takeShot() {
+  try {
+    const res = await fetch("/api/screenshot");
+    if (!res.ok) {
+      let b = {}; try { b = await res.json(); } catch (e) {}
+      return msg($("#sc-msg"), (b.error || "screenshot failed") + " " + (b.detail || ""));
+    }
+    $("#shot-img").src = URL.createObjectURL(await res.blob());
+    $("#shot-img").hidden = false;
+    msg($("#sc-msg"), "Screenshot captured.", true);
+  } catch (e) { msg($("#sc-msg"), e.message); }
+}
+
+// ---------- time & date ----------
+async function loadTime() {
+  try {
+    const r = await api("/api/time");
+    $("#time-now").textContent = `${r.now}   [${r.timezone}]   NTP: ${r.ntp}`;
+    const sel = $("#tz-select");
+    sel.innerHTML = "";
+    for (const z of r.zones) {
+      const o = document.createElement("option");
+      o.value = z; o.textContent = z;
+      sel.appendChild(o);
+    }
+    if (r.timezone && [...sel.options].some(o => o.value === r.timezone)) sel.value = r.timezone;
+  } catch (e) { $("#time-now").textContent = e.message; }
+}
+
+async function setTz() {
+  try {
+    const r = await api("/api/time/set", { method: "POST",
+      body: JSON.stringify({ timezone: $("#tz-select").value }) });
+    if (!r.ok) return msg($("#time-msg"), r.error);
+    msg($("#time-msg"), `Timezone set to ${r.timezone}.`, true);
+    loadTime();
+  } catch (e) { msg($("#time-msg"), e.message); }
+}
+
+async function syncNtp() {
+  try {
+    const r = await api("/api/time/sync", { method: "POST" });
+    if (!r.ok) return msg($("#time-msg"), (r.error || "sync failed") + " " + (r.detail || ""));
+    msg($("#time-msg"), `Clock synced — NTP ${r.ntp}.`, true);
+    loadTime();
+  } catch (e) { msg($("#time-msg"), e.message); }
+}
+
+// ---------- ssh toggle ----------
+async function loadSshState() {
+  try { const r = await api("/api/system/ssh"); $("#ssh-toggle").checked = !!r.enabled; } catch (e) {}
+}
+
+async function toggleSsh() {
+  try {
+    const on = $("#ssh-toggle").checked;
+    const r = await api("/api/system/ssh", { method: "POST",
+      body: JSON.stringify({ enabled: on }) });
+    msg($("#ssh-msg"), r.ok ? `SSH is now ${on ? "enabled" : "disabled"}.` :
+        (r.error || "") + " " + (r.detail || ""), !!r.ok);
+  } catch (e) { msg($("#ssh-msg"), e.message); }
+}
+
+// ---------- service logs ----------
+async function loadLogs() {
+  const unit = $("#log-unit").value, lines = $("#log-lines").value;
+  try {
+    const r = await api(`/api/logs?unit=${encodeURIComponent(unit)}&lines=${lines}`);
+    if (!r.log) return msg($("#log-msg"), (r.error || "failed") + " " + (r.detail || ""));
+    $("#log-out").textContent = r.log;
+    msg($("#log-msg"), `last ${lines} lines of ${unit}`, true);
+  } catch (e) { msg($("#log-msg"), e.message); }
+}
+
+// ---------- backup / restore ----------
+async function downloadConfig() {
+  try {
+    const res = await fetch("/api/config/download");
+    if (!res.ok) return msg($("#bk-msg"), "download failed");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = "kiosk-config.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    msg($("#bk-msg"), "Config downloaded.", true);
+  } catch (e) { msg($("#bk-msg"), e.message); }
+}
+
+async function uploadConfig() {
+  const f = $("#cfg-file").files[0];
+  if (!f) return msg($("#bk-msg"), "Choose a config file first.");
+  try {
+    const res = await fetch("/api/config/upload", { method: "POST", body: f });
+    let b = {}; try { b = await res.json(); } catch (e) {}
+    if (!res.ok) return msg($("#bk-msg"), b.error || "upload failed");
+    $("#cfg-file").value = "";
+    msg($("#bk-msg"), "Config restored. Restart the browser to apply kiosk changes.", true);
+  } catch (e) { msg($("#bk-msg"), e.message); }
+}
+
+async function changePassword() {
+  const body = { current: $("#pw-cur").value, new: $("#pw-new").value };
+  try {
+    const r = await api("/api/password", { method: "PUT", body: JSON.stringify(body) });
+    if (!r.ok) return msg($("#s-msg"), r.error);
+    $("#pw-cur").value = ""; $("#pw-new").value = "";
+    msg($("#s-msg"), "Password changed.", true);
+  } catch (e) { msg($("#s-msg"), e.message); }
+}
+
+/* ---------- file pickers: show chosen filename next to button ---------- */
+function bindFilePick(inputId, nameId) {
+  const inp = $(inputId), nm = $(nameId);
+  if (!inp || !nm) return;
+  inp.addEventListener("change", () => {
+    const f = inp.files && inp.files[0];
+    nm.textContent = f ? (f.name.length > 34 ? f.name.slice(0, 16) + "\u2026" + f.name.slice(-17) : f.name) : "";
+  });
+}
+bindFilePick("#bi-file", "#bi-fname");
+bindFilePick("#cfg-file", "#cfg-fname");
+
+trySession();
+</script>
+</body>
+</html>
