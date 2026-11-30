@@ -463,10 +463,21 @@
     color: var(--muted); }
   .su-status.uptodate { color: var(--success); }
   .su-status.available { color: #ffd166; }
-  .su-bar-wrap { margin-top: 6px; display:flex; align-items:center; gap:8px; }
-  .su-bar { flex:1; min-width:0; height:6px; background: var(--border); border-radius:6px; overflow:hidden; }
-  .su-bar-fill { height:100%; width:0; background: linear-gradient(90deg,#4f8cff,#7cc4ff); transition:width .3s ease; }
-  .su-progress-txt { font-size:11px; color: var(--muted); white-space:nowrap; }
+  .su-updating { margin-top: 10px; background: rgba(79,140,255,.06); border:1px solid rgba(79,139,255,.35);
+    border-radius:12px; padding:12px 14px; }
+  .su-upd-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .su-upd-ver { font-family: var(--font-head); font-size:18px; color:#cfe3ff; letter-spacing:-.02em; }
+  .su-upd-ver b { font-size:20px; color:#fff; }
+  .su-upd-arrow { display:inline-block; margin:0 6px; color:#7cc4ff; transform:translateY(1px); }
+  .su-upd-stage { font-size:12px; font-weight:600; color:#7cc4ff; text-align:right; max-width:55%;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .su-upd-bar { margin:10px 0 8px; height:10px; background: var(--border); border-radius:8px; overflow:hidden; }
+  .su-upd-fill { height:100%; width:0; background: linear-gradient(90deg,#4f8cff,#7cc4ff); transition:width .35s ease; }
+  .su-updating.indeterminate .su-upd-fill { animation: su-slide 1.2s ease-in-out infinite;
+    background:linear-gradient(90deg,transparent,rgba(124,196,255,.9),transparent); }
+  @keyframes su-slide { 0%{ transform:translateX(-100%);} 100%{ transform:translateX(100%);} }
+  .su-upd-meta { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); font-weight:600; }
+  .su-to { color:#ffd166; font-weight:700; }
   .su-chlog-box { margin-top: 8px; }
   .su-chlog-box label { margin-top: 0; }
   pre.su-chlog { background: #05070b; border: 1px solid var(--border);
@@ -883,9 +894,16 @@
         </div>
         <div id="su-msg" class="msg"></div>
         <div id="su-status" class="su-status">—</div>
-        <div id="su-bar-wrap" class="su-bar-wrap" hidden>
-          <div class="su-bar"><div id="su-bar-fill" class="su-bar-fill"></div></div>
-          <span id="su-progress-txt" class="su-progress-txt"></span>
+        <div id="su-updating" class="su-updating" hidden>
+          <div class="su-upd-head">
+            <span class="su-upd-ver"><b id="su-upd-from">&mdash;</b><span class="su-upd-arrow">&#8594;</span><b id="su-upd-to">&mdash;</b></span>
+            <span class="su-upd-stage" id="su-upd-stage">Preparing&hellip;</span>
+          </div>
+          <div class="su-upd-bar"><div id="su-upd-fill" class="su-upd-fill"></div></div>
+          <div class="su-upd-meta">
+            <span id="su-upd-pct" class="su-upd-pct">0%</span>
+            <span id="su-upd-count" class="su-upd-count"></span>
+          </div>
         </div>
         <label style="margin-top:10px">Update log</label>
         <pre class="logbox su-log" id="su-log">(no output yet)</pre>
@@ -2056,14 +2074,30 @@ async function suPoll() {
     else if (r.installed_version) { st.textContent = "Up to date \u2014 on version " + v; st.className = "su-status uptodate"; }
     else { st.textContent = "Ready \u2014 press Check for Updates"; st.className = "su-status"; }
   }
-  // install progress bar during an update
-  const bw = $("#su-bar-wrap"), bf = $("#su-bar-fill"), btxt = $("#su-progress-txt");
-  if (r.state === "running" && r.current === "update" && Array.isArray(r.progress)) {
-    const d = r.progress[0] || 0, t = r.progress[1] || 0;
-    if (bw) bw.hidden = false;
-    if (bf) bf.style.width = (t ? Math.round(d / t * 100) : 0) + "%";
-    if (btxt) btxt.textContent = "Installing " + d + " of " + t + " files" + (t ? " (" + Math.round(d / t * 100) + "%)" : "");
-  } else if (bw) { bw.hidden = true; }
+  // updating overlay — the heart of the "updater" feel
+  const upd = $("#su-updating");
+  const isUpdating = r.state === "running" && r.current === "update";
+  if (isUpdating) {
+    if (upd) { upd.hidden = false; upd.classList.remove("indeterminate"); }
+    const fill = $("#su-upd-fill"), pct = $("#su-upd-pct"), cnt = $("#su-upd-count");
+    const stage = $("#su-upd-stage"), from = $("#su-upd-from"), to = $("#su-upd-to");
+    if (from) from.textContent = r.installed_version || "\u2014";
+    if (to) to.textContent = r.latest_version || "\u2014";
+    if (stage) stage.textContent = r.stage || "Working\u2026";
+    const pr = Array.isArray(r.progress) ? r.progress : [0, 0];
+    const d = pr[0] || 0, t = pr[1] || 0;
+    if (t > 0 && fill) {
+      fill.style.width = Math.round(d / t * 100) + "%";
+      if (pct) pct.textContent = Math.round(d / t * 100) + "%";
+      if (cnt) cnt.textContent = d + " of " + t + " files";
+    } else if (upd) {
+      upd.classList.add("indeterminate");
+      if (pct) pct.textContent = "\u2026";
+      if (cnt) cnt.textContent = r.stage || "";
+    }
+  } else if (upd) {
+    upd.hidden = true;
+  }
   // closure message that survives the service restart mid-update
   const sel = $("#su-msg");
   if (r.state === "done" && r.current === "update") {
@@ -2074,7 +2108,16 @@ async function suPoll() {
   const cbtn = $("#su-check-btn"), ubtn = $("#su-update-btn");
   const busy = r.state === "running" || r.state === "checking";
   if (cbtn) cbtn.disabled = busy;
-  if (ubtn) { ubtn.disabled = busy || !avail; ubtn.title = avail ? "" : "Already on the latest version"; }
+  if (ubtn) {
+    ubtn.disabled = busy || !avail;
+    if (avail && r.latest_version) {
+      if (ubtn.dataset.orig == null) ubtn.dataset.orig = ubtn.innerHTML;
+      ubtn.innerHTML = ubtn.dataset.orig + ' <span class="su-to">to ' + r.latest_version + '</span>';
+    } else {
+      if (ubtn.dataset.orig != null) { ubtn.innerHTML = ubtn.dataset.orig; }
+      ubtn.title = avail ? "" : "Already on the latest version";
+    }
+  }
 
   const clbox = $("#su-chlog-box"), cl = $("#su-chlog"), nv = $("#su-new-ver");
   // only show the changelog when there is actually a newer version

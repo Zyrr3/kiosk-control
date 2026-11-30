@@ -136,6 +136,7 @@ _SELFUPDATE = {
     "installed_version": None,
     "latest_version": None,
     "changelog": "",
+    "stage": None,                # human phase text during check/apply
     "progress": [0, 0],          # [done, total] during an apply
     "log": deque(maxlen=500),
     "lock": threading.Lock(),
@@ -357,12 +358,14 @@ def github_latest():
 
 def selfupdate_check():
     installed = selfupdate_installed_version()
+    with _SELFUPDATE["lock"]:
+        _SELFUPDATE.update(stage="Checking GitHub…")
     tag, body = github_latest()
     latest = re.sub(r"^v", "", str(tag or ""))
     with _SELFUPDATE["lock"]:
         _SELFUPDATE.update(installed_version=installed,
                            latest_version=latest, changelog=body or "",
-                           state="done", current=None)
+                           state="done", current=None, stage=None)
     avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
     _su_line(f"installed {installed or '?'}  latest {latest or 'unknown'}"
              f"  ->  {'UPDATE AVAILABLE' if avail else 'up to date'}")
@@ -390,7 +393,7 @@ def selfupdate_apply():
     applied = []
     n_files = len(SU_FILES)
     with _SELFUPDATE["lock"]:
-        _SELFUPDATE.update(progress=[0, n_files])
+        _SELFUPDATE.update(stage="Downloading files", progress=[0, n_files])
     try:
         for i, (rel, dest) in enumerate(SU_FILES):
             url = f"{GITHUB_RAW_BASE}/{rel}"
@@ -412,6 +415,8 @@ def selfupdate_apply():
                 os.fsync(f.fileno())
             # syntax-check python before committing it into place
             if dest.endswith(".py"):
+                with _SELFUPDATE["lock"]:
+                    _SELFUPDATE.update(stage="Verifying " + os.path.basename(dest))
                 _su_line("  syntax-checking kiosk-admin.py \u2026")
                 chk = os.path.join(tmpdir, "kiosk-admin.check.py")
                 shutil.copy2(newp, chk)
@@ -423,6 +428,8 @@ def selfupdate_apply():
                     except OSError:
                         pass
                     raise RuntimeError("new kiosk-admin.py failed syntax check")
+            with _SELFUPDATE["lock"]:
+                _SELFUPDATE.update(stage="Downloading files")
             # backup existing, then atomic replace
             if os.path.isfile(dest):
                 bk = f"{dest}.bak.{ts}"
@@ -444,7 +451,7 @@ def selfupdate_apply():
         except Exception as e:  # noqa: BLE001
             _su_line(f"note: could not bump config version: {e!r}")
         with _SELFUPDATE["lock"]:
-            _SELFUPDATE.update(progress=[n_files, n_files], installed_version=latest)
+            _SELFUPDATE.update(progress=[n_files, n_files], installed_version=latest, stage="Restarting services…")
         _su_line(f"=== applied {len(applied)} file(s) \u2014 restarting kiosk-admin service \u2026")
         subprocess.call(["systemctl", "restart", "kiosk-admin"])
         _su_line("=== update complete ===")
@@ -2111,6 +2118,7 @@ class Handler(BaseHTTPRequestHandler):
             installed = _SELFUPDATE["installed_version"]
             latest = _SELFUPDATE["latest_version"]
             changelog = _SELFUPDATE["changelog"]
+            stage = _SELFUPDATE.get("stage")
             progress = _SELFUPDATE.get("progress", [0, 0])
             tail = list(_SELFUPDATE["log"])[-200:]
         # when no check/apply has run yet (e.g. right after a restart), report the
@@ -2128,6 +2136,7 @@ class Handler(BaseHTTPRequestHandler):
             "latest_version": latest,
             "available": avail,
             "changelog": changelog,
+            "stage": stage,
             "progress": progress,
             "log_tail": tail,
         })
