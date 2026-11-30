@@ -360,7 +360,8 @@ def selfupdate_check():
     latest = re.sub(r"^v", "", str(tag or ""))
     with _SELFUPDATE["lock"]:
         _SELFUPDATE.update(installed_version=installed,
-                           latest_version=latest, changelog=body or "")
+                           latest_version=latest, changelog=body or "",
+                           state="done", current=None)
     avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
     _su_line(f"installed {installed or '?'}  latest {latest or 'unknown'}"
              f"  ->  {'UPDATE AVAILABLE' if avail else 'up to date'}")
