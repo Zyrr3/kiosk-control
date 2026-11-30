@@ -655,6 +655,25 @@ def _netmask_to_prefix(netmask):
     return str(bits.count("1"))
 
 
+def _routable_ip():
+    """Best-effort routable LAN IPv4 via the kernel routing table.
+
+    `ip route get <any>` prints the source address the host would use to reach
+    that destination, e.g. `... from 192.168.1.29 src 192.168.1.29 ...`.
+    This is far more reliable than scanning parsed interface addresses, which
+    has historically missed on the Pi and forced a 'no ip' fallback."""
+    for target in ("1.1.1.1", "8.8.8.8", "deb.debian.org"):
+        try:
+            rc, out = run(["ip", "-4", "route", "get", str(target)])
+        except Exception:  # noqa: BLE001
+            rc, out = -1, ""
+        if rc == 0 and "src" in out:
+            m = re.search(r"\bsrc\s+(\d{1,3}(?:\.\d{1,3}){3})", out)
+            if m:
+                return m.group(1)
+    return ""
+
+
 def net_overview():
     rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"])
     interfaces = [dict(zip(("name", "type", "state"), l.split(":")))
@@ -1477,21 +1496,22 @@ class Handler(BaseHTTPRequestHandler):
         except OSError:
             pass
         metrics = self.system_metrics()
-        # primary IPv4 for the header pill + about page — pick a routable
-        # address on an up interface (skip loopback and link-local). The old
-        # fib_trie scan never matched, so this always fell back to "no ip".
-        ip = ""
-        for iface in metrics.get("interfaces", []):
-            if not iface.get("up"):
-                continue
-            for a in iface.get("addresses", []):
-                addr = a.get("address") or ""
-                if a.get("family") == "inet" and "." in addr \
-                   and not addr.startswith(("127.", "169.254.")):
-                    ip = addr
+        # primary IPv4 for the header pill + about page. Prefer the kernel's
+        # own routing decision (see _routable_ip); fall back to scanning up
+        # interfaces so we still report something when there is no default route.
+        ip = _routable_ip()
+        if not ip:
+            for iface in metrics.get("interfaces", []):
+                if not iface.get("up"):
+                    continue
+                for a in iface.get("addresses", []):
+                    addr = a.get("address") or ""
+                    if a.get("family") == "inet" and "." in addr \
+                       and not addr.startswith(("127.", "169.254.")):
+                        ip = addr
+                        break
+                if ip:
                     break
-            if ip:
-                break
         services = self._service_states(
             ["ssh", "cups", "lightdm", "kiosk-admin", "kiosk-scheduler"])
         rc, out = f_uptime.result()
