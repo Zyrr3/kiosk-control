@@ -115,8 +115,8 @@ _UPDATES = {
 # each file, syntax-checks the new kiosk-admin.py, then restarts this service.
 # Dependency-free (urllib only); offline-safe (no update if GitHub unreachable).
 # ---------------------------------------------------------------------------
-GITHUB_API = "https://api.github.com/repos/Zyrr3/kiosk-distro"
-GITHUB_RAW_BASE = "https://raw.githubusercontent.com/Zyrr3/kiosk-distro/main"
+GITHUB_API = "https://api.github.com/repos/Zyrr3/kiosk-control"
+GITHUB_RAW_BASE = "https://raw.githubusercontent.com/Zyrr3/kiosk-control/main"
 
 # repo-relative path -> device destination. config.json is intentionally NOT
 # listed so user settings survive an update.
