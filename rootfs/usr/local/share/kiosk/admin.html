@@ -1677,23 +1677,17 @@ async function loadStatus() {
   const svcEl = $("#svc-list");
   if (s.services) {
     let html = "";
+    // Status-only: no on/off controls, just a healthy/running indicator.
     for (const [name, state] of Object.entries(s.services)) {
       const ok = state === "active";
-      const prot = PROTECTED_SVCS.has(name);
-      const title = prot ? "protected service — cannot be toggled from the panel"
-                         : (ok ? "click to stop" : "click to start");
       html += `<div class="svc-row"><span class="dot ${ok ? "on" : "off"}"></span><span>${name}</span>` +
-        `<label class="switch" title="${title}"><input type="checkbox" ${ok ? "checked" : ""} ` +
-        (prot ? "disabled" : `onclick="toggleService('${name}', this.checked)"`) +
-        `><span class="track"><span class="knob"></span></span></label>` +
-        `<span class="muted">${state}</span></div>`;
+        `<span class="muted">${ok ? "running" : (state || "stopped")}</span></div>`;
     }
     const bEnabled = s.browser_enabled !== false;
-    html += `<div class="svc-row"><span class="dot ${bEnabled && s.browser_running ? "on" : "off"}"></span><span>chromium browser</span>` +
-      `<label class="switch" title="${bEnabled ? 'click to stop the kiosk browser' : 'click to start the kiosk browser'}"><input type="checkbox" ${bEnabled ? "checked" : ""} onclick="setBrowserEnabled(this.checked)"><span class="track"><span class="knob"></span></span></label>` +
-      `<span class="muted">${!bEnabled ? "off" : (s.browser_running ? "active" : "starting…")}</span></div>`;
+    const crOk = bEnabled && s.browser_running;
+    html += `<div class="svc-row"><span class="dot ${crOk ? "on" : "off"}"></span><span>chromium browser</span>` +
+      `<span class="muted">${!bEnabled ? "disabled" : (s.browser_running ? "running" : "starting…")}</span></div>`;
     html += `<div class="svc-row"><span class="dot ${s.vnc_active ? "on" : "off"}"></span><span>vnc viewer</span>` +
-      `<label class="switch" title="${s.vnc_active ? 'click to stop screen sharing' : 'click to start screen sharing'}"><input type="checkbox" ${s.vnc_active ? "checked" : ""} onclick="toggleService('kiosk-vnc', this.checked)"><span class="track"><span class="knob"></span></span></label>` +
       `<span class="muted">${s.vnc_active ? "active" : "inactive"}</span></div>`;
     const vd = $("#vnc-direct");
     if (vd) { vd.textContent = vncUrl(); vd.href = vncUrl(); }
@@ -2048,26 +2042,7 @@ function renderProcs(filter) {
 
 $("#proc-search").addEventListener("input", e => renderProcs(e.target.value.trim()));
 
-// ---------- service on/off switches (dashboard Services card) ----------
-const PROTECTED_SVCS = new Set(["lightdm", "kiosk-admin"]);
-
-async function toggleService(name, on) {
-  try {
-    const r = await api("/api/services", { method: "POST", body: JSON.stringify({ name, action: on ? "start" : "stop" }) });
-    if (!r.ok) throw new Error(r.error || (r.detail || ""));
-    loadStatus();
-  } catch (e) { alert(e.message); }
-}
-
-async function setBrowserEnabled(on) {
-  try {
-    const r = await api("/api/config", { method: "PUT", body: JSON.stringify({ section: "kiosk", value: { enabled: !!on } }) });
-    if (!r.ok) throw new Error(r.error);
-    if (!on) await api("/api/kiosk/restart", { method: "POST" }); // stop the running browser; the session loop won't relaunch while disabled
-    loadStatus();
-  } catch (e) { alert(e.message); }
-}
-
+// ---------- screenshot ----------
 async function takeShot() {
   try {
     const res = await fetch("/api/screenshot");
