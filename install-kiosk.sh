@@ -185,7 +185,7 @@ else
         local pct="$1" w="${2:-40}" i fill bar=""
         fill=$(( pct * w / 100 )); [ "$fill" -gt "$w" ] && fill=$w; [ "$fill" -lt 0 ] && fill=0
         for ((i = 0; i < w; i++)); do
-            if [ "$i" -lt "$fill" ]; then bar="${bar}#"; else bar="${bar}-"; fi
+            if [ "$i" -lt "$fill" ]; then bar="${bar}█"; else bar="${bar}░"; fi
         done
         printf '[%s] %3d%%' "$bar" "$pct"
     }
@@ -204,22 +204,27 @@ else
     # shown, so even a frozen bar tells you work is still going.
     render_download() {
         local f="$1" tb="${2:-0}" db="${3:-0}" tf="${4:-0}" t="$5" pct
-        if [ "${tb:-0}" -gt 0 ]; then pct=$(( db * 100 / tb )); else pct=0; fi
-        [ "$pct" -gt 100 ] && pct=100
-        printf '\r    '; draw_bar "$pct" 40
-        printf '  %s  %s / %s   %s files   %ss\n' \
-            "downloading" "$(human_bytes "$db")" "$(human_bytes "$tb")" "${tf:-0}" "$t"
+        if [ "${tb:-0}" -gt 0 ]; then
+            pct=$(( db * 100 / tb )); [ "$pct" -gt 100 ] && pct=100
+            printf '\r\033[2K'; draw_bar "$pct" 40
+            printf '   %s   %s / %s   %ss' \
+                "downloading" "$(human_bytes "$db")" "$(human_bytes "$tb")" "$t"
+        else
+            # Total unknown (apt gave no sizes): show honest advancing bytes + files.
+            printf '\r\033[2K'; printf '   %s   %s (%s files)   %ss' \
+                "downloading" "$(human_bytes "$db")" "${tf:-0}" "$t"
+        fi
     }
 
-    # render_paradox <log> <total_pkgs> <dl_bytes> <total_bytes> <elapsed_s>
-    # Arch/paradox-style per-package view. Each package apt touches is tracked
-    # through its real stages (unpacking -> installed) so the "installed X/Y"
-    # counter only reaches 100% when the LAST package actually finishes setting
-    # up — it never falsely reports done while the tail of the install crawls.
-    # Shows a scrolling tail of recent packages with status glyphs plus the stage
-    # of the one currently being handled.
-    render_paradox() {
-        local f="$1" tp="${2:-0}" dld="${3:-0}" tbd="${4:-0}" t="$5"
+    # render_install <log> <total_pkgs> <dl_bytes> <elapsed_s>
+    # Install phase: a single Arch/paradox-style line. The bar tracks packages
+    # that have actually reached "Setting up ... done" against the real total from
+    # a dry run, so it never falsely reports 100% while the tail of the install
+    # crawls. Shows installed X/Y, the package apt is handling right now (with its
+    # stage), downloaded bytes and elapsed seconds — one live line that clears and
+    # redraws in place every second instead of stacking new lines.
+    render_install() {
+        local f="$1" tp="${2:-0}" dld="${3:-0}" t="${4:-0}"
         local -a order=(); declare -A ST=(); local nm
         while IFS= read -r nm; do [ -n "$nm" ] && ST["$nm"]=installed; done \
             < <(grep -E '^Setting up ' "$f" 2>/dev/null | sed -E 's/^Setting up //; s/ .*//')
@@ -229,7 +234,7 @@ else
         while IFS= read -r nm; do [ -n "$nm" ] && order+=("$nm"); done \
             < <(grep -E '^(Unpacking|Setting up)' "$f" 2>/dev/null \
                  | sed -E 's/^((Unpacking )|(Setting up ))//; s/ .*//' | awk '!seen[$0]++')
-        local n=${#order[@]} ic=0 i start name state lastline ap astage total
+        local n=${#order[@]} ic=0 i start name state lastline ap astage total pct
         for nm in "${order[@]:-}"; do
             [ -n "$nm" ] && [ "${ST[$nm]:-pending}" = "installed" ] && ic=$((ic + 1))
         done
@@ -240,19 +245,10 @@ else
             printf '%s' "$lastline" | grep -q '^Unpacking' && astage="unpacking"
         else ap=""; astage="downloading"; fi
         total="${tp:-$n}"; [ "$total" -lt 1 ] && total=$n
-        printf '    installed %s/%s   %s / %s   %ss   [%s]\n' \
-            "$ic" "$total" "$(human_bytes "$dld")" "$(human_bytes "$tbd")" "$t" "$astage"
-        if [ "$n" -gt 10 ]; then start=$((n - 10)); else start=0; fi
-        for ((i = start; i < n; i++)); do
-            name="${order[$i]}"; state="${ST[$name]:-pending}"
-            case "$state" in
-                installed) glyph="✓"; col="$C_OK";;
-                unpacking) glyph="›"; col="$C_STEP";;
-                *)         glyph="·"; col="$C_DIM";;
-            esac
-            [ "$name" = "$ap" ] && [ -n "$ap" ] && col="$C_STEP"
-            printf '    %s%s%s  %-30s %s\n' "$col" "$glyph" "$C_RST" "$name" "$state"
-        done
+        pct=$(( ic * 100 / total )); [ "$pct" -gt 100 ] && pct=100
+        printf '\r\033[2K'; draw_bar "$pct" 40
+        printf '   %s   %s/%s   %-18s   %ss' \
+            "installing" "$ic" "$total" "${ap:-—}" "$t"
     }
 
     # install_with_progress — run apt in the background while a watcher redraws
@@ -322,7 +318,7 @@ else
                     | awk '{s+=$1} END{print s+0}' || true)"
             [ -z "$dld" ] && dld=0
             if grep -qE '^(Unpacking|Setting up)' "$tmp" 2>/dev/null; then
-                render_paradox "$tmp" "${total_pkgs:-0}" "$dld" "${tb:-0}" "$t"
+                render_install "$tmp" "${total_pkgs:-0}" "$dld" "$t"
             else
                 render_download "$tmp" "${tb:-0}" "$dld" "${df:-0}" "$t"
             fi
@@ -336,11 +332,11 @@ else
                 | awk '{s+=$1} END{print s+0}' || true)"
         [ -z "$dld" ] && dld=0
         if grep -qE '^(Unpacking|Setting up)' "$tmp" 2>/dev/null; then
-            render_paradox "$tmp" "${total_pkgs:-0}" "$dld" "${tb:-0}" "$t"
+            render_install "$tmp" "${total_pkgs:-0}" "$dld" "$t"
         else
             render_download "$tmp" "${tb:-0}" "$dld" "${df:-0}" "$t"
         fi
-        printf '\r\033[2K'
+        printf '\n'   # commit the final frame so it stays visible on its own line
         grep -E '^(Fetched|E:|Err|W:)' "$tmp" | sed 's/^/    /' || true
         rm -f "$tmp"
         return $rc
