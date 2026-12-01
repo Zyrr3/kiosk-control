@@ -600,7 +600,7 @@ import json, os, hashlib
 CFG = "/etc/kiosk/config.json"
 ITERS = 100000  # must match PBKDF2_ITERATIONS in kiosk-admin.py
 DEFAULT_SALT = "kiosk-default-salt-v1"
-DEFAULT_PW = "kiosk-admin"
+DEFAULT_PW = "kiosk"
 def pw_hash(pw, salt):
     return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), ITERS).hex()
 try:

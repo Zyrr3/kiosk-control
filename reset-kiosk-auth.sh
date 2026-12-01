@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 #
-# reset-kiosk-auth.sh — recover a locked-out KIOSK CONTROL admin panel.
+# reset-kiosk-auth.sh - recover a locked-out KIOSK CONTROL admin panel.
 #
 # When /etc/kiosk/config.json has empty/locked auth, NO password can log in
 # (check_password() rejects everything). This writes the known default
 # credential and restarts the admin service so you can sign in again.
 #
 # It REFUSES to overwrite an auth block that already holds a real hash, so it
-# never clobbers a working / custom password — only a locked/empty one.
+# never clobbers a working / custom password - only a locked/empty one.
 #
-# Recovered default password: kiosk-admin   (CHANGE IT AFTER FIRST LOGIN)
+# Recovered default password: kiosk   (CHANGE IT AFTER FIRST LOGIN)
 #
 set -euo pipefail
 
@@ -25,7 +25,7 @@ python3 - "$CFG" <<'PY'
 import json, sys, hashlib, os
 cfg_path = sys.argv[1]
 ITERS = 100000
-DEFAULT_PW = "kiosk-admin"
+DEFAULT_PW = "kiosk"
 DEFAULT_SALT = "kiosk-default-salt-v1"
 def pw_hash(pw, salt):
     return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), ITERS).hex()
@@ -33,7 +33,7 @@ try:
     with open(cfg_path) as f:
         cfg = json.load(f)
 except Exception as e:
-    print(f"ERROR: could not read {cfg_path}: {e}", file=sys.stderr)
+    print("ERROR: could not read %s: %s" % (cfg_path, e), file=sys.stderr)
     sys.exit(1)
 auth = cfg.get("auth") if isinstance(cfg.get("auth"), dict) else {}
 h = str(auth.get("password_hash", "") or "")
@@ -46,8 +46,8 @@ if not h or not salt:
         json.dump(cfg, f, indent=2)
         f.write("\n")
     os.replace(tmp, cfg_path)
-    print(f"OK: wrote default credential to {cfg_path}")
-    print(f"     recovered password: {DEFAULT_PW}  (change it after first login)")
+    print("OK: wrote default credential to %s" % cfg_path)
+    print("     recovered password: %s   (change it after first login)" % DEFAULT_PW)
 else:
     print("REFUSING: auth already holds a real credential. This script only resets "
           "a locked/empty auth block.", file=sys.stderr)
@@ -59,7 +59,7 @@ PY
 echo "Restarting ${SERVICE} ..."
 if systemctl restart "$SERVICE"; then
     if systemctl is-active --quiet "$SERVICE"; then
-        echo "OK: ${SERVICE} is active — try logging in now (password: kiosk-admin)."
+        echo "OK: ${SERVICE} is active - try logging in now (password: kiosk)."
     else
         echo "ERROR: ${SERVICE} did not come back. Check: journalctl -u ${SERVICE} -n 40" >&2
         exit 1

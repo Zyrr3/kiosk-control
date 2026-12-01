@@ -1,6 +1,6 @@
 {
   "auth": {
-    "password_hash": "ab792c3505b5ec431931778cc18e7876ccee542a7e12be056177f812c3c98c1a",
+    "password_hash": "54e67d6ae45803d06c71412a6f005e54d426a97425eec8ad923749d36992a441",
     "salt": "kiosk-default-salt-v1"
   },
   "kiosk": {
