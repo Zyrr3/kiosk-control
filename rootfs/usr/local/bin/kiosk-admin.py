@@ -75,6 +75,7 @@ import termios
 import threading
 import time
 import urllib.request
+import urllib.error
 from collections import deque
 
 
@@ -169,6 +170,30 @@ def _gh_headers(extra=None):
     if extra:
         h.update(extra)
     return h
+
+
+def _gh_oneshot(req, timeout=10, retries=4):
+    """urllib.request.urlopen with retry+backoff on transient GitHub failures
+    (rate-limit 403/429, or a 5xx). Same interface as urlopen; a final failure
+    propagates so callers' existing error handling still applies. Stops a
+    momentary rate-limit from silently reporting 'no updates'."""
+    last = None
+    for attempt in range(retries):
+        try:
+            return urllib.request.urlopen(req, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429, 500, 502, 503, 504) and attempt < retries - 1:
+                last = e
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+        except urllib.error.URLError as e:
+            last = e
+            if attempt < retries - 1:
+                time.sleep(1.5 * (attempt + 1))
+                continue
+            raise
+    raise last
 
 
 NOVNC_ROOT = "/usr/share/novnc"
@@ -383,7 +408,7 @@ def github_latest():
         req = urllib.request.Request(
             GITHUB_API + "/releases/latest",
             headers=_gh_headers())
-        d = json.load(urllib.request.urlopen(req, timeout=10))
+        d = json.load(_gh_oneshot(req))
         tag = d.get("tag_name")
         body = d.get("body") or ""
     except Exception as e:  # noqa: BLE001
@@ -405,7 +430,7 @@ def github_latest_version():
         req = urllib.request.Request(
             GITHUB_RAW_BASE + "/rootfs/usr/local/share/kiosk/about.html",
             headers=_gh_headers())
-        text = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", "replace")
+        text = _gh_oneshot(req).read().decode("utf-8", "replace")
         m = re.search(r'id="abt-version">Version\s+([0-9][0-9.]*)', text)
         if m:
             ver = m.group(1).strip()
@@ -426,7 +451,7 @@ def github_commits(limit=12):
         req = urllib.request.Request(
             GITHUB_API + "/commits?per_page=%d" % min(int(limit), 50),
             headers=_gh_headers())
-        data = json.load(urllib.request.urlopen(req, timeout=10))
+        data = json.load(_gh_oneshot(req))
         for c in (data or []):
             cm = c.get("commit") or {}
             au = cm.get("author") or {}
@@ -448,7 +473,7 @@ def github_head():
     try:
         req = urllib.request.Request(GITHUB_API + "/commits?per_page=1",
             headers=_gh_headers())
-        data = json.load(urllib.request.urlopen(req, timeout=10))
+        data = json.load(_gh_oneshot(req))
         if data:
             sha = (data[0].get("sha") or "")[:7]
             # keep the cached commit list fresh: a new HEAD invalidates it so
