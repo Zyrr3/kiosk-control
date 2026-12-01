@@ -262,9 +262,9 @@
   /* the global form-label rule adds margin-bottom to every <label> — kill it in rows */
   #view-dashboard .svc-row label.switch, #view-dashboard .iface-row label.switch { margin: 0; }
   #view-dashboard .cpu-head { margin-bottom: 4px; }
-  #view-dashboard .panel-foot { margin-top: 4px; }
+  #view-dashboard .panel-foot { margin-top: 8px; gap: 6px 12px; line-height: 1.4; }
   /* Services card absorbs slack; service list scrolls internally if cramped */
-  #view-dashboard .dash-grid > article.card { display: flex; flex-direction: column; min-height: 0; }
+  #view-dashboard .dash-grid > article.card { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   #view-dashboard #svc-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   #view-dashboard .pw-widget { padding: 13px 18px; }
   #view-dashboard .pw-head { margin-bottom: 10px; }
