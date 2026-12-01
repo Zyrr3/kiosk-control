@@ -539,6 +539,47 @@ dpkg -s lightdm-gtk-greeter >/dev/null 2>&1 \
     ok "startup left as-is: no cmdline tuning, no splash, no Plymouth"
 
 # =============================================================================
+# Admin panel credential — strong random password generated per install
+# =============================================================================
+# The shipped config.json has auth LOCKED (no default password). We generate a
+# strong random admin password + random salt here, hash it exactly the way
+# kiosk-admin.py does (PBKDF2-SHA256 / 100k iters), write it into
+# /etc/kiosk/config.json, and print the plaintext once so it can be written down.
+# Only a still-shipped default is replaced — an already-set or user-changed
+# password is left untouched, so re-installs never clobber it.
+set_admin_auth() {
+    python3 - <<'PY'
+import json, os, secrets, hashlib
+CFG = "/etc/kiosk/config.json"
+ITERS = 100000  # must match PBKDF2_ITERATIONS in kiosk-admin.py
+try:
+    with open(CFG) as f:
+        cfg = json.load(f)
+except Exception:
+    cfg = {}
+auth = cfg.get("auth") if isinstance(cfg.get("auth"), dict) else {}
+salt = str(auth.get("salt", "") or "")
+h = str(auth.get("password_hash", "") or "")
+if salt == "kiosksalt0001" or not h or not salt:
+    new_salt = secrets.token_hex(16)
+    new_pw = secrets.token_urlsafe(12)
+    new_hash = hashlib.pbkdf2_hmac("sha256", new_pw.encode(),
+                                   new_salt.encode(), ITERS).hex()
+    cfg["auth"] = {"password_hash": new_hash, "salt": new_salt}
+    tmp = CFG + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, CFG)
+    print(new_pw)          # plaintext — the ONLY thing written to stdout
+else:
+    print("")               # existing password kept; do not reveal/overwrite
+PY
+}
+ADMIN_PW="$(set_admin_auth)"
+
+# =============================================================================
 step 7 "Done"
 # =============================================================================
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
@@ -547,7 +588,11 @@ echo
 echo "=============================================================="
 echo " $SUMMARY"
 echo
-echo "   Admin panel : http://${IP:-<host-ip>}:8080   (password: kiosk)"
+if [ -n "$ADMIN_PW" ]; then
+    echo "   Admin panel : http://${IP:-<host-ip>}:8080   (password: $ADMIN_PW — write it down)"
+else
+    echo "   Admin panel : http://${IP:-<host-ip>}:8080   (password already set — left unchanged)"
+fi
 echo "   Demo page   : shown in the browser after boot"
 echo "   Remote view : http://${IP:-<host-ip>}:6080/vnc.html  (when enabled in Screen tab)"
 echo "   Autologin   : user '$KIOSK_USER' -> fullscreen Chromium"

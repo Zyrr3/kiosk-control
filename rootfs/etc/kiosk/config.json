@@ -1,7 +1,7 @@
 {
   "auth": {
-    "password_hash": "f4b010335e82e7ba44ed6e2a1509ad9eb24521b995ec8178123aa4b0ab275e63",
-    "salt": "kiosksalt0001"
+    "password_hash": "",
+    "salt": ""
   },
   "kiosk": {
     "url": "http://127.0.0.1:8080/demo",

@@ -605,3 +605,24 @@ halting the box at power-on). Completed the cleanup that was only partially done
 
 **Result:** power-on uses the default RPi startup → LightDM autologs `kiosk-auto` straight into
 the browser. No splash screen, no cmdline tuning, no Plymouth. Nothing to touch at boot.
+
+---
+
+## [2026-12-01] Admin panel: strong random credential per install (no shipped default)
+
+Security fix — the repo/config shipped a **hardcoded default admin password** (`kiosk`, salt
+`kiosksalt0001`) that anyone reading the public repo could derive. Replaced it:
+
+- **Shipped `config.json` auth is now LOCKED** (empty `password_hash`/`salt`) — no guessable
+  default is in the repo or distro zip.
+- **`install-kiosk.sh` generates a strong random admin password + random salt at install time**
+  (`secrets.token_urlsafe` / `token_hex`), hashes it identically to `kiosk-admin.py`
+  (PBKDF2-SHA256, 100k iters), writes it into `/etc/kiosk/config.json` atomically, and prints
+  the plaintext once in the summary (`password: <pw> — write it down`).
+- **Only upgrades a still-shipped default** (salt `kiosksalt0001` or no password set). An
+  already-set / user-changed password is left untouched, so re-installs never clobber it.
+- Verified against temp configs: default/empty → strong pw that verifies via the exact
+  `check_password` hash; user-set salt → unchanged, nothing printed, no leftover `.tmp`.
+
+**Result:** fresh installs get a unique strong admin password printed once at end of install;
+no static default credential exists anywhere in the repo or distribution.
