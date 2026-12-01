@@ -145,6 +145,32 @@ _SELFUPDATE = {
 
 _GH_CACHE = {"tag": None, "body": None, "commits": None, "ts": 0.0}
 
+def _gh_token():
+    """Optional GitHub token so API/raw requests can exceed the unauthenticated
+    60/hr rate limit (which otherwise causes silent 'no updates'). Read from env
+    KIOSK_GITHUB_TOKEN, then /etc/kiosk/github_token. Never raises -- '' when
+    absent, in which case requests fall back to anonymous access."""
+    tok = os.environ.get("KIOSK_GITHUB_TOKEN", "")
+    if not tok:
+        try:
+            with open("/etc/kiosk/github_token") as f:
+                tok = f.read().strip()
+        except OSError:
+            tok = ""
+    return tok
+
+
+def _gh_headers(extra=None):
+    """Common GitHub request headers, authenticated when a token is available."""
+    h = {"Accept": "application/vnd.github+json", "User-Agent": "kiosk-admin"}
+    tok = _gh_token()
+    if tok:
+        h["Authorization"] = "Bearer " + tok
+    if extra:
+        h.update(extra)
+    return h
+
+
 NOVNC_ROOT = "/usr/share/novnc"
 _NOVNC_TYPES = {".js": "text/javascript", ".css": "text/css",
                 ".png": "image/png", ".gif": "image/gif",
@@ -356,8 +382,7 @@ def github_latest():
     try:
         req = urllib.request.Request(
             GITHUB_API + "/releases/latest",
-            headers={"Accept": "application/vnd.github+json",
-                     "User-Agent": "kiosk-admin"})
+            headers=_gh_headers())
         d = json.load(urllib.request.urlopen(req, timeout=10))
         tag = d.get("tag_name")
         body = d.get("body") or ""
@@ -377,8 +402,7 @@ def github_commits(limit=12):
     try:
         req = urllib.request.Request(
             GITHUB_API + "/commits?per_page=%d" % min(int(limit), 50),
-            headers={"Accept": "application/vnd.github+json",
-                     "User-Agent": "kiosk-admin"})
+            headers=_gh_headers())
         data = json.load(urllib.request.urlopen(req, timeout=10))
         for c in (data or []):
             cm = c.get("commit") or {}
@@ -400,8 +424,7 @@ def github_head():
     """Short sha of HEAD on the update branch. Never raises -- offline -> ''."""
     try:
         req = urllib.request.Request(GITHUB_API + "/commits?per_page=1",
-            headers={"Accept": "application/vnd.github+json",
-                     "User-Agent": "kiosk-admin"})
+            headers=_gh_headers())
         data = json.load(urllib.request.urlopen(req, timeout=10))
         if data:
             sha = (data[0].get("sha") or "")[:7]
@@ -510,7 +533,7 @@ def selfupdate_apply():
             _su_line(f"downloading {os.path.basename(dest)} \u2026")
             try:
                 req = urllib.request.Request(
-                    url, headers={"User-Agent": "kiosk-admin"})
+                    url, headers=_gh_headers())
                 data = urllib.request.urlopen(req, timeout=30).read()
             except Exception as e:  # noqa: BLE001
                 _su_line(f"  download failed: {e!r}")
