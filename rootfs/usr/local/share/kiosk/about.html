@@ -41,6 +41,17 @@
   .changelog li:last-child { border-bottom: none; }
   .changelog .tag-new { color: var(--green); font-weight: 700; font-size: 12px;
     letter-spacing: .08em; min-width: 64px; padding-top: 2px; }
+  .connect-card { border-color: rgba(77,141,255,.35); }
+  .ip-row { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    margin: 6px 0 14px; }
+  .ip-label { color: var(--muted); font-size: 12.5px; font-weight: 700;
+    text-transform: uppercase; letter-spacing: .1em; }
+  .ip-value { font-size: 32px; font-weight: 800; color: var(--text);
+    font-variant-numeric: tabular-nums; letter-spacing: .01em; word-break: break-all; }
+  .admin-link { display: inline-flex; align-items: center; gap: 6px; padding: 10px 20px;
+    border-radius: 10px; background: rgba(77,141,255,.14); border: 1px solid rgba(77,141,255,.45);
+    color: var(--blue-soft); font-weight: 700; font-size: 15px; text-decoration: none; }
+  .admin-link:hover { background: rgba(77,141,255,.26); }
   footer { padding: 20px 24px 32px; text-align: center; color: var(--muted);
     font-size: 12.5px; border-top: 1px solid var(--line); }
 </style>
@@ -51,6 +62,18 @@
   <div class="tag">Locked-down kiosk system for Raspberry Pi</div>
 </header>
 <main>
+  <section class="card connect-card">
+    <h3><span class="ico">&#128246;</span>Connect &amp; configure</h3>
+    <div class="ip-row">
+      <span class="ip-label">This kiosk's address</span>
+      <span class="ip-value" id="kiosk-ip">__KIOSK_IP__</span>
+    </div>
+    <a class="admin-link" id="kiosk-admin-link" href="__KIOSK_ADMIN_URL__" target="_blank" rel="noopener noreferrer">Open the admin panel &rarr;</a>
+    <p class="meta note">
+      Open that address in another browser on the same network to reach the
+      control panel and set your kiosk's page.
+    </p>
+  </section>
   <section class="card">
     <h3><span class="ico">&#128421;&#65039;</span>What is this?</h3>
     <p class="lead">
@@ -102,6 +125,31 @@
 <script>
   (function () {
     var v = "2.5.0";
+    // If the network wasn't up when /about rendered server-side, fill in the
+    // IPv4 + admin link once it is (retry after a short delay).
+    function fillKioskIp() {
+      fetch("/api/network", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : null })
+        .then(function (d) {
+          var addrs = (d && d.ipv4) || [];
+          var ip = "";
+          for (var i = 0; i < addrs.length; i++) {
+            if ((addrs[i].addr || "").indexOf("/") >= 0) {
+              ip = addrs[i].addr.split("/")[0]; break;
+            }
+          }
+          if (!ip && addrs.length) ip = (addrs[0].addr || "").split("/")[0];
+          var ipEl = document.getElementById("kiosk-ip");
+          var linkEl = document.getElementById("kiosk-admin-link");
+          if (ip && ipEl && ipEl.textContent.replace(/\s/g, "") !== ip) {
+            ipEl.textContent = ip;
+            if (linkEl) linkEl.href = "http://" + ip + ":8080";
+          }
+        })
+        .catch(function () {});
+    }
+    fillKioskIp();
+    setTimeout(fillKioskIp, 5000);
     fetch("/api/status", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null })
       .then(function (d) { if (d && d.version) v = d.version; })

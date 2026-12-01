@@ -4,7 +4,7 @@
     "salt": "kiosk-default-salt-v1"
   },
   "kiosk": {
-    "url": "http://127.0.0.1:8080/demo",
+    "url": "http://127.0.0.1:8080/about",
     "browser_flags": ["--no-sandbox"],
     "auto_relaunch": true,
     "relaunch_delay_seconds": 3,

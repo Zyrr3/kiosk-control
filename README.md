@@ -91,9 +91,12 @@ make image     # assemble out/kiosk.img (3 GB raw SD image)
 make run       # boot in QEMU (TCG emulation, ~2 min) — GTK window appears on Windows; serial: telnet localhost 4555
 ```
 
-Then open **http://localhost:8080** and log in with the default password
-`kiosk`. The browser should be showing the demo page (`/demo`) served by the
-admin panel itself.
+On boot, Chromium shows the **about page** (`/about`) — a first-boot screen that
+shows this kiosk's IP address and a link to the admin panel, so you can connect
+and configure it. Open **http://<ip>:8080** (or `http://localhost:8080` in QEMU)
+and log in with the default password `kiosk`, then set your kiosk's page; the
+next boot launches that page instead. The demo page (`/demo`) is still available
+for testing.
 
 ## Install onto an existing Debian system (RPi OS or x86-64)
 

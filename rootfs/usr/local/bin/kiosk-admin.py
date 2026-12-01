@@ -1016,6 +1016,30 @@ def _routable_ip():
     return ""
 
 
+def _strip_cidr(addr):
+    """'192.168.1.41/24' -> '192.168.1.41'."""
+    return (addr or "").split("/")[0].strip()
+
+
+def _local_ipv4():
+    """Primary IPv4 of this device: the address on the interface carrying the
+    active NetworkManager connection, falling back to the first IPv4. '' if
+    none can be determined (network not up yet)."""
+    try:
+        data = net_overview()
+    except Exception:  # noqa: BLE001
+        return ""
+    addrs = data.get("ipv4") or []
+    active = data.get("active") or {}
+    con_dev = next((d for d, c in active.items() if c and c != "--"), None)
+    for a in addrs:
+        if con_dev and a.get("iface") == con_dev:
+            return _strip_cidr(a.get("addr", ""))
+    if addrs:
+        return _strip_cidr(addrs[0].get("addr", ""))
+    return ""
+
+
 def net_overview():
     rc, out = run(["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "device"])
     interfaces = [dict(zip(("name", "type", "state"), l.split(":")))
@@ -1272,7 +1296,7 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/demo":
             self._serve_static("demo.html")
         elif path == "/about":
-            self._serve_static("about.html")
+            self._serve_about()
         elif path == "/boot-image":  # public — used by the splash page
             self.serve_boot_image()
         elif path.startswith("/fonts/"):  # public — bundled web fonts (offline-safe)
@@ -1355,6 +1379,21 @@ class Handler(BaseHTTPRequestHandler):
         ctype = ("text/html" if name.endswith(".html") else
                  "application/octet-stream")
         self._send(200, data, ctype=ctype)
+
+    def _serve_about(self):
+        """Render /about with this device's live IPv4 injected, so a fresh boot
+        shows an easy 'connect here' address before configuration."""
+        fp = os.path.join(WEB_ROOT, "about.html")
+        try:
+            with open(fp, encoding="utf-8") as f:
+                html = f.read()
+        except Exception as e:  # noqa: BLE001
+            return self._json(500, {"error": f"about.html missing in {WEB_ROOT}: {e!r}"})
+        ip = _local_ipv4()
+        admin_url = ("http://%s:8080" % ip) if ip else ""
+        html = (html.replace("__KIOSK_IP__", ip or "(not detected yet)")
+                    .replace("__KIOSK_ADMIN_URL__", admin_url))
+        self._send(200, html.encode("utf-8"), ctype="text/html; charset=utf-8")
 
     def _serve_font(self, name):
         safe = os.path.basename(name)
