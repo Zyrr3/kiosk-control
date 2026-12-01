@@ -23,9 +23,9 @@
 #                       graphical.target (a fresh Debian minimal install does
 #                       NOT — that is why lightdm can be enabled yet never
 #                       start), disable any conflicting display manager,
-#                       enable all units, validate the LightDM config, and set
-#                       up the branded boot splash (Plymouth) so power-on shows
-#                       the kiosk screen instead of kernel console text
+#                       enable all units, validate the LightDM config. No boot
+#                       splash is set up — power-on keeps the default RPi
+#                       startup; LightDM autologs straight into the browser.
 #   [7] Summary         URLs + how to verify after reboot
 # =============================================================================
 set -euo pipefail
@@ -147,12 +147,11 @@ export DEBIAN_FRONTEND=noninteractive
 # opens as a half-size window instead of filling the screen.
 # unclutter: hides the mouse pointer after 30 s of inactivity (kiosk sessions
 # must not show a cursor sitting on screen).
-# plymouth + plymouth-themes: the branded boot splash, shown from power-on until
-# LightDM takes over. Debian's lightdm.service quits Plymouth itself when the
-# session starts (its unit carries OnFailure=plymouth-quit.service), so no extra
-# trigger is needed — and because the real package provides that unit, we must
-# NOT ship our own stub of it in /etc (that would shadow the package unit).
-PKGS='openssh-server lightdm lightdm-gtk-greeter xorg xserver-xorg-core xserver-xorg-input-libinput xinit x11-utils x11-xserver-utils dbus-x11 scrot chromium openbox unclutter plymouth plymouth-themes cups cups-client cups-ipp-utils novnc x11vnc websockify network-manager wpasupplicant iw python3 curl ca-certificates fonts-liberation iproute2'
+# NOTE: Plymouth is intentionally NOT installed on this build. There is no boot
+# or greeter splash at all — startup is left exactly as the base RPi install
+# (no cmdline tuning, no background image). Plymouth previously kernel-panicked
+# this build at power-on, so it was removed entirely (see HANDOVER.md).
+PKGS='openssh-server lightdm lightdm-gtk-greeter xorg xserver-xorg-core xserver-xorg-input-libinput xinit x11-utils x11-xserver-utils dbus-x11 scrot chromium openbox unclutter cups cups-client cups-ipp-utils novnc x11vnc websockify network-manager wpasupplicant iw python3 curl ca-certificates fonts-liberation iproute2'
 
 MISSING=""
 for p in $PKGS; do
@@ -165,49 +164,155 @@ else
     COUNT=$(echo $MISSING | wc -w)
     printf '  %sinstalling %d package(s):%s%s\n' "$C_DIM" "$COUNT" "$C_RST" "$MISSING"
 
-    # Live progress (terminal only), TWO phases — download ("Get:" lines) then
-    # install ("Unpacking" lines). apt runs in the background while a watcher
-    # redraws the bar EVERY SECOND with an elapsed-seconds counter, so even if
-    # one package sits on a slow mirror for minutes you can see it is still
-    # working — the clock never stops. The total comes from a dry-run
-    # simulation first; error/warning/summary lines are shown afterwards.
-    redraw_progress() { # <logfile> <total> <elapsed_s>
-        local f="$1" total="${2:-0}" t="$3" dl inst phase n pct i b
-        dl=$(grep -cE '^Get:' "$f" 2>/dev/null || true)
-        inst=$(grep -cE '^Unpacking ' "$f" 2>/dev/null || true)
-        if [ "${inst:-0}" -gt 0 ]; then phase="install"; n="$inst"
-        else                            phase="download"; n="${dl:-0}"
-        fi
-        [ "${n:-0}" -gt "$total" ] && total="$n"
-        pct=$(( (10 * ${n:-0} + (total > 0 ? total / 2 : 0)) / (total > 0 ? total : 1) ))
-        b=""
-        for ((i = 0; i < 10; i++)); do
-            if [ "$i" -lt "$pct" ]; then b="$b#"; else b="$b-"; fi
-        done
-        printf '\r    [%s] %s %3d/%-4d %ss' "$b" "$phase" "${n:-0}" "$total" "$t"
+    # apt_size_to_bytes — turn an apt human size ("45.6 MB", "157 kB", or plain
+    # bytes) into integer bytes. Only used for a visual estimate, so 1024-based
+    # units are fine. Always prints a trailing newline so piped values don't
+    # concatenate into one huge number.
+    apt_size_to_bytes() {
+        local s="$1" num mult
+        [ -z "$s" ] && { printf '0\n'; return 0; }
+        num=$(printf '%s' "$s" | grep -oE '[0-9]+(\.[0-9]+)?' | head -1)
+        [ -z "$num" ] && { printf '0\n'; return 0; }
+        if   printf '%s' "$s" | grep -qiE 'g'; then mult=1073741824
+        elif printf '%s' "$s" | grep -qiE 'm'; then mult=1048576
+        elif printf '%s' "$s" | grep -qiE 'k'; then mult=1024
+        else mult=1; fi
+        awk "BEGIN{printf \"%d\n\", ($num)*$mult}"
     }
 
+    # draw_bar <pct 0-100> [width] — one progress bar, no newline.
+    draw_bar() {
+        local pct="$1" w="${2:-40}" i fill bar=""
+        fill=$(( pct * w / 100 )); [ "$fill" -gt "$w" ] && fill=$w; [ "$fill" -lt 0 ] && fill=0
+        for ((i = 0; i < w; i++)); do
+            if [ "$i" -lt "$fill" ]; then bar="${bar}#"; else bar="${bar}-"; fi
+        done
+        printf '[%s] %3d%%' "$bar" "$pct"
+    }
+
+    # human_bytes <bytes> -> "124.0 MB" (human-readable, always a newline).
+    human_bytes() {
+        local b="${1:-0}"
+        awk "BEGIN{v=$b; if(v>=1073741824) printf \"%.1f GB\", v/1073741824; else if(v>=1048576) printf \"%.1f MB\", v/1048576; else if(v>=1024) printf \"%.1f kB\", v/1024; else printf \"%d B\", v}"
+    }
+
+    # render_download <log> <total_bytes> <dl_bytes> <total_files> <elapsed_s>
+    # Download phase: a byte-level bar (sum of Get/Ign archive sizes vs the total
+    # from --print-uris) so a huge single file like chromium advances smoothly
+    # instead of sitting at "one file left" for a long time. Falls back to a
+    # per-file bar if apt reports no sizes. The elapsed-seconds counter is always
+    # shown, so even a frozen bar tells you work is still going.
+    render_download() {
+        local f="$1" tb="${2:-0}" db="${3:-0}" tf="${4:-0}" t="$5" pct
+        if [ "${tb:-0}" -gt 0 ]; then pct=$(( db * 100 / tb )); else pct=0; fi
+        [ "$pct" -gt 100 ] && pct=100
+        printf '\r    '; draw_bar "$pct" 40
+        printf '  %s  %s / %s   %s files   %ss\n' \
+            "downloading" "$(human_bytes "$db")" "$(human_bytes "$tb")" "${tf:-0}" "$t"
+    }
+
+    # render_paradox <log> <total_pkgs> <dl_bytes> <total_bytes> <elapsed_s>
+    # Arch/paradox-style per-package view. Each package apt touches is tracked
+    # through its real stages (unpacking -> installed) so the "installed X/Y"
+    # counter only reaches 100% when the LAST package actually finishes setting
+    # up — it never falsely reports done while the tail of the install crawls.
+    # Shows a scrolling tail of recent packages with status glyphs plus the stage
+    # of the one currently being handled.
+    render_paradox() {
+        local f="$1" tp="${2:-0}" dld="${3:-0}" tbd="${4:-0}" t="$5"
+        local -a order=(); declare -A ST=(); local nm
+        while IFS= read -r nm; do [ -n "$nm" ] && ST["$nm"]=installed; done \
+            < <(grep -E '^Setting up ' "$f" 2>/dev/null | sed -E 's/^Setting up //; s/ .*//')
+        while IFS= read -r nm; do
+            [ -n "$nm" ] && [ "${ST[$nm]:-}" != "installed" ] && ST["$nm"]=unpacking
+        done < <(grep -E '^Unpacking ' "$f" 2>/dev/null | sed -E 's/^Unpacking //; s/ .*//')
+        while IFS= read -r nm; do [ -n "$nm" ] && order+=("$nm"); done \
+            < <(grep -E '^(Unpacking|Setting up)' "$f" 2>/dev/null \
+                 | sed -E 's/^((Unpacking )|(Setting up ))//; s/ .*//' | awk '!seen[$0]++')
+        local n=${#order[@]} ic=0 i start name state lastline ap astage total
+        for nm in "${order[@]:-}"; do
+            [ -n "$nm" ] && [ "${ST[$nm]:-pending}" = "installed" ] && ic=$((ic + 1))
+        done
+        lastline="$(grep -E '^(Unpacking|Setting up)' "$f" 2>/dev/null | tail -1 || true)"
+        if [ -n "$lastline" ]; then
+            ap="$(printf '%s' "$lastline" | sed -E 's/^(Unpacking |Setting up )//; s/ .*//')"
+            astage="waiting"; printf '%s' "$lastline" | grep -q '^Setting up' && astage="setting up"
+            printf '%s' "$lastline" | grep -q '^Unpacking' && astage="unpacking"
+        else ap=""; astage="downloading"; fi
+        total="${tp:-$n}"; [ "$total" -lt 1 ] && total=$n
+        printf '    installed %s/%s   %s / %s   %ss   [%s]\n' \
+            "$ic" "$total" "$(human_bytes "$dld")" "$(human_bytes "$tbd")" "$t" "$astage"
+        if [ "$n" -gt 10 ]; then start=$((n - 10)); else start=0; fi
+        for ((i = start; i < n; i++)); do
+            name="${order[$i]}"; state="${ST[$name]:-pending}"
+            case "$state" in
+                installed) glyph="✓"; col="$C_OK";;
+                unpacking) glyph="›"; col="$C_STEP";;
+                *)         glyph="·"; col="$C_DIM";;
+            esac
+            [ "$name" = "$ap" ] && [ -n "$ap" ] && col="$C_STEP"
+            printf '    %s%s%s  %-30s %s\n' "$col" "$glyph" "$C_RST" "$name" "$state"
+        done
+    }
+
+    # install_with_progress — run apt in the background while a watcher redraws
+    # the paradox view every second. Output is line-buffered (stdbuf) so progress
+    # flushes promptly instead of arriving in big stale chunks. On a non-tty (or
+    # NO_COLOR) it streams apt's own output directly. The install counter is
+    # honest: it counts packages that have actually reached "Setting up ... done",
+    # taken against the real total from a dry run, so it never reports 100% while
+    # the tail of the install is still running.
     install_with_progress() {
-        local pkgs="$*" total tmp pid t rc
+        local pkgs="$*" tmp pid t rc tb tf total_pkgs df dld ic cp ap astage lastline nm uris
         if [ ! -t 1 ] || [ -n "${NO_COLOR:-}" ]; then
             printf '  %s…%s installing packages\n' "$C_DIM" "$C_RST"
             apt-get install -y --no-install-recommends $pkgs \
                 | grep -vE '^(Selecting previously unselected package|Preparing to unpack)'
             return $?
         fi
-        total=$(apt-get -s install -y --no-install-recommends $pkgs 2>/dev/null \
-                    | grep -cE '^Inst ' || true)
-        tmp="$(mktemp)"
-        ( apt-get install -y --no-install-recommends $pkgs >"$tmp" 2>&1 ) &
+        # Real total = every package apt will configure (includes dependencies),
+        # from a dry run so the counter stays honest with a big dep tree.
+        uris="$(apt-get --print-uris install -y --no-install-recommends $pkgs 2>/dev/null || true)"
+        tb="$(printf '%s\n' "$uris" | sed -n "s/^['X][^']*'[[:space:]]*\([0-9][0-9]*\).*/\1/p" \
+                | awk '{s+=$1} END{print s+0}' || true)"
+        total_pkgs="$(apt-get -s install -y --no-install-recommends $pkgs 2>/dev/null \
+                        | grep -cE '^Setting up ' || true)"
+        tmp="$(mktemp)"; : > "$tmp"
+        if command -v stdbuf >/dev/null 2>&1; then
+            ( stdbuf -oL -eL apt-get install -y --no-install-recommends $pkgs >"$tmp" 2>&1 ) &
+        else
+            ( apt-get install -y --no-install-recommends $pkgs >"$tmp" 2>&1 ) &
+        fi
         pid=$!
         t=0
         while kill -0 "$pid" 2>/dev/null; do
             sleep 1
             t=$((t + 1))
-            redraw_progress "$tmp" "${total:-0}" "$t"
+            df="$(grep -cE '^(Get|Ign):' "$tmp" 2>/dev/null || true)"
+            dld="$(grep -E '^(Get|Ign):' "$tmp" 2>/dev/null \
+                    | grep -oE '\[[0-9.]+[[:space:]]*[KMGkmg]B\]' \
+                    | tr -d '[] ' | { while read s; do apt_size_to_bytes "$s"; done } \
+                    | awk '{s+=$1} END{print s+0}' || true)"
+            [ -z "$dld" ] && dld=0
+            if grep -qE '^(Unpacking|Setting up)' "$tmp" 2>/dev/null; then
+                render_paradox "$tmp" "${total_pkgs:-0}" "$dld" "${tb:-0}" "$t"
+            else
+                render_download "$tmp" "${tb:-0}" "$dld" "${df:-0}" "$t"
+            fi
         done
         wait "$pid"; rc=$?
-        redraw_progress "$tmp" "${total:-0}" "$t"   # final state, then clear
+        # Final frame: completed list + running totals, then clear the line.
+        df="$(grep -cE '^(Get|Ign):' "$tmp" 2>/dev/null || true)"
+        dld="$(grep -E '^(Get|Ign):' "$tmp" 2>/dev/null \
+                | grep -oE '\[[0-9.]+[[:space:]]*[KMGkmg]B\]' \
+                | tr -d '[] ' | { while read s; do apt_size_to_bytes "$s"; done } \
+                | awk '{s+=$1} END{print s+0}' || true)"
+        [ -z "$dld" ] && dld=0
+        if grep -qE '^(Unpacking|Setting up)' "$tmp" 2>/dev/null; then
+            render_paradox "$tmp" "${total_pkgs:-0}" "$dld" "${tb:-0}" "$t"
+        else
+            render_download "$tmp" "${tb:-0}" "$dld" "${df:-0}" "$t"
+        fi
         printf '\r\033[2K'
         grep -E '^(Fetched|E:|Err|W:)' "$tmp" | sed 's/^/    /' || true
         rm -f "$tmp"
@@ -426,52 +531,12 @@ dpkg -s lightdm-gtk-greeter >/dev/null 2>&1 \
     && ok "GTK greeter installed (visible fallback if autologin ever fails)" \
     || warn "lightdm-gtk-greeter missing — a failed autologin would show nothing"
 
-# --- Boot splash (Plymouth) --------------------------------------------------
-# Without this, kernel boot text flashes on the display before LightDM starts.
-# With it: power-on -> branded splash until the kiosk session takes over.
-dpkg -s plymouth >/dev/null 2>&1 || warn "plymouth not installed — skipping boot splash setup"
-if dpkg -s plymouth >/dev/null 2>&1; then
-    install_file usr/share/plymouth/themes/kiosk/kiosk.plymouth
-    # The theme renders our full-screen splash as its background (two-step
-    # module, ScaleBackgroundImage=true). Reuse the same PNG we already ship —
-    # one image, two jobs.
-    cp "$OVERLAY/usr/local/share/kiosk/splash.png" \
-       /usr/share/plymouth/themes/kiosk/background.png
-    # Write the Plymouth default-theme config directly. This build reads its theme
-    # from /etc/ptymouth/ptymouthd.conf (a plymouth package conffile); the upstream
-    # 'plymouth-set-default-theme' tool is unreliable on some images, so we write
-    # the file deterministically and run the tool as a secondary step.
-    mkdir -p /etc/ptymouth
-    printf '[Daemon]\nTheme=kiosk\n' > /etc/ptymouth/ptymouthd.conf
-    command -v plymouth-set-default-theme >/dev/null 2>&1 \
-        && plymouth-set-default-theme kiosk >/dev/null 2>&1 || true
-    ok "branded Plymouth theme installed (INACTIVE — not added to cmdline; see note)"
-
-    # Kernel command line tuning for a headless kiosk display:
-    #   * drop 'console=tty1'  -> kernel/console text never reaches the screen
-    #     (serial0 stays, so SSH/serial debug still works); this is what stops the
-    #     cyan boot text flashing on the display.
-    #   * ensure 'quiet' -> suppresses remaining log spam. We do NOT add 'splash': it
-    #     activates Plymouth, which crashes this build and panics the kernel.
-    # cmdline.txt is NUL/newline separated; normalize to one token per line so the
-    # RPi firmware converts newlines back to NULs at boot. Idempotent: safe to run
-    # on an already-tuned system.
-    CMDLINE=""
-    for c in /boot/firmware/cmdline.txt /boot/cmdline.txt; do
-        [ -f "$c" ] && { CMDLINE="$c"; break; }
-    done
-    if [ -z "$CMDLINE" ]; then
-        warn "no cmdline.txt found (not a bare-metal Pi?) — skipping boot console tuning"
-    else
-        # Split every separator (NUL/space/tab) onto its own line so each kernel
-        # arg is one token; drop the display console, then ensure quiet (no splash — it crashes Plymouth)
-        # a matching token is not already present (idempotent).
-        NEW="$(tr '\0' '\n' < "$CMDLINE" | tr ' \t' '\n\n' | sed 's/[[:space:]]*$//' | grep -vE '^console=tty1$' | grep -v '^$')"
-        printf '%s\n' "$NEW" | grep -qx 'quiet'  || NEW="$NEW"$'\n''quiet'
-        printf '%s\n' "$NEW" > "$CMDLINE.tmp" && mv "$CMDLINE.tmp" "$CMDLINE"
-        ok "cmdline tuned: dropped console=tty1, ensured quiet (Plymouth left inactive; no cyan text)"
-    fi
-fi
+# --- Boot / startup: left exactly as the base RPi install ---------------------
+# We do NOT touch the kernel command line (cmdline.txt), initramfs, or add any
+# boot splash/Plymouth. The box boots with the default Raspberry Pi startup and
+# then LightDM autologs 'kiosk-auto' straight into the browser session. Leaving
+# boot untouched avoids the Plymouth kernel-panic halts seen on earlier builds.
+    ok "startup left as-is: no cmdline tuning, no splash, no Plymouth"
 
 # =============================================================================
 step 7 "Done"

@@ -58,17 +58,17 @@ cp "$FW"/bootcode.bin "$FW"/start.elf "$FW"/kernel8.img "$WORK/boot/"
 
 cat > "$WORK/boot/config.txt" <<'EOF'
 arm_64bit=1
-disable_splash=1
 EOF
 
 # Dual console: serial0 (aux UART) is the RPi3 default; ttyAMA0 covers the
 # PL011 on real hardware. Both gettys are enabled in the image.
-# quiet splash: hide kernel text and hand over to Plymouth's branded boot
-# splash (theme 'kiosk', set by install-kiosk.sh).
+# quiet: hide kernel console text. No boot branding or splash on this build —
+# startup stays plain; Plymouth is intentionally not used (it kernel-panicked
+# earlier builds).
 cat > "$WORK/boot/cmdline.txt" <<'EOF'
 # net.ifnames=0 keeps legacy names (eth0) so the interfaces stanza and
 # systemd-networking match regardless of USB NIC MAC.
-console=serial0,115200 console=ttyAMA0,115200 quiet splash net.ifnames=0 rootwait root=/dev/mmcblk0p2 rw
+console=serial0,115200 console=ttyAMA0,115200 quiet net.ifnames=0 rootwait root=/dev/mmcblk0p2 rw
 EOF
 
 echo "==> copying rootfs into image (chromium makes this take a moment)"

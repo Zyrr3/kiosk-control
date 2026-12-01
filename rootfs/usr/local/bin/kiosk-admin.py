@@ -2058,7 +2058,7 @@ class Handler(BaseHTTPRequestHandler):
             html = (SPLASH_TEMPLATE.replace("__URL__", target)
                                     .replace("__WAIT_MS__", str(wait_ms))
                                     .replace("__IMG__", "/boot-image"))
-        elif kiosk.get("splash_enabled", True):
+        elif kiosk.get("splash_enabled", False):
             # Built-in splash screen (design A).
             host = socket.gethostname() or "kiosk"
             html = (SPLASH_DEFAULT_TEMPLATE.replace("__URL__", target)

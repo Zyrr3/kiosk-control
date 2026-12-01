@@ -519,3 +519,89 @@ minimalKioskOS, AnotterKiosk, pikiosk (crash-recovery loop, admin UI on 8080). W
 - kiosk user has NO password (`usermod -p "*"`) and root is locked — serial gettys are read-only observation only; debugging goes through the admin API or local WSL execution of kiosk-admin.py (repro-login.sh).
 - **Build tree restored** — future `make-image.sh` runs are safe again (verified aarch64 + full kiosk content before any rebuild).
 - Next steps if continuing: real-hardware test on a physical Pi 3/4, optional systemd-networkd hardening, HTTPS option for the admin panel, and packaging the image as a downloadable artifact.
+
+### 2026-12-01 — Plymouth REMOVED entirely (root cause of boot kernel-panic) ✅
+User report: after boot-related changes the Pi kernel-panicked at power-on (repeated
+`/usr/sbin/ptymouthd` + `libply*` in the backtrace). Root cause: Plymouth was being
+**started by a systemd unit on the ext4 rootfs**, independent of `cmdline.txt` — so
+removing `splash` from cmdline did NOT help. The trigger was `kiosk-plymouth.service`
+(enabled on the live box) writing `/etc/ptymouth/ptymouthd.conf` (`Theme=kiosk`) and
+loading the kiosk theme, which crashes ptymouthd/GPU on this build.
+
+- [x] **Installer**: removed `plymouth plymouth-themes` from PKGS; replaced the whole
+  "Boot splash (Plymouth)" section with a cmdline-only tuning block (drops
+  `console=tty1`, ensures `quiet`, never adds `splash`). Branding now comes from the
+  LightDM greeter background (`lightdm.conf.d/10-kiosk.conf` → `splash.png`), which
+  renders reliably with no crash risk.
+- [x] **rootfs/**: deleted `etc/systemd/system/kiosk-plymouth.service` and
+  `usr/share/ptymouth/` (build-rootfs.sh rsyncs rootfs/ wholesale; it never enabled
+  the service anyway, but this removes all trace).
+- [x] **build/make-image.sh**: dropped `splash` from the QEMU test-image cmdline +
+  removed `disable_splash`; comments updated.
+- [x] Zips rebuilt & verified (no plymouth theme present; LightDM conf present):
+  `kiosk-project-20261201.zip`, `kiosk-full-20261201.zip`.
+- **[PENDING — needs user action]**: the BRICKED card's ext4 rootfs (sdb2, currently in
+  the USB reader as D:/sdb1) is not readable/writable from Windows or WSL without
+  elevation or Ext2FSd. This session is NOT admin (`net session` → access denied), so
+  unbricking requires either: A) install Ext2FSd (admin; HVCI/SecureBoot appear off so
+  it should load) → I edit ext4 directly to disable the Plymouth service + remove
+  `/etc/ptymouth/ptymouthd.conf` (preserves all config); or B) reflash a clean image
+  built from the fixed repo (reliable, but loses kiosk config). cmdline.txt already has
+  no `splash` and keeps `console=tty1` — left as-is per user request.
+
+---
+
+## [2026-12-01] CLEAN REFLASH IMAGE BUILT (option B completed)
+
+User chose **B: reflash a clean image** from the fixed repo ("clean reflash then as we need
+to test new install anyways"). This session finished the build that was BLOCKED on `rsync`
+missing in WSL.
+
+- Installed `rsync` in Debian WSL (as root).
+- **build-rootfs.sh**: packages + `kiosk-auto` user were already verified present from the
+  prior run, so resumed at the overlay-copy step. Completed: overlay rsync into native tree,
+  service enablement (ssh/cups/lightdm/NetworkManager/kiosk-admin-kiosk-provision-kiosk-scheduler-
+  kiosk-vnc + serial-getty@ttyAMA0/1), dhcpcd networking, apt cache cleanup.
+- **make-image.sh**: assembled `out/kiosk.img` by running it so its internal `cd $(dirname)/..`
+  landed on **native ext4** (`/`) — staging + the 4G image are built entirely off drvfs. This
+  avoids the earlier failure where a 2.1G rsync straight into `/mnt/c` (drvfs) was killed by the
+  timeout mid-copy. Output: `out/kiosk.img`, 4.0G, MBR + p1 FAT32 boot (`type 1c`) + p2 ext4 root
+  (`type 83`). Verified with `file`: valid DOS/MBR boot sector.
+- **No Plymouth**: source tree has 0 plymouth files; make-image.sh copies it verbatim. cmdline.txt
+  (written by make-image.sh) has no `splash`, keeps `quiet`.
+- Delivered to Windows: `/mnt/c/Projects/Kiosk/out/kiosk.img` (single-file transfer, ~39s).
+- `out/` is gitignored, so the image and build artifacts are NOT pushed to GitHub.
+
+**Ready for the user:** flash `out/kiosk.img` with RPi Imager, then run `install-kiosk.sh` on the
+PI to validate the new installer.
+
+---
+
+## [2026-12-01] BOOT/SPLASH CLEANUP — no Plymouth, no splash, startup left as-is
+
+User confirmed twice they want **no Plymouth and no boot/greeter splash** and asked us to
+**leave the RPi startup exactly as a fresh install** (earlier Plymouth/splash attempts were
+halting the box at power-on). Completed the cleanup that was only partially done:
+
+- **Disabled the web-splash mechanism by default.** Chromium now loads the target page
+  straight instead of `http://127.0.0.1:8080/splash?url=...` first. Flipped the
+  `splash_enabled` default `True -> False` in `kiosk-launch.sh`, `kiosk-admin.py`
+  (`serve_splash()`), and added `"splash_enabled": false` to `rootfs/etc/kiosk/config.json`.
+  Opt-in is preserved via the admin panel checkbox (admin.html already reads
+  `cfg.kiosk?.splash_enabled !== false`). Verified: disabled → straight to page; enabled →
+  still routes through `/splash`.
+- **Removed dead Plymouth from the repo.** Deleted `rootfs/etc/systemd/system/kiosk-plymouth.service`
+  and `rootfs/usr/share/plymouth/themes/kiosk/kiosk.plymouth` (deleted on disk last session;
+  now staged for removal so they leave git tracking too).
+- **Fixed stale comments** that still claimed a boot/greeter splash exists: installer PKGS
+  note, step [6] outline, `kiosk-session.sh` openbox note (`make-image.sh` legacy image builder
+  comment), and the misleading "openbox paints the boot image" line (it does not — plain boot).
+- **Progress bar already in place** (validated): honest dry-run counter of packages that have
+  actually reached `Setting up`, byte-level download bar, Arch/paradox per-package tail. The
+  installer checks what is missing and only installs/updates those, so re-runs just update.
+- **Clean distribution zips rebuilt** (`kiosk-full-20261201.zip`, `kiosk-project-20261201.zip`)
+  from tracked files — no Plymouth theme, no `out/debug/` scratch, no `__pycache__`, no
+  deploy-time `COMMIT`. `out/debug/` scratch removed from the working tree.
+
+**Result:** power-on uses the default RPi startup → LightDM autologs `kiosk-auto` straight into
+the browser. No splash screen, no cmdline tuning, no Plymouth. Nothing to touch at boot.

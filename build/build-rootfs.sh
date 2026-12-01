@@ -12,12 +12,15 @@ ARTIFACT=out/rootfs
 SUITE=bookworm
 MIRROR=http://deb.debian.org/debian
 QEMU=/usr/bin/qemu-aarch64-static
+# QEMU_LD_PREFIX is the key: it makes qemu resolve the guest rootfs's dynamic
+# linker for EVERY binary in the qemu -> chroot -> bash chain. Without it, nested
+# binaries (bash inside chroot) fail with "Invalid ELF image" / "loading ...".
+export QEMU_LD_PREFIX="$ROOTFS"
 
 # guest() runs a shell command inside the built rootfs under qemu user emulation.
 # NOTE: must use the GUEST's own chroot binary ($ROOTFS/sbin/chroot) — the host
-# x86-64 chroot cannot be exec'd by qemu-user ("Invalid ELF image"). -L points at
-# the rootfs itself so guest loader paths resolve correctly.
-guest() { "$QEMU" -L "$ROOTFS" "$ROOTFS/sbin/chroot" "$ROOTFS" bash -c "$1"; }
+# x86-64 chroot cannot be exec'd by qemu-user ("Invalid ELF image").
+guest() { "$QEMU" "$ROOTFS/sbin/chroot" "$ROOTFS" bash -c "$1"; }
 
 # Ubuntu 24.04 dropped the raspberry-pi-firmware package, so fetch the boot
 # files straight from the official Raspberry Pi firmware repository.
@@ -37,8 +40,21 @@ if [ ! -f "$ROOTFS/etc/os-release" ]; then
     echo "==> debootstrap stage 1 (foreign, arm64)"
     # --include=wget: second-stage needs a downloader inside the foreign rootfs
     debootstrap --foreign --arch=arm64 --include=wget "$SUITE" "$ROOTFS" "$MIRROR"
+    echo "==> ensuring wget downloader present (host-side, before stage 2)"
+    # NOTE: foreign debootstrap's '--include=wget' does not reliably land wget in
+    # the tree on this build, so stage 2 fails with 'You must install wget'. We add
+    # it host-side (dpkg-deb extraction is just file copy — reliable) before stage 2.
+    if [ ! -x "$ROOTFS/usr/bin/wget" ]; then
+      mkdir -p "$ROOTFS/.tool"
+      ( cd "$ROOTFS/.tool" && \
+        curl -fsSL --max-time 120 http://ftp.de.debian.org/debian/dists/bookworm/main/binary-arm64/Packages.gz | gunzip > P64 && \
+        FN=$(grep -E "^Filename:.*pool/main/w/wget/wget_[^ ]*_arm64.deb$" P64 | sort -V | tail -1 | cut -d' ' -f2) && \
+        curl -fsSL --max-time 180 "http://ftp.de.debian.org/debian/$FN" -o wget.deb && \
+        dpkg-deb -x wget.deb "$ROOTFS" ) && echo "wget added host-side" || echo "WARN: wget add failed"
+      rm -rf "$ROOTFS/.tool"
+    fi
     echo "==> debootstrap stage 2 (via qemu-aarch64)"
-    guest /debootstrap/debootstrap --second-stage
+    guest "/debootstrap/debootstrap --second-stage"
 fi
 
 # ---------------------------------------------------------------------------

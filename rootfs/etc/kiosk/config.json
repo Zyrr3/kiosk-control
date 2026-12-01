@@ -8,6 +8,7 @@
     "browser_flags": ["--no-sandbox"],
     "auto_relaunch": true,
     "relaunch_delay_seconds": 3,
+    "splash_enabled": false,
     "boot_image": "boot-image.png"
   },
   "display": {

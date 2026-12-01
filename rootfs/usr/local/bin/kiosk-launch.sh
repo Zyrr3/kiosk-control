@@ -24,11 +24,12 @@ if not pages and url != "about:blank":
     pages = [url]
 elif not pages:
     pages = ["about:blank"]
-# Splash screen: shown fullscreen before page 1 loads. The admin server
-# decides which design to serve — the uploaded boot image if one is set,
+# Optional boot screen: shown fullscreen before page 1 loads. Disabled by
+# default — startup is left plain per the build policy (no splash). The admin
+# server decides which design to serve — the uploaded boot image if one is set,
 # otherwise the built-in splash. Only page 1 gets it; rotation swaps
 # straight between pages.
-if k.get("splash_enabled", True) and pages[0] != "about:blank":
+if k.get("splash_enabled", False) and pages[0] != "about:blank":
     port = os.environ.get("KIOSK_ADMIN_PORT", "8080")
     target = urllib.parse.quote(pages[0], safe="")
     pages[0] = "http://127.0.0.1:%s/splash?url=%s" % (port, target)

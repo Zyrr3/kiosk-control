@@ -28,28 +28,24 @@ wait_for_x || exit 1
 
 # A window manager is REQUIRED before Chromium starts: without one the
 # --kiosk fullscreen request is ignored and the browser opens as a half-size
-# window on the left of the screen. openbox also paints the boot image onto
-# the X root window, so there is no black flash until Chromium takes over.
+# window on the left of the screen. openbox does NOT paint any boot image —
+# the kiosk boots plain (no splash), so there is nothing to flash.
 start_openbox() {
     command -v openbox >/dev/null 2>&1 || {
         echo "kiosk-session: openbox not installed — browser will NOT be fullscreen" >&2
         return 1
     }
     pgrep -x openbox >/dev/null 2>&1 && return 0
-    local rc="$HOME/.openbox-kiosk-rc.xml" img="splash.png" i
-    [ -f /usr/local/share/kiosk/boot-image.png ] && img="boot-image.png"
+    local rc="$HOME/.openbox-kiosk-rc.xml" i
+    # NOTE: this openbox build takes --config-file, not -c. No background image is
+    # painted here on purpose — the kiosk boots plain (no splash/boot screen).
     cat > "$rc" <<EOF
 <openbox_config>
   <resistance>all</resistance>
   <focusnewwindows>yes</focusnewwindows>
   <contextmenuhideonmousemotion>yes</contextmenuhideonmousemotion>
-  <background placement="center" type="image">
-    <directory>/usr/local/share/kiosk</directory>
-    <filename>$img</filename>
-  </background>
 </openbox_config>
 EOF
-    # NOTE: this openbox build takes --config-file, not -c.
     openbox --config-file "$rc" >/dev/null 2>&1 &
     for i in $(seq 1 10); do
         pgrep -x openbox >/dev/null 2>&1 && return 0
