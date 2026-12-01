@@ -601,7 +601,6 @@
         <div class="pw-rows">
           <div class="pw-row"><span>Model</span><b id="pw-model">&mdash;</b></div>
           <div class="pw-row"><span>OS</span><b>Kiosk Distro &middot; Debian</b></div>
-          <div class="pw-row"><span>Uptime</span><b id="pw-uptime">&mdash;</b></div>
         </div>
         <div id="pw-msg" class="msg"></div>
       </article>
@@ -1651,11 +1650,10 @@ async function loadStatus() {
   const hp2 = $("#host-pill2"); if (hp2) hp2.textContent = s.ip || "no ip";
   const m = s.metrics || {};
 
-  // btop top bar + power widget uptime row
+  // btop top bar uptime — kept as a live system metric alongside CPU/MEM/DISK/Load
   const upTxt = m.uptime_seconds != null ? fmtUptime(m.uptime_seconds)
     : ((s.uptime.match(/up\s+([0-9hms ]+)/) || [])[1] || "—");
   $("#st-uptime").textContent = upTxt;
-  const pu = $("#pw-uptime"); if (pu) pu.textContent = upTxt;
   if (m.loadavg) {
     const lt = `${m.loadavg.l1} ${m.loadavg.l5} ${m.loadavg.l15}`;
     $("#st-load").textContent = lt;
