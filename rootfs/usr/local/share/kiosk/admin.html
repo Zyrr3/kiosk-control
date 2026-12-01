@@ -403,6 +403,15 @@
   .chip button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 14px; padding: 0 2px; line-height: 1; }
   .chip button:hover { color: var(--danger); }
 
+  /* scheduler live status */
+  .kv-list { background: var(--elevated); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 14px; margin-top: 8px; font-size: 13px; }
+  .kv-row { display: flex; gap: 12px; align-items: baseline; padding: 4px 0; }
+  .kv-l { color: var(--muted); min-width: 128px; flex: none; }
+  .kv-r { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kv-r.on { color: var(--success); font-weight: 600; }
+  .kv-r.off { color: var(--danger); font-weight: 600; }
+
   /* monitor cards */
   .out-card { background: var(--elevated); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
   .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; }
@@ -753,7 +762,7 @@
       <div class="btn-row"><button class="btn primary" onclick="saveSchedule()">Save Schedule</button></div>
       <div id="sch-msg" class="msg"></div>
       <label style="margin-top:14px">Scheduler state (live)</label>
-      <pre class="logbox" id="sched-status">(not loaded)</pre>
+      <div id="sched-status" class="kv-list">(not loaded)</div>
       <div id="bi-msg" class="msg"></div>
     </div>
 
@@ -1181,7 +1190,8 @@ async function saveSchedule() {
     const r = await api("/api/config", { method: "PUT", body: JSON.stringify({ section: "schedule", value }) });
     if (!r.ok) return msg($("#sch-msg"), r.error);
     cfg.schedule = value;
-    msg($("#sch-msg"), "Schedule saved — the scheduler picks it up within 15 s.", true);
+    const fmt = a => (Array.isArray(a) ? a.join(", ") : String(a));
+    msg($("#sch-msg"), `Schedule saved — OFF ${fmt(value.display_off_times)} · ON ${fmt(value.display_on_times)} · reboot ${value.auto_reboot_time || "disabled"}. The scheduler picks it up within 15 s.`, true);
     loadScheduleStatus();
   } catch (e) { msg($("#sch-msg"), e.message); }
 }
@@ -1218,11 +1228,44 @@ async function uploadBootImage() {
   } catch (e) { msg($("#bi-msg"), e.message); }
 }
 
+function kv(label, value, cls) {
+  return `<div class="kv-row"><span class="kv-l">${label}</span><span class="kv-r ${cls || ""}">${value}</span></div>`;
+}
+function ago(iso) {
+  if (!iso) return "";
+  const s = Math.round((Date.now() - Date.parse(iso)) / 1000);
+  return `running · tick ${s}s ago`;
+}
+function renderSchedStatus(r) {
+  const el = $("#sched-status");
+  if (!el) return;
+  const cfg = (r && r.config) || {};
+  const sc = (r && r.scheduler) || {};
+  const off = (cfg.display_off_times || []).length ? (cfg.display_off_times || []).join(", ") : "none";
+  const on = (cfg.display_on_times || []).length ? (cfg.display_on_times || []).join(", ") : "none";
+  const rb = cfg.auto_reboot_time ? cfg.auto_reboot_time : "disabled";
+  const exp = sc.expected_display || "—";
+  const act = sc.actual_display == null ? "unknown" : sc.actual_display;
+  const expCls = exp === "on" ? "on" : exp === "off" ? "off" : "muted";
+  const actCls = act === "on" ? "on" : act === "off" ? "off" : "muted";
+  let daemon = "not running";
+  if (sc.updated) daemon = ago(sc.updated);
+  else if (r && r.status === 200) daemon = "no status file";
+  const next = (sc.next_events || []).length ? sc.next_events.join(" · ") : "none upcoming";
+  el.innerHTML =
+    kv("display OFF times", off) +
+    kv("display ON times", on) +
+    kv("auto-reboot", rb) +
+    kv("daemon", daemon, sc.updated ? "on" : "off") +
+    kv("expected display", exp, expCls) +
+    kv("actual display", act, actCls) +
+    kv("next events", next);
+}
 async function loadScheduleStatus() {
   try {
     const r = await api("/api/schedule");
-    $("#sched-status").textContent = JSON.stringify(r, null, 2);
-  } catch (e) { $("#sched-status").textContent = "error: " + e.message; }
+    renderSchedStatus(r);
+  } catch (e) { $("#sched-status").innerHTML = `<span class="off">error: ${e.message}</span>`; }
 }
 
 // ---------- network & wifi (NetworkManager) ----------
