@@ -392,6 +392,29 @@ def github_latest():
     return tag, body
 
 
+def github_latest_version():
+    """Current version string from the repo About page version pill
+    (id='abt-version' -> 'Version X.Y.Z'), cached ~2 min. This is a version
+    signal that does NOT depend on a formal GitHub Release, so commit-based
+    updates still report the right number. Returns None when offline."""
+    now = time.time()
+    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < 120:
+        return _GH_CACHE.get("ver")
+    ver = None
+    try:
+        req = urllib.request.Request(
+            GITHUB_RAW_BASE + "/rootfs/usr/local/share/kiosk/about.html",
+            headers=_gh_headers())
+        text = urllib.request.urlopen(req, timeout=10).read().decode("utf-8", "replace")
+        m = re.search(r'id="abt-version">Version\s+([0-9][0-9.]*)', text)
+        if m:
+            ver = m.group(1).strip()
+    except Exception as e:  # noqa: BLE001
+        log(f"version fetch failed: {e!r}")
+    _GH_CACHE.update(ver=ver, ts=now)
+    return ver
+
+
 def github_commits(limit=12):
     """Recent commits from the repo branch self-update pulls from, cached ~2 min.
     Returns a list of {sha, url, message, date}. Never raises -- offline = []."""
@@ -463,6 +486,11 @@ def selfupdate_check():
         _SELFUPDATE.update(stage="Checking GitHub…")
     tag, body = github_latest()
     latest = re.sub(r"^v", "", str(tag or ""))
+    # version from the About page pill — a signal that does NOT depend on a
+    # formal GitHub Release, so commit-based updates still report correctly
+    parsed_ver = github_latest_version()
+    if parsed_ver and _norm_ver(parsed_ver) > _norm_ver(latest or "0"):
+        latest = parsed_ver
     ahead = commits_ahead(installed_commit)
     commit_avail = bool(ahead)
     release_avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
@@ -487,7 +515,7 @@ def selfupdate_check():
     if commit_avail:
         verdict = "UPDATE AVAILABLE (%d commit(s))" % len(ahead)
     elif release_avail:
-        verdict = "RELEASE UPDATE -> %s" % latest
+        verdict = "UPDATE AVAILABLE -> %s" % latest
     else:
         verdict = "up to date"
     _su_line("installed %s (%s)  HEAD %s  ->  %s" % (
@@ -573,11 +601,20 @@ def selfupdate_apply():
             with _SELFUPDATE["lock"]:
                 _SELFUPDATE.update(progress=[i + 1, n_files])
             _su_line(f"  installed {os.path.basename(dest)} ({len(data)} B)")
-        # reflect new release version in config (preserve all other settings)
+        # reflect the new version in config (preserve all other settings).
+        # Prefer the version parsed from the About page so commit-based updates
+        # report correctly; fall back to the release tag otherwise.
+        parsed_ver = github_latest_version()
+        target_ver = parsed_ver or latest
         try:
             cfg = load_config()
             syssec = cfg.setdefault("system", {})
-            if latest and syssec.get("version") != latest:
+            cur = syssec.get("version") or _DEFAULT_VERSION
+            if target_ver and _norm_ver(target_ver) > _norm_ver(cur):
+                syssec["version"] = target_ver
+                save_config(cfg)
+                _su_line(f"config version -> {target_ver}")
+            elif latest and syssec.get("version") != latest:
                 syssec["version"] = latest
                 save_config(cfg)
                 _su_line(f"config version -> {latest}")
@@ -593,7 +630,7 @@ def selfupdate_apply():
             _su_line(f"note: could not write COMMIT marker: {e!r}")
         with _SELFUPDATE["lock"]:
             _SELFUPDATE.update(progress=[n_files, n_files],
-                               installed_version=latest or None,
+                               installed_version=target_ver or None,
                                installed_commit=latest_commit,
                                stage="Restarting services…")
         _su_line(f"=== applied {len(applied)} file(s) \u2014 restarting kiosk-admin service \u2026")
