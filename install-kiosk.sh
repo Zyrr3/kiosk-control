@@ -262,12 +262,39 @@ else
     # honest: it counts packages that have actually reached "Setting up ... done",
     # taken against the real total from a dry run, so it never reports 100% while
     # the tail of the install is still running.
+    stream_install() { # non-TTY fallback: live installed X/Y + elapsed so stalls are always visible
+        local pkgs="$*" tmp pid t rc total ic fin
+        total="$(apt-get -s install -y --no-install-recommends $pkgs 2>/dev/null \
+                    | grep -cE '^Setting up ' || true)"
+        [ "${total:-0}" -lt 1 ] && total="$(printf '%s' "$pkgs" | wc -w | tr -d '[:space:]')"
+        tmp="$(mktemp)"; : > "$tmp"
+        if command -v stdbuf >/dev/null 2>&1; then
+            ( stdbuf -oL -eL apt-get install -y --no-install-recommends $pkgs >"$tmp" 2>&1 ) &
+        else
+            ( apt-get install -y --no-install-recommends $pkgs >"$tmp" 2>&1 ) &
+        fi
+        pid=$!; t=0
+        while kill -0 "$pid" 2>/dev/null; do
+            sleep 1; t=$((t + 1))
+            ic="$(grep -cE '^Setting up ' "$tmp" 2>/dev/null || true)"
+            printf '\r  installing… %s/%s packages   %ss   ' "${ic:-0}" "$total" "$t"
+        done
+        wait "$pid"; rc=$?
+        fin="$(grep -cE '^Setting up ' "$tmp" 2>/dev/null || true)"
+        if [ "$rc" -eq 0 ]; then
+            printf '\r  %sinstalled %s/%s packages   %ss%s\n' "$C_OK" "${fin:-0}" "$total" "$t" "$C_RST"
+        else
+            printf '\r  %sfailed after %ss (%s/%s)%s\n' "$C_ERR" "$t" "${fin:-0}" "$total" "$C_RST"
+        fi
+        grep -E '^(Fetched|fetched)' "$tmp" | tail -1 | sed 's/^/    /' || true
+        rm -f "$tmp"
+        return $rc
+    }
+
     install_with_progress() {
         local pkgs="$*" tmp pid t rc tb tf total_pkgs df dld ic cp ap astage lastline nm uris
         if [ ! -t 1 ] || [ -n "${NO_COLOR:-}" ]; then
-            printf '  %s…%s installing packages\n' "$C_DIM" "$C_RST"
-            apt-get install -y --no-install-recommends $pkgs \
-                | grep -vE '^(Selecting previously unselected package|Preparing to unpack)'
+            stream_install "$pkgs"
             return $?
         fi
         # Real total = every package apt will configure (includes dependencies),
