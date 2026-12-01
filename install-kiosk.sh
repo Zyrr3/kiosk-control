@@ -342,8 +342,56 @@ for b in chromium openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc 
 done
 # novnc is a file package (no binary) — check its web client instead.
 [ -f /usr/share/novnc/vnc.html ] || MISSING_BIN="$MISSING_BIN novnc-web-client"
+# A package can be "installed" per dpkg (step 2) yet missing its binary here —
+# a partial/failed install. When something's missing we don't just warn: we
+# install or reinstall the package that provides each binary, re-check, and abort
+# if it still can't be fixed. Healthy installs skip this entirely.
+pkg_for_bin() {
+    case "$1" in
+        chromium)          echo chromium;;
+        openbox)           echo openbox;;
+        unclutter)         echo unclutter;;
+        lpstat)            echo cups-client;;
+        nmcli)             echo network-manager;;
+        xrandr|xdpyinfo|xwininfo|xhost) echo x11-utils;;
+        lightdm)           echo lightdm;;
+        x11vnc)            echo x11vnc;;
+        websockify)        echo websockify;;
+        sshd)              echo openssh-server;;
+        *)                 echo "$1";;   # same-named fallback
+    esac
+}
 if [ -n "$MISSING_BIN" ]; then
-    warn "expected components still missing after install:$MISSING_BIN"
+    ok "missing components detected — installing to fix:$MISSING_BIN"
+    apt-get update -qq || warn "apt-get update failed; continuing with install anyway"
+    for b in $MISSING_BIN; do
+        if [ "$b" = "novnc-web-client" ]; then continue; fi
+        pkg="$(pkg_for_bin "$b")"
+        if ! apt-get install -y "$pkg" >/dev/null 2>&1; then warn "install of $pkg failed"; fi
+    done
+    # Re-check: anything still missing is present-but-broken → force reinstall.
+    MISSING_BIN=""
+    for b in chromium openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc websockify sshd; do
+        command -v "$b" >/dev/null 2>&1 || MISSING_BIN="$MISSING_BIN $b"
+    done
+    [ -f /usr/share/novnc/vnc.html ] || MISSING_BIN="$MISSING_BIN novnc-web-client"
+    for b in $MISSING_BIN; do
+        if [ "$b" = "novnc-web-client" ]; then continue; fi
+        pkg="$(pkg_for_bin "$b")"
+        warn "reinstalling $pkg (binary still missing)"
+        if ! apt-get install --reinstall -y "$pkg" >/dev/null 2>&1; then warn "reinstall of $pkg failed"; fi
+    done
+fi
+
+# Final verification — abort rather than ship a broken kiosk.
+MISSING_BIN=""
+for b in chromium openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc websockify sshd; do
+    command -v "$b" >/dev/null 2>&1 || MISSING_BIN="$MISSING_BIN $b"
+done
+[ -f /usr/share/novnc/vnc.html ] || MISSING_BIN="$MISSING_BIN novnc-web-client"
+if [ -n "$MISSING_BIN" ]; then
+    err "required components still missing after install attempt:$MISSING_BIN — aborting"
+    exit 1
 else
     ok "all required binaries present (chromium, openbox, unclutter, lightdm, xrandr, xdpyinfo, x11vnc, websockify, sshd, lpstat, nmcli) + noVNC web client"
 fi
@@ -539,19 +587,22 @@ dpkg -s lightdm-gtk-greeter >/dev/null 2>&1 \
     ok "startup left as-is: no cmdline tuning, no splash, no Plymouth"
 
 # =============================================================================
-# Admin panel credential — strong random password generated per install
+# Admin panel credential — known default so devices are never locked out
 # =============================================================================
-# The shipped config.json has auth LOCKED (no default password). We generate a
-# strong random admin password + random salt here, hash it exactly the way
-# kiosk-admin.py does (PBKDF2-SHA256 / 100k iters), write it into
-# /etc/kiosk/config.json, and print the plaintext once so it can be written down.
-# Only a still-shipped default is replaced — an already-set or user-changed
-# password is left untouched, so re-installs never clobber it.
+# The shipped config.json already contains a hashed DEFAULT admin password.
+# We keep it (and print it once so it can be written down). If auth is empty/
+# locked we install the same known default. A real CUSTOM password that was
+# already set is left completely untouched — re-installs never clobber it.
+# Set KIOSK_ADMIN_PW to override the default with your own password instead.
 set_admin_auth() {
     python3 - <<'PY'
-import json, os, secrets, hashlib
+import json, os, hashlib
 CFG = "/etc/kiosk/config.json"
 ITERS = 100000  # must match PBKDF2_ITERATIONS in kiosk-admin.py
+DEFAULT_SALT = "kiosk-default-salt-v1"
+DEFAULT_PW = "kiosk-admin"
+def pw_hash(pw, salt):
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), ITERS).hex()
 try:
     with open(CFG) as f:
         cfg = json.load(f)
@@ -560,21 +611,23 @@ except Exception:
 auth = cfg.get("auth") if isinstance(cfg.get("auth"), dict) else {}
 salt = str(auth.get("salt", "") or "")
 h = str(auth.get("password_hash", "") or "")
-if salt == "kiosksalt0001" or not h or not salt:
-    new_salt = secrets.token_hex(16)
-    new_pw = secrets.token_urlsafe(12)
-    new_hash = hashlib.pbkdf2_hmac("sha256", new_pw.encode(),
-                                   new_salt.encode(), ITERS).hex()
-    cfg["auth"] = {"password_hash": new_hash, "salt": new_salt}
+default_pw = os.environ.get("KIOSK_ADMIN_PW", "").strip() or DEFAULT_PW
+if not h or not salt:
+    # Locked / no credential yet -> install the known default (or KIOSK_ADMIN_PW)
+    cfg["auth"] = {"password_hash": pw_hash(default_pw, DEFAULT_SALT), "salt": DEFAULT_SALT}
     tmp = CFG + ".tmp"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(cfg, f, indent=2)
         f.write("\n")
     os.replace(tmp, CFG)
-    print(new_pw)          # plaintext — the ONLY thing written to stdout
+    print(default_pw)          # plaintext — shown once so it can be written down
+elif salt == DEFAULT_SALT:
+    # Shipped default credential -> report it so it can be written down.
+    print(default_pw)
 else:
-    print("")               # existing password kept; do not reveal/overwrite
+    # Real custom password already in place -> keep it, do not reveal/overwrite.
+    print("")
 PY
 }
 ADMIN_PW="$(set_admin_auth)"
