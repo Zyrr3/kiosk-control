@@ -1793,6 +1793,8 @@ class Handler(BaseHTTPRequestHandler):
             m["cpu"] = {"total_pct": self._pct(t2[0] - t1[0], t2[1] - t1[1]),
                         "cores": [self._pct(b2 - b1, i2 - i1)
                                  for (b1, i1), (b2, i2) in zip(c1, c2)]}
+        # x86 reports "model name"; Raspberry Pi / ARM reports "Model". Try the
+        # former first, fall back to the latter so MODEL is never blank on a Pi.
         try:
             with open("/proc/cpuinfo") as f:
                 for line in f:
@@ -1801,6 +1803,15 @@ class Handler(BaseHTTPRequestHandler):
                         break
         except OSError:
             pass
+        if not m.get("cpu_model"):
+            try:
+                with open("/proc/cpuinfo") as f:
+                    for line in f:
+                        if line.lower().startswith("model"):
+                            m["cpu_model"] = line.split(":", 1)[1].strip()
+                            break
+            except OSError:
+                pass
         try:
             with open("/proc/meminfo") as f:
                 info = {}
