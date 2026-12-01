@@ -60,7 +60,7 @@
       plus optional screen sharing over noVNC. It runs unattended, on a display, with nothing else reachable.
     </p>
     <div class="version-row">
-      <span class="pill" id="abt-version">Version 2.0.0</span>
+      <span class="pill" id="abt-version">Version 2.5.0</span>
       <span class="meta">Made by <b>Daniel Bergstedt</b></span>
     </div>
   </section>
@@ -74,18 +74,18 @@
       <li><b>x11vnc + websockify</b><span>Optional live screen sharing (noVNC).</span></li>
       <li><b>CUPS</b><span>Printing support for network and USB printers.</span></li>
       <li><b>NetworkManager</b><span>Wi-Fi and wired network management.</span></li>
-      <li><b>Plymouth</b><span>Animated boot splash screen.</span></li>
+
       <li><b>Python 3 (stdlib)</b><span>The admin web server — zero extra dependencies.</span></li>
     </ul>
   </section>
   <section class="card">
     <h3><span class="ico">&#128229;</span>Changelog — current release</h3>
     <ul class="changelog" id="abt-changelog">
-      <li><span class="tag-new">v2.0.0</span><span>About and Demo split into separate pages; About lists software, version, components and release notes.</span></li>
-      <li><span class="tag-new">v2.0.0</span><span>Routable LAN IP shown on the demo and about pages — no more guessing the address.</span></li>
-      <li><span class="tag-new">v2.0.0</span><span>Installer now starts SSH at install time (not just next boot) for easier admin access.</span></li>
-      <li><span class="tag-new">v2.0.0</span><span>Dedicated <code>kiosk-auto</code> autologin user so existing accounts are never touched.</span></li>
-      <li><span class="tag-new">v2.0.0</span><span>Always-on display (no blanking) and installer progress reporting.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span>Restored a known default admin password (<code>kiosk</code>) so installs never lock you out — the installer no longer generates an unrecordable random credential.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span>About and Demo are separate pages; About lists the software, live version, components, changelog and source link.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span>Dashboard labels (Processor, Disk I/O) now wrap instead of being cut off, so long values stay readable.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span>Dedicated <code>kiosk-auto</code> autologin user and always-on display (no blanking) by default.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span>Plymouth removed — boot uses the standard Raspberry Pi startup with no splash, avoiding boot panics.</span></li>
     </ul>
   </section>
   <section class="card">
@@ -97,11 +97,11 @@
   </section>
 </main>
 <footer>
-  &COPY; <span id="abt-year"></span> Daniel Bergstedt &middot; KIOSK Control <span id="abt-foot-ver">2.0.0</span>
+  &COPY; <span id="abt-year"></span> Daniel Bergstedt &middot; KIOSK Control <span id="abt-foot-ver">2.5.0</span>
 </footer>
 <script>
   (function () {
-    var v = "2.0.0";
+    var v = "2.5.0";
     fetch("/api/status", { cache: "no-store" })
       .then(function (r) { return r.ok ? r.json() : null })
       .then(function (d) { if (d && d.version) v = d.version; })
