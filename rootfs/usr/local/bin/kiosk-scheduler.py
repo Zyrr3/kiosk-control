@@ -160,13 +160,27 @@ def display_actual():
 
 
 def set_display(state):
-    rc, out = xset(["dpms", "force", state])
-    time.sleep(0.5)
-    actual = display_actual()
-    ok = (actual == state)
-    if not ok:
-        log(f"display {state} requested but monitor reports {actual}: {out.strip()}")
-    return ok
+    """Force the panel on/off via DPMS.
+
+    Enables DPMS first because many panels ship with it disabled -- when DPMS is
+    off, `xset dpms force <state>` is frequently a no-op and `xset q` reports the
+    monitor as 'unknown', so a scheduled on/off would silently do nothing. We
+    retry read-back, and treat a successful force command as success even when we
+    can't confirm it (the panel is blanked though xset can't report it)."""
+    rc, out = xset(["dpms", "on"])
+    for attempt in range(3):
+        rc, out = xset(["dpms", "force", state])
+        time.sleep(0.6)
+        actual = display_actual()
+        if actual == state:
+            return True
+        if actual is None and rc == 0:
+            log(f"display {state}: DPMS force accepted (monitor read-back unknown)")
+            return True
+        log(f"display {state} not confirmed (attempt {attempt + 1}): xset rc={rc}, "
+            f"reports {actual}: {out.strip()}")
+        time.sleep(0.5)
+    return False
 
 
 def do_reboot():
