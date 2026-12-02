@@ -74,11 +74,11 @@
   #topnav button.active { color: var(--text); background: var(--elevated); font-weight: 700;
     box-shadow: inset 3px 0 0 0 var(--primary); }
   /* bottom action bar — docked to the sidebar bottom (absolute so it stays visible on any height), buttons in a row */
-  .top-right { display: flex; flex-direction: row; align-items: center; gap: 10px;
-               padding: 12px 14px; border-top: 1px solid var(--border);
+  .top-right { display: flex; flex-direction: row; align-items: center; gap: 8px;
+               padding: 10px 12px; border-top: 1px solid var(--border);
                position: absolute; left: 0; right: 0; bottom: 0; }
-  .top-right .btn { flex: 1; justify-content: center; padding: 6px 10px; font-size: 12px; font-weight: 600; }
-  .top-right .github-link { flex: 1; justify-content: center; padding: 6px 10px !important; font-size: 12px; }
+  .top-right .btn { flex: 1; min-width: 0; justify-content: center; padding: 6px 8px; font-size: 11.5px; font-weight: 600; }
+  .top-right .github-link { flex: 1; min-width: 0; justify-content: center; padding: 6px 8px !important; font-size: 11.5px; }
 
   /* ---------- generic widgets ---------- */
   .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
@@ -1249,7 +1249,7 @@ function addTime(kind) {
   const t = inp.value;
   if (!t) return;
   if ([...el.querySelectorAll(".chip")].some(c => c.dataset.t === t)) { msg($("#sch-msg"), `"${t}" is already in the list.`, false); inp.value = ""; return; }
-  renderChips(el.id, [...chipTimes(el.id), t]);
+  renderChips("#" + el.id, [...chipTimes("#" + el.id), t]);
   inp.value = "";
   msg($("#sch-msg"), `Added ${t} — click "Save Schedule" to apply it.`, true);
 }
