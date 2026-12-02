@@ -2200,26 +2200,82 @@ class Handler(BaseHTTPRequestHandler):
                           {"ok": rc == 0, "name": name, "state": state,
                            "detail": out.strip()[:300]})
 
+    def _proc_cpu_ticks(self):
+        """Return {pid: utime+stime in clock ticks} for every process.
+
+        Reads /proc/<pid>/stat directly (stdlib only) so we get a stable
+        per-process CPU-time counter to delta over an interval, instead of ps's
+        lifetime average which lets short-lived commands spike past 100%.
+        """
+        ticks = {}
+        try:
+            names = os.listdir("/proc")
+        except OSError:
+            return ticks
+        for name in names:
+            if not name.isdigit():
+                continue
+            try:
+                with open(f"/proc/{name}/stat", "rb") as fh:
+                    data = fh.read()
+            except OSError:
+                continue
+            rparen = data.rfind(")")
+            if rparen < 0:
+                continue
+            # tokens after ") " start at original field 3 (state); utime=14, stime=15
+            fields = data[rparen + 2:].split()
+            try:
+                total = int(fields[11]) + int(fields[12])
+            except (IndexError, ValueError):
+                continue
+            ticks[name] = total
+        return ticks
+
     def api_processes(self):
-        """btop-style live process list: top processes by CPU, with MEM%."""
-        rc, out = run(["ps", "-eo", "pid,user,comm,%cpu,%mem",
-                       "--sort=-%cpu"])
-        procs = []
+        """btop-style live process list: top processes by CPU, with MEM%.
+
+        CPU% is measured as a short-interval delta between two /proc samples
+        (~1s apart), so transient commands (ps/pgrep/lpstat/...) that the panel
+        itself spawns no longer show phantom >100% lifetime averages. Only
+        processes present in both samples are included, which naturally drops
+        anything too short-lived to measure.
+        """
+        try:
+            clk = float(os.sysconf("SC_CLK_TCK"))
+        except (ValueError, OSError, AttributeError):
+            clk = 100.0
+
+        t0 = time.monotonic()
+        snap1 = self._proc_cpu_ticks()
+        time.sleep(1.0)
+        snap2 = self._proc_cpu_ticks()
+        wall = max(0.05, time.monotonic() - t0)
+
+        # metadata (user/comm/mem) from ps; CPU% comes from the /proc delta above
+        rc, out = run(["ps", "-eo", "pid,user,comm,%mem", "--sort=-%mem"])
+        by_pid = {}
         if rc == 0:
             for line in out.splitlines()[1:]:
-                parts = line.split(None, 4)
-                if len(parts) < 5:
+                parts = line.split(None, 3)
+                if len(parts) < 4:
                     continue
+                pid = parts[0]
                 try:
-                    pid = int(parts[0])
-                    cpu = float(parts[3])
-                    mem = float(parts[4])
+                    mem = float(parts[3])
                 except ValueError:
                     continue
-                procs.append({"pid": pid, "user": parts[1],
-                              "name": parts[2][:28],
-                              "cpu": round(cpu, 1), "mem": round(mem, 1)})
-        return self._json(200, {"procs": procs[:14]})
+                t1 = snap1.get(pid)
+                t2 = snap2.get(pid)
+                if t1 is None or t2 is None:
+                    continue  # couldn't measure CPU delta (transient / new)
+                cpu = max(0.0, (t2 - t1) / clk / wall * 100.0)
+                by_pid[pid] = {"pid": int(pid), "user": parts[1],
+                               "name": parts[2][:28],
+                               "cpu": round(cpu, 1), "mem": round(mem, 1)}
+
+        procs = sorted(by_pid.values(), key=lambda p: p["cpu"], reverse=True)[:14]
+        return self._json(200, {"procs": procs})
 
     # ---------- display power + schedule status ----------
 
