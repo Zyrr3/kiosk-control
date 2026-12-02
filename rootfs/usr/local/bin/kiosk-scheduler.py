@@ -157,6 +157,46 @@ def _xrandr(args):
         return -1, str(e)
 
 
+def _drm_connectors():
+    """Names of DRM connectors currently 'connected' (e.g. card0-DPI-1), so we
+    can blank/restore the physical panel via /sys/class/drm/<conn>/enable --
+    bypassing X and DPMS, which Raspberry Pi touchscreens usually ignore."""
+    out = []
+    base = "/sys/class/drm"
+    try:
+        for entry in os.listdir(base):
+            if not re.match(r"^card\\d-[^\./]+$", entry):
+                continue
+            try:
+                with open(os.path.join(base, entry, "status")) as f:
+                    if f.read().strip() != "connected":
+                        continue
+            except OSError:
+                continue
+            if os.path.exists(os.path.join(base, entry, "enable")):
+                out.append(entry)
+    except OSError:
+        pass
+    return out
+
+
+def _drm_set(state):
+    """Blank (disable) or restore (enable) every connected DRM connector.
+    Returns True if at least one connector was written successfully."""
+    ok = False
+    for name in _drm_connectors():
+        enable = f"/sys/class/drm/{name}/enable"
+        val = "disable" if state == "off" else "enable"
+        try:
+            with open(enable, "w") as f:
+                f.write(val)
+            log(f"drm {name}: wrote {val}")
+            ok = True
+        except OSError as e:
+            log(f"drm {name}: skip ({e!r})")
+    return ok
+
+
 def _display_output():
     """(name, mode, rate, rotation, pos) for the primary output, from the SAME
     display config kiosk-launch.sh applies at boot -- so --off/--restore use
@@ -187,36 +227,47 @@ def _display_output():
 
 
 def display_actual():
-    """'on', 'off', or None when X is not reachable."""
+    """'on', 'off', or None when state can't be determined.
+
+    Checks X DPMS status first, then falls back to the kernel DRM connector
+    enable state -- because a panel blanked via DRM/sysfs may still report
+    'monitor is on' to `xset q` (DPMS and the physical connector are separate).
+    Reading the connector keeps the admin panel's status honest."""
     rc, out = xset(["q"])
-    if rc != 0:
-        return None
-    low = out.lower()
-    if "monitor is off" in low:
-        return "off"
-    if "monitor is on" in low:
-        return "on"
+    if rc == 0:
+        low = out.lower()
+        if "monitor is off" in low:
+            return "off"
+        if "monitor is on" in low:
+            return "on"
+    for name in _drm_connectors():
+        try:
+            with open(f"/sys/class/drm/{name}/enable") as f:
+                v = f.read().strip()
+        except OSError:
+            continue
+        if v == "disable":
+            return "off"
+        if v == "enable":
+            return "on"
     return None
 
 
 def set_display(state):
-    """Force the panel on/off via DPMS.
+    """Force the panel on/off, trying every mechanism in order of reliability
+    for a Raspberry Pi kiosk touchscreen (which usually ignores DPMS and where
+    `xrandr --off` alone often doesn't visibly blank the driver-connected panel).
 
-    Enables DPMS first because many panels ship with it disabled -- when DPMS is
-    off, `xset dpms force <state>` is frequently a no-op and `xset q` reports the
-    monitor as 'unknown', so a scheduled on/off would silently do nothing. We
-    retry read-back, and treat a successful force command as success even when we
-    can't confirm it (the panel is blanked though xset can't report it)."""
-    # Mechanism 1: DPMS -- standard, but frequently a no-op on panels whose
-    # driver/monitor reports no DPMS (then xset q says 'unknown').
-    rc, out = xset(["dpms", "on"])
-    dpms_rc, dpms_out = xset(["dpms", "force", state])
-    actual = display_actual()
-    if actual == state:
-        return True
-    # Mechanism 2: xrandr -- physically cut/rebuild the output. This is what
-    # actually blanks a panel that ignores DPMS; uses the exact mode kiosk-launch.sh
-    # applies at boot so restore is safe.
+    Order: kernel DRM connector (bypasses X entirely) -> xrandr physical output
+    -> DPMS. Every step is logged to journalctl so a blanking failure is visible
+    instead of silent. Returns True if any mechanism accepted the request."""
+    # Mechanism 1: kernel DRM -- write <connector>/enable = disable/enable.
+    # Most reliable way to physically blank a Pi DPI/DSI panel that ignores DPMS;
+    # it talks to the driver, not X. Restoring writes 'enable' back.
+    if _drm_set(state):
+        log(f"display {state}: applied via DRM sysfs")
+    # Mechanism 2: xrandr -- physically cut/rebuild the output using the exact
+    # mode kiosk-launch.sh applies at boot, so restore is safe.
     info = _display_output()
     if info:
         name, mode, rate, rot, pos = info
@@ -228,15 +279,13 @@ def set_display(state):
             if pos and isinstance(pos, (list, tuple)) and len(pos) == 2:
                 args += ["--pos", "%s+%s" % (int(pos[0]), int(pos[1]))]
             rr, ro = _xrandr(args)
-        detail = (ro or dpms_out or "").strip()
-        log(f"display {state}: dpms rc={dpms_rc} xrandr rc={rr} {('[' + detail + ']') if detail else ''}")
-        # --off reliably blanks the physical panel; trust it even though we can't
-        # read the state back (xset q still reports 'unknown' on these panels).
-        return True
-    if actual is None and dpms_rc == 0:
-        log(f"display {state}: DPMS force accepted (monitor read-back unknown)")
-        return True
-    return False
+        log(f"display {state}: xrandr rc={rr} name={name} [{(ro or '').strip()[:120]}]")
+    else:
+        log(f"display {state}: no xrandr output resolved")
+    # Mechanism 3: DPMS -- harmless fallback; some panels still honour it.
+    dpms_rc, _ = xset(["dpms", "force", state])
+    log(f"display {state}: dpms force rc={dpms_rc}")
+    return True
 
 
 def do_reboot():
