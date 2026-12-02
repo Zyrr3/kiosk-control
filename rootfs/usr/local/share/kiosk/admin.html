@@ -456,6 +456,43 @@
   .pkg-chip.more { color: var(--muted); background: transparent; border-style: dashed; }
   .upd-log { max-height: 400px; }
 
+  /* updater redesign: two cards + checklist wizard */
+  .upd-cards { display: grid; grid-template-columns: minmax(280px, .9fr) minmax(300px, 1.1fr); gap: 14px; margin-top: 4px; align-items: start; }
+  @media (max-width: 1000px) { .upd-cards { grid-template-columns: 1fr; } }
+  .upd-card { background: rgba(79,139,255,.05); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; }
+  .upd-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .upd-card-head b { font-family: var(--font-head); font-size: 15px; color: #dfe9f5; }
+  .upd-card-sub { display: block; font-size: 9.5px; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); font-weight: 600; margin-top: 2px; }
+
+  /* checklist wizard */
+  .check-list { margin: 6px 0 2px; display: flex; flex-direction: column; gap: 2px; }
+  .check-item { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; }
+  .check-item:hover { background: rgba(127,127,127,.05); }
+  .check-ico { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--border); background: #0a0f1a; display: grid; place-items: center; font-size: 12px; color: var(--muted); flex: none; }
+  .check-body { min-width: 0; }
+  .check-title { font-family: var(--font-head); font-size: 12.5px; color: #d3def0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .check-sub { font-family: Consolas, "Cascadia Mono", monospace; font-size: 10.5px; color: var(--muted); margin-top: 1px; }
+  .check-sub a { color: #7fb4ff; }
+  .check-pill { font-family: var(--font-head); font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: #0a0f1a; white-space: nowrap; flex: none; }
+  .check-bar { grid-column: 2 / 4; height: 5px; border-radius: 999px; background: rgba(127,127,127,.12); overflow: hidden; margin: 5px 0 0; }
+  .check-bar > div { height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg,#3b82f6,#7cc4ff); transition: width .3s ease; }
+  .check-item.done .check-ico { color: var(--success); border-color: rgba(62,207,142,.5); background: rgba(62,207,142,.1); }
+  .check-item.done .check-pill { color: var(--success); border-color: rgba(62,207,142,.4); background: rgba(62,207,142,.08); }
+  .check-item.active .check-ico { color: #7cc4ff; border-color: rgba(79,139,255,.5); background: rgba(79,139,255,.12); animation: badgepulse 1.8s ease-in-out infinite; }
+  .check-item.active .check-pill { color: #7cc4ff; border-color: rgba(79,139,255,.5); background: rgba(79,139,255,.12); }
+  .check-item.failed .check-ico { color: #ff9d9d; border-color: rgba(255,107,107,.5); background: rgba(255,107,107,.1); }
+  .check-item.failed .check-pill { color: #ff9d9d; border-color: rgba(255,107,107,.45); background: rgba(255,107,107,.1); }
+
+  .su-summary { font-size: 12px; padding: 8px 11px; border-radius: 10px; margin: 6px 0 2px; }
+  .su-summary.idle { color: var(--muted); background: transparent; }
+  .su-summary.available { color: #7cc4ff; background: rgba(79,139,255,.1); border: 1px solid rgba(79,139,255,.35); }
+  .su-summary.uptodate { color: var(--success); background: rgba(62,207,142,.08); border: 1px solid rgba(62,207,142,.3); }
+  .su-summary.error { color: #ff9d9d; background: rgba(255,107,107,.08); border: 1px solid rgba(255,107,107,.35); }
+
+  details.su-details { margin: 10px 0 0; }
+  details.su-details > summary { cursor: pointer; font-size: 12px; color: #8fa6c4; user-select: none; }
+  details.su-details > summary:hover { color: #b9c6d8; }
+
   /* github self-update (Kiosk Software) */
   .su-box { background: rgba(79,139,255,.05); border: 1px solid var(--border);
     border-radius: 14px; padding: 14px 16px; margin-bottom: 6px; }
@@ -467,36 +504,8 @@
     white-space: nowrap; }
   .su-ver span { font-size: 9.5px; text-transform: uppercase; letter-spacing: .12em;
     color: var(--muted); font-weight: 600; margin-top: 3px; }
-  .su-box .btn-row { margin-top: 12px; }
-  .su-status { margin-top: 8px; font-size: 12px; font-weight: 600; min-height: 18px;
-    color: var(--muted); }
-  .su-status.uptodate { color: var(--success); }
-  .su-status.available { color: #ffd166; }
-  .su-updating { margin-top: 10px; background: rgba(79,140,255,.06); border:1px solid rgba(79,139,255,.35);
-    border-radius:12px; padding:12px 14px; }
-  .su-upd-head { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-  .su-upd-ver { font-family: var(--font-head); font-size:18px; color:#cfe3ff; letter-spacing:-.02em; }
-  .su-upd-ver b { font-size:20px; color:#fff; }
-  .su-upd-arrow { display:inline-block; margin:0 6px; color:#7cc4ff; transform:translateY(1px); }
-  .su-upd-stage { font-size:12px; font-weight:600; color:#7cc4ff; text-align:right; max-width:55%;
-    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .su-upd-bar { margin:10px 0 8px; height:10px; background: var(--border); border-radius:8px; overflow:hidden; }
-  .su-upd-fill { height:100%; width:0; background: linear-gradient(90deg,#4f8cff,#7cc4ff); transition:width .35s ease; }
-  .su-updating.indeterminate .su-upd-fill { animation: su-slide 1.2s ease-in-out infinite;
-    background:linear-gradient(90deg,transparent,rgba(124,196,255,.9),transparent); }
-  @keyframes su-slide { 0%{ transform:translateX(-100%);} 100%{ transform:translateX(100%);} }
-  .su-upd-meta { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); font-weight:600; }
   .su-to { color:#ffd166; font-weight:700; }
-  .su-chlog-box { margin-top: 8px; }
-  .su-chlog-box label { margin-top: 0; }
-  pre.su-chlog { background: #05070b; border: 1px solid var(--border);
-    border-radius: 14px; padding: 12px 14px; max-height: 260px; overflow: auto;
-    font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px;
-    color: #b9c6d8; white-space: pre-wrap; }
   pre.su-log { max-height: 260px; }
-
-  /* recent commits */
-  .su-commits-box { margin-top: 14px; }
   .commit-list { background: #05070b; border: 1px solid var(--border);
     border-radius: 14px; padding: 6px 8px; max-height: 280px; overflow: auto; }
   .commit-row { display:flex; align-items:baseline; gap:10px; padding:8px 10px;
@@ -904,51 +913,46 @@
 
     <!-- updates -->
     <div class="panel" id="panel-updates" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#11014;&#65039;</span><div class="cpu-tt"><b>System Updates</b></div>
+      <div class="cpu-head"><span class="cpu-ico">&#11014;&#65039;</span><div class="cpu-tt"><b>Updates</b></div>
         <span class="state-badge idle" id="u-badge">idle</span></div>
-      <p class="desc">Check for APT package updates, or install them all. Installs can take several minutes.</p>
+      <p class="desc">Update the kiosk software from GitHub, or apply system (APT) package updates. Installs can take several minutes.</p>
 
-      <div class="su-box">
-        <div class="su-row">
-          <span class="su-ver"><b id="su-installed">&mdash;</b><span>installed</span></span>
-          <span class="su-ver"><b id="su-latest">&mdash;</b><span>latest &middot; GitHub</span></span>
-          <span class="state-badge idle" id="su-badge">idle</span>
-        </div>
-        <div class="su-commit-line"><span class="muted">Installed commit:</span> <a id="su-installed-commit" href="#" target="_blank" rel="noopener">&mdash;</a></div>
-        <div class="btn-row">
-          <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">&#128094; Check for Updates</button>
-          <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
-        </div>
-        <div id="su-msg" class="msg"></div>
-        <div id="su-status" class="su-status">—</div>
-        <div id="su-updating" class="su-updating" hidden>
-          <div class="su-upd-head">
-            <span class="su-upd-ver"><b id="su-upd-from">&mdash;</b><span class="su-upd-arrow">&#8594;</span><b id="su-upd-to">&mdash;</b></span>
-            <span class="su-upd-stage" id="su-upd-stage">Preparing&hellip;</span>
+      <div class="upd-cards">
+        <!-- Card 1: Kiosk Software -->
+        <div class="upd-card">
+          <div class="upd-card-head">
+            <div><b>Kiosk Software</b><span class="upd-card-sub">Self-update from GitHub</span></div>
+            <span class="state-badge idle" id="su-badge">idle</span>
           </div>
-          <div class="su-upd-bar"><div id="su-upd-fill" class="su-upd-fill"></div></div>
-          <div class="su-upd-meta">
-            <span id="su-upd-pct" class="su-upd-pct">0%</span>
-            <span id="su-upd-count" class="su-upd-count"></span>
+          <div class="su-row">
+            <span class="su-ver"><b id="su-installed">&mdash;</b><span>installed</span></span>
+            <span class="su-ver"><b id="su-latest">&mdash;</b><span>latest &middot; GitHub</span></span>
           </div>
+          <div class="su-commit-line"><span class="muted">Installed commit:</span> <a id="su-installed-commit" href="#" target="_blank" rel="noopener">&mdash;</a></div>
+          <div class="btn-row">
+            <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">&#128094; Check for Updates</button>
+            <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
+          </div>
+          <div id="su-msg" class="msg"></div>
+          <div id="su-summary" class="su-summary idle">—</div>
+
+          <div class="check-list" id="su-checklist">
+            <p class="muted" style="margin:6px 0">Press “Check for Updates” to see available commits.</p>
+          </div>
+
+          <details class="su-details" id="su-details">
+            <summary>Update log</summary>
+            <pre class="logbox su-log" id="su-log">(no output yet)</pre>
+          </details>
         </div>
-        <label style="margin-top:10px">Update log</label>
-        <pre class="logbox su-log" id="su-log">(no output yet)</pre>
-      </div>
 
-      <div class="su-chlog-box" id="su-chlog-box" hidden>
-        <label id="su-chlog-label">What's new</label>
-        <pre class="su-chlog" id="su-chlog"></pre>
-        <div class="commit-list" id="su-ahead"></div>
-      </div>
-
-      <div class="su-commits-box">
-        <label>Recent commits <span class="muted" id="su-commits-src"></span></label>
-        <div class="commit-list" id="su-commits"><p class="muted" style="margin:4px 0">Loading&hellip;</p></div>
-      </div>
-
-      <div class="upd-grid">
-        <div class="upd-left">
+        <!-- Card 2: System Updates (APT) -->
+        <div class="upd-card">
+          <div class="upd-card-head">
+            <div><b>System Updates</b><span class="upd-card-sub">APT package updates</span></div>
+            <span class="state-badge idle" id="u-badge2">idle</span>
+          </div>
+          <p class="desc" style="margin:0 0 10px">Check for, or install all, system package updates.</p>
           <div class="upd-stats">
             <div class="ustat"><b id="u-count">&mdash;</b><span>upgradable</span></div>
             <div class="ustat"><b id="u-state2">idle</b><span>state</span></div>
@@ -962,16 +966,16 @@
             <button class="btn secondary" id="u-reboot-btn" hidden onclick="power('reboot')">&#8635; Reboot Now &mdash; finish applying updates</button>
           </div>
           <div id="u-msg" class="msg"></div>
-        </div>
 
-        <div class="upd-right">
           <label>Upgradable packages <span class="muted" id="u-pkgs-count"></span></label>
           <div class="pkg-list" id="u-pkgs"><p class="muted">(none listed)</p></div>
+
+          <details class="su-details">
+            <summary>Update log</summary>
+            <pre class="logbox upd-log" id="u-log">(no output yet)</pre>
+          </details>
         </div>
       </div>
-
-      <label style="margin-top:14px">Update log</label>
-      <pre class="logbox upd-log" id="u-log">(no output yet)</pre>
     </div>
 
     <!-- backup -->
@@ -1141,7 +1145,7 @@ function openPanel(name) {
   termDisconnect();
   stopUpdPoll();
   if (name === "terminal") termConnect();
-  else if (name === "updates") { updPoll(); suPoll(); renderCommits(); }
+  else if (name === "updates") { updPoll(); suPoll(); }
   else if (name === "remote") { refreshVncMode(); ensureVnc(); }
   else if (name === "power") loadScheduleStatus();
   else if (name === "network") loadNetwork();
@@ -2110,9 +2114,12 @@ async function startUpdate(kind) {
   } catch (e) { msg($("#u-msg"), e.message); }
 }
 
-// ---------- github self-update ----------
+// ---------- github self-update (checklist wizard) ----------
 let suTimer = null;
 function stopSuPoll() { if (suTimer) { clearInterval(suTimer); suTimer = null; } }
+
+// remember the commit list so the checklist survives a mid-update disconnect
+let suCommitsCache = [];
 
 async function suPoll() {
   let r;
@@ -2140,96 +2147,43 @@ async function suPoll() {
       ic.removeAttribute("href");
     }
   }
-  // clear, visible updater feedback: up-to-date vs update available
-  const avail = !!r.available;
-  const st = $("#su-status");
+
+  // summary line under the buttons
+  const st = $("#su-summary");
   if (st) {
     const v = r.installed_version || "?";
-    if (r.state === "error") { st.textContent = "Error \u2014 see log"; st.className = "su-status available"; }
-    else if (avail) {
+    st.className = "su-summary idle";
+    if (r.state === "error") { st.textContent = "\u2717 Update failed \u2014 see log above"; st.className = "su-summary error"; }
+    else if (r.state === "checking") { st.textContent = "Checking GitHub\u2026"; st.className = "su-summary idle"; }
+    else if (r.state === "running") { st.textContent = "Updating \u2014 please wait\u2026"; st.className = "su-summary available"; }
+    else if (!!r.available) {
       const n = (r.commits_ahead || []).length;
       // commits ahead are incremental updates even when no release tag exists
-      st.textContent = n ? (n + " commit(s) available \u2192 update")
+      st.textContent = n ? (n + " commit(s) ready to update")
                          : ("Update available \u2192 " + (r.latest_version || "?"));
-      st.className = "su-status available";
+      st.className = "su-summary available";
     }
-    else if (r.state === "running" || r.state === "checking") { st.textContent = "Checking GitHub\u2026"; st.className = "su-status"; }
-    else if (r.installed_version) { st.textContent = "Up to date \u2014 on version " + v; st.className = "su-status uptodate"; }
-    else { st.textContent = "Ready \u2014 press Check for Updates"; st.className = "su-status"; }
+    else if (r.installed_version) { st.textContent = "Up to date \u2014 on version " + v; st.className = "su-summary uptodate"; }
+    else { st.textContent = "Ready \u2014 press Check for Updates"; }
   }
-  // updating overlay — the heart of the "updater" feel
-  const upd = $("#su-updating");
-  const isUpdating = r.state === "running" && r.current === "update";
-  if (isUpdating) {
-    if (upd) { upd.hidden = false; upd.classList.remove("indeterminate"); }
-    const fill = $("#su-upd-fill"), pct = $("#su-upd-pct"), cnt = $("#su-upd-count");
-    const stage = $("#su-upd-stage"), from = $("#su-upd-from"), to = $("#su-upd-to");
-    if (from) from.textContent = r.installed_version || "\u2014";
-    if (to) to.textContent = r.latest_version || "\u2014";
-    if (stage) stage.textContent = r.stage || "Working\u2026";
-    const pr = Array.isArray(r.progress) ? r.progress : [0, 0];
-    const d = pr[0] || 0, t = pr[1] || 0;
-    if (t > 0 && fill) {
-      fill.style.width = Math.round(d / t * 100) + "%";
-      if (pct) pct.textContent = Math.round(d / t * 100) + "%";
-      if (cnt) cnt.textContent = d + " of " + t + " files";
-    } else if (upd) {
-      upd.classList.add("indeterminate");
-      if (pct) pct.textContent = "\u2026";
-      if (cnt) cnt.textContent = r.stage || "";
-    }
-  } else if (upd) {
-    upd.hidden = true;
-  }
-  // closure message that survives the service restart mid-update
-  const sel = $("#su-msg");
-  if (r.state === "done" && r.current === "update") {
-    if (sel) sel.textContent = "\u2713 Update complete \u2014 on version " + (r.installed_version || "?");
-  } else if (r.state === "error" && r.current === "update") {
-    if (sel) sel.textContent = "Update failed \u2014 see log above";
-  }
+
+  // remember the commit list so the checklist survives a mid-update disconnect
+  if (Array.isArray(r.commits_ahead) && r.commits_ahead.length) suCommitsCache = r.commits_ahead;
+
+  renderSuChecklist(r);
+
   const cbtn = $("#su-check-btn"), ubtn = $("#su-update-btn");
   const busy = r.state === "running" || r.state === "checking";
   if (cbtn) cbtn.disabled = busy;
   if (ubtn) {
-    ubtn.disabled = busy || !avail;
-    if (avail && r.latest_version) {
+    ubtn.disabled = busy || !r.available;
+    if (r.available && r.latest_version) {
       if (ubtn.dataset.orig == null) ubtn.dataset.orig = ubtn.innerHTML;
       ubtn.innerHTML = ubtn.dataset.orig + ' <span class="su-to">to ' + r.latest_version + '</span>';
     } else {
       if (ubtn.dataset.orig != null) { ubtn.innerHTML = ubtn.dataset.orig; }
-      ubtn.title = avail ? "" : "Already on the latest version";
+      ubtn.title = r.available ? "" : "Already on the latest version";
     }
-  }
-
-  const clbox = $("#su-chlog-box"), cl = $("#su-chlog"), aheadBox = $("#su-ahead");
-  const labelEl = $("#su-chlog-label");
-  const ahead = Array.isArray(r.commits_ahead) ? r.commits_ahead : [];
-  // show the changelog box for a release update OR pending commits
-  if (avail && (ahead.length || (r.changelog && r.changelog.trim()))) {
-    if (clbox) clbox.hidden = false;
-    // pending commits render as linked rows; each is an incremental update
-    if (ahead.length && aheadBox) {
-      let html = "";
-      for (const c of ahead) {
-        const msg = (c.message || "").replace(/"/g, "&quot;");
-        html += '<a class="commit-row" href="' + (c.url || "#") + '" target="_blank" rel="noopener">' +
-          '<span class="commit-hash">' + (c.sha || "") + '</span>' +
-          '<span class="commit-msg">' + msg + '</span>' +
-          '<span class="commit-date">' + fmtCommitDate(c.date) + '</span></a>';
-      }
-      aheadBox.innerHTML = html;
-    } else if (aheadBox) {
-      aheadBox.innerHTML = "";
-    }
-    cl.textContent = (r.changelog && r.changelog.trim()) ? r.changelog : "";
-    if (labelEl) labelEl.textContent = ahead.length
-      ? "Commits in this update"
-      : ("What's new in " + (r.latest_version || "?"));
-  } else if (clbox) {
-    clbox.hidden = true;
-    if (aheadBox) aheadBox.innerHTML = "";
-    if (cl) cl.textContent = "";
   }
 
   const logEl = $("#su-log");
@@ -2245,7 +2199,75 @@ async function suPoll() {
   else stopSuPoll();
 }
 
-// ---------- recent commits ----------
+// Map the real per-file download progress onto one checklist row per commit.
+function renderSuChecklist(r) {
+  const box = $("#su-checklist");
+  if (!box) return;
+  const running = r.state === "running";
+  const checking = r.state === "checking";
+  const failed = r.state === "error" && r.current === "update";
+
+  let commits = Array.isArray(r.commits_ahead) ? r.commits_ahead.slice() : suCommitsCache.slice();
+
+  // interim / empty states
+  if (checking || !commits.length) {
+    box.innerHTML = '<p class="muted" style="margin:6px 0">' +
+      (checking ? "Checking GitHub\u2026" : "Press \u201cCheck for Updates\u201d to see available commits.") + '</p>';
+    return;
+  }
+
+  const n = commits.length;
+  // progress fraction from the per-file download counter [done, total]
+  let f = 0;
+  if (running) {
+    const pr = Array.isArray(r.progress) ? r.progress : [0, 0];
+    const d = pr[0] || 0, t = pr[1] || 0;
+    f = t > 0 ? Math.min(1, d / t) : 0;
+  }
+
+  let html = "";
+  for (let i = 0; i < n; i++) {
+    const c = commits[i];
+    const sha = (c.sha || "").slice(0, 8);
+    const msgTxt = (c.message || "").replace(/"/g, "&quot;");
+    const url = c.url || "#";
+    let cls = "check-item", stateTxt = "Pending", barHtml = "";
+
+    if (failed && i >= Math.floor(f * n)) {
+      // everything not yet completed is failed on error
+      cls += " failed"; stateTxt = "Failed";
+    } else if (running) {
+      const doneCount = Math.floor(f * n);
+      if (i < doneCount) {
+        cls += " done"; stateTxt = "Installed";
+      } else if (i === doneCount) {
+        cls += " active";
+        stateTxt = f < 0.5 ? "Downloading\u2026" : "Verifying\u2026";
+        const w = Math.round((f * n - doneCount) * 100);
+        barHtml = '<div class="check-bar"><div style="width:' + w + '%"></div></div>';
+      }
+    }
+
+    html += '<div class="' + cls + '">' +
+      '<span class="check-ico">' + checkMark(stateTxt) + '</span>' +
+      '<div class="check-body">' +
+        '<div class="check-title">' + msgTxt + '</div>' +
+        '<div class="check-sub"><a href="' + url + '" target="_blank" rel="noopener">' + sha + '</a></div>' +
+      '</div>' +
+      '<span class="check-pill">' + stateTxt + '</span>' +
+      '</div>' + barHtml;
+  }
+  box.innerHTML = html;
+}
+
+function checkMark(state) {
+  if (state === "Installed") return "\u2713";
+  if (state === "Failed") return "\u2717";
+  if (state === "Downloading\u2026" || state === "Verifying\u2026") return "\u21bb";
+  return "";
+}
+
+// ---------- commit date helper ----------
 function fmtCommitDate(d) {
   if (!d) return "";
   try {
@@ -2255,31 +2277,6 @@ function fmtCommitDate(d) {
     const mm = String(dt.getMonth() + 1).padStart(2, "0");
     return dd + "/" + mm + "/" + dt.getFullYear();
   } catch (e) { return d; }
-}
-
-async function renderCommits() {
-  const box = $("#su-commits"), src = $("#su-commits-src");
-  if (!box) return;
-  try {
-    const r = await api("/api/selfupdate/commits");
-    const list = (r && Array.isArray(r.commits)) ? r.commits : [];
-    if (src) src.textContent = "(" + list.length + " recent)";
-    if (!list.length) {
-      box.innerHTML = '<p class="muted" style="margin:4px 0">Could not load commits (offline or repo unreachable).</p>';
-      return;
-    }
-    let html = "";
-    for (const c of list) {
-      const msg = (c.message || "").replace(/"/g, "&quot;");
-      html += '<a class="commit-row" href="' + (c.url || "#") + '" target="_blank" rel="noopener">' +
-        '<span class="commit-hash">' + (c.sha || "") + '</span>' +
-        '<span class="commit-msg">' + msg + '</span>' +
-        '<span class="commit-date">' + fmtCommitDate(c.date) + '</span></a>';
-    }
-    box.innerHTML = html;
-  } catch (e) {
-    box.innerHTML = '<p class="muted" style="margin:4px 0">Could not load commits.</p>';
-  }
 }
 
 async function startSelfUpdate(kind) {
