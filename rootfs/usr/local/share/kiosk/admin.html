@@ -170,6 +170,9 @@
   .tag.net { border-color: rgba(34,211,238,.5); background: rgba(34,211,238,.14); color: #b5f0f7; }
   .tag.dio { border-color: rgba(167,139,250,.5); background: rgba(167,139,250,.14); color: #e3d5ff; }
   .tag.procs { border-color: rgba(255,194,77,.5); background: rgba(255,194,77,.14); color: #ffe6a8; }
+  .tag.ok { border-color: rgba(62,207,142,.5); background: rgba(62,207,142,.16); color: #9be7c1; }
+  .tag.warn { border-color: rgba(255,194,77,.5); background: rgba(255,194,77,.16); color: #ffe6a8; }
+  .tag.bad { border-color: rgba(229,72,77,.5); background: rgba(229,72,77,.16); color: #ffc4c7; }
 
   /* service rows */
   .svc-row, .iface-row { display: flex; align-items: center; gap: 9px; padding: 6.5px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
@@ -281,6 +284,9 @@
   /* Services card absorbs slack; service list scrolls internally if cramped */
   #view-dashboard .dash-grid > article.card { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
   #view-dashboard #svc-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  /* service rows — subtle hover highlight so the list reads as interactive */
+  #view-dashboard #svc-list .svc-row { border-radius: 8px; transition: background .15s ease; }
+  #view-dashboard #svc-list .svc-row:hover { background: rgba(79,139,255,.08); }
   #view-dashboard .pw-widget { padding: 13px 18px; }
   #view-dashboard .pw-head { margin-bottom: 10px; }
   #view-dashboard .pw-clock { font-size: 34px; }
@@ -621,9 +627,8 @@
     <div class="dash-grid">
       <article class="card">
         <div class="cpu-head"><span class="cpu-ico">&#9881;</span><div class="cpu-tt"><b>Services</b><small id="svc-sub">&mdash;</small></div>
-          <span class="tag sys" style="margin-left:auto" id="sys-tag"></span></div>
+          <span class="tag ok" id="sys-tag" style="margin-left:auto"></span></div>
         <div id="svc-list"><p class="muted">loading…</p></div>
-        <div class="panel-foot"><span><b id="svc-count">&mdash;</b> services</span><span id="svc-state">&mdash;</span></div>
       </article>
 
       <article class="card pw-widget">
@@ -1961,9 +1966,13 @@ async function loadStatus() {
     if (!bEnabled) downN++;
     const totalN = Object.keys(s.services).length + 2; // + browser row + vnc row
     const stateTxt = downN === 0 ? "all active" : downN + " down";
-    $("#svc-count").textContent = String(totalN);
-    $("#svc-state").textContent = stateTxt;
     $("#svc-sub").textContent = totalN + " services · " + stateTxt;
+    // health pill — green when all up, amber/red when something is down
+    const tag = $("#sys-tag");
+    if (tag) {
+      tag.className = "tag " + (downN === 0 ? "ok" : downN >= totalN / 2 ? "bad" : "warn");
+      tag.textContent = downN === 0 ? "all active" : stateTxt;
+    }
   }
 
   // core count summary (per-core detail dropped — overall load bar shows usage)
