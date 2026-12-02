@@ -73,12 +73,12 @@
   #topnav button:hover { color: var(--text); background: var(--elevated); }
   #topnav button.active { color: var(--text); background: var(--elevated); font-weight: 700;
     box-shadow: inset 3px 0 0 0 var(--primary); }
-  /* footer flows naturally after the nav (inside the scrollable sidebar) so it can never be clipped on short viewports / overscan */
-  .top-right { display: flex; flex-direction: column; gap: 9px; align-items: center; padding: 40px 0 0; border-top: 1px solid var(--border); }
-  /* smaller, lighter footer controls — version first as a subtle label, then the actions */
-  .top-right .ver-pill { font-size: 10px; padding: 5px 10px; letter-spacing: .03em; }
-  .top-right .btn { padding: 5px 14px; font-size: 11.5px; font-weight: 600; }
-  .top-right .github-link { padding: 5px 14px !important; font-size: 11.5px; }
+  /* bottom action bar — docked to the sidebar bottom (absolute so it stays visible on any height), buttons in a row */
+  .top-right { display: flex; flex-direction: row; align-items: center; gap: 10px;
+               padding: 12px 14px; border-top: 1px solid var(--border);
+               position: absolute; left: 0; right: 0; bottom: 0; }
+  .top-right .btn { flex: 1; justify-content: center; padding: 6px 10px; font-size: 12px; font-weight: 600; }
+  .top-right .github-link { flex: 1; justify-content: center; padding: 6px 10px !important; font-size: 12px; }
 
   /* ---------- generic widgets ---------- */
   .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
@@ -220,7 +220,8 @@
               gap: 10px; padding: 10px 16px; }
     #topnav { flex-direction: row; flex-wrap: wrap; width: auto; }
     #topnav button { width: auto; text-align: center; }
-    .top-right { margin-top: 0; margin-left: auto; flex-direction: row; align-items: center; padding-top: 0; border-top: 0; }
+    .top-right { position: static; bottom: auto; margin-top: 0; margin-left: auto; flex-direction: row; align-items: center; padding: 0; border-top: 0; }
+    .top-right .btn, .top-right .github-link { flex: none; }
     .view { margin-left: 0; max-width: 100%; padding: 14px 16px 28px; }
     #view-dashboard.active { height: auto; }
   }
