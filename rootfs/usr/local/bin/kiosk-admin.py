@@ -1250,15 +1250,19 @@ def _strip_cidr(addr):
 
 
 def _local_ipv4():
-    """Primary IPv4 of this device: the address on the interface carrying the
-    active NetworkManager connection, falling back to the first IPv4. '' if
-    none can be determined (network not up yet)."""
+    """Primary IPv4 of this device: best-effort routable LAN address via the
+    kernel routing table (same method as the dashboard), falling back to the
+    interface carrying the active NetworkManager connection, then any IPv4.
+    '' only if no address can be determined (network not up yet)."""
+    ip = _routable_ip()
+    if ip:
+        return ip
     try:
         data = net_overview()
     except Exception:  # noqa: BLE001
-        return ""
-    addrs = data.get("ipv4") or []
-    active = data.get("active") or {}
+        data = None
+    addrs = (data or {}).get("ipv4") or []
+    active = (data or {}).get("active") or {}
     con_dev = next((d for d, c in active.items() if c and c != "--"), None)
     for a in addrs:
         if con_dev and a.get("iface") == con_dev:
