@@ -108,7 +108,7 @@
       KIOSK Control turns a Raspberry Pi into a single-purpose display. On boot it signs in automatically, opens Chromium fullscreen over a lightweight Openbox desktop, and runs a password-protected web panel for monitoring and optional noVNC screen sharing — with nothing else reachable on the screen. It is built to run unattended, all day, on a display you point at a wall.
     </p>
     <div class="version-row">
-      <span class="pill" id="abt-version">Version 2.6.2</span>
+      <span class="pill" id="abt-version">Version 2.6.4</span>
       <span class="meta">Made by <b>Daniel Bergstedt</b></span>
     </div>
   </section>
@@ -130,6 +130,7 @@
   <section class="card">
     <div class="sec-head"><span class="ico">&#128229;</span><h2>Changelog &mdash; current release</h2><span class="tag">what's new</span></div>
     <ul class="changelog" id="abt-changelog">
+      <li><span class="tag-new">v2.6.4</span><span class="body">Updater reliability: a new “GitHub connection” control on the Updates tab lets you save a free GitHub token so checking for updates no longer hits the anonymous 60/hour rate limit (which previously made “Check for Updates” silently report “up to date”). Status polling is cached longer, and version numbers are aligned across the panel.</span></li>
       <li><span class="tag-new">v2.6.2</span><span class="body">Updates tab redesigned: the Kiosk Software self-update is now a checklist wizard (one row per pending commit with Pending/Downloading/Verifying/Installed states and live mini progress bars); System Updates sits in its own clean card.</span></li>
       <li><span class="tag-new">v2.6.1</span><span class="body">Installer shows a single live progress bar for downloads and installs so stalls are visible; dashboard drops the redundant uptime row from the Kiosk card.</span></li>
       <li><span class="tag-new">v2.6.0</span><span class="body">Boot now lands on this About page, showing the kiosk's IP and a link to the admin panel, so a fresh install is easy to find and configure before setting your page.</span></li>
@@ -149,12 +150,12 @@
   </section>
 </main>
 <footer>
-  &COPY; <span id="abt-year"></span> <b>Daniel Bergstedt</b> &middot; KIOSK Control <span id="abt-foot-ver">2.6.2</span> &middot; Licensed under GNU GPL v3
+  &COPY; <span id="abt-year"></span> <b>Daniel Bergstedt</b> &middot; KIOSK Control <span id="abt-foot-ver">2.6.4</span> &middot; Licensed under GNU GPL v3
 </footer>
 </div>
 <script>
   (function () {
-    var v = "2.6.2";
+    var v = "2.6.4";
     // If the network wasn't up when /about rendered server-side, fill in the
     // IPv4 + admin link once it is (retry after a short delay).
     function fillKioskIp() {

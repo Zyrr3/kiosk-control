@@ -105,7 +105,7 @@ PBKDF2_ITERATIONS = 100_000
 TOKEN_TTL = 8 * 3600
 # default product version when config.json has no system.version (kept in sync
 # with the value api_status reports, so self-update detection stays consistent)
-_DEFAULT_VERSION = "2.6.3"
+_DEFAULT_VERSION = "2.6.4"
 
 def _sessions_path():
     return "/etc/kiosk/sessions.json"
@@ -199,6 +199,12 @@ _SELFUPDATE = {
     "lock": threading.Lock(),
 }
 
+# Cache TTL for GitHub fetches. Kept well under the unauthenticated rate limit
+# (60 req/hr on api.github.com + a separate budget on raw.githubusercontent.com)
+# so repeated GUI status polls within an hour make only a handful of real
+# requests even without a token. A token (_gh_token) lifts this to ~5k/hr.
+GH_TTL = 900  # seconds (15 min)
+
 _GH_CACHE = {"tag": None, "body": None, "commits": None, "ts": 0.0,
              "head": None, "head_ts": 0.0}
 # Timestamp of the most recent GitHub fetch failure (see _gh helpers below).
@@ -270,6 +276,32 @@ def _gh_oneshot(req, timeout=10, retries=4):
                 continue
             raise
     raise last
+
+
+# Where the self-update token is persisted. Kept OUT of config.json on purpose
+# so it never leaks through api_config_download / api_config_upload.
+_GH_TOKEN_PATH = "/etc/kiosk/github_token"
+
+def _gh_token_write(tok):
+    """Persist a GitHub token to /etc/kiosk/github_token (mode 0600) so API and
+    raw-file requests exceed the unauthenticated 60/hr rate limit -- which is
+    what otherwise makes 'check for updates' silently report 'up to date'.
+    Returns True if a non-empty token was written, False on any failure."""
+    tok = (tok or "").strip()
+    try:
+        os.makedirs("/etc/kiosk", exist_ok=True)
+        fd = os.open(_GH_TOKEN_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(tok + "\n")
+        return bool(tok)
+    except OSError:
+        return False
+
+
+def _gh_token_status():
+    """True if a GitHub token is currently configured via any source (env or the
+    persisted file). Never reveals the token itself."""
+    return bool(_gh_token())
 
 
 NOVNC_ROOT = "/usr/share/novnc"
@@ -479,7 +511,7 @@ def github_latest():
     """Latest release (tag + changelog) from GitHub, cached ~2 min. Returns
     (tag_name_or_None, body_or_None). Never raises -- offline = no update."""
     now = time.time()
-    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < 120:
+    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < GH_TTL:
         return _GH_CACHE["tag"], _GH_CACHE["body"]
     tag, body = None, ""
     try:
@@ -503,7 +535,7 @@ def github_latest_version():
     signal that does NOT depend on a formal GitHub Release, so commit-based
     updates still report the right number. Returns None when offline."""
     now = time.time()
-    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < 120:
+    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < GH_TTL:
         return _GH_CACHE.get("ver")
     ver = None
     try:
@@ -526,7 +558,7 @@ def github_commits(limit=12):
     """Recent commits from the repo branch self-update pulls from, cached ~2 min.
     Returns a list of {sha, url, message, date}. Never raises -- offline = []."""
     now = time.time()
-    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < 120 and _GH_CACHE.get("commits"):
+    if _GH_CACHE["ts"] and now - _GH_CACHE["ts"] < GH_TTL and _GH_CACHE.get("commits"):
         return _GH_CACHE["commits"]
     out = []
     try:
@@ -558,7 +590,7 @@ def github_head():
     otherwise returns empty and reads as 'no updates'). Never raises -- offline
     -> ''."""
     now = time.time()
-    if _GH_CACHE["head_ts"] and now - _GH_CACHE["head_ts"] < 120:
+    if _GH_CACHE["head_ts"] and now - _GH_CACHE["head_ts"] < GH_TTL:
         return _GH_CACHE["head"] or ""
     sha = ""
     try:
@@ -800,6 +832,22 @@ def save_config(cfg):
         json.dump(cfg, f, indent=2)
         f.write("\n")
     os.replace(tmp, CONFIG_PATH)
+
+
+# Keys that must never be serialized into a downloaded config export. The GitHub
+# self-update token lives in /etc/kiosk/github_token (never in config.json), but
+# this is defense-in-depth: strip any stray secret so an exported config can't
+# leak it.
+_SECRET_KEYS = {"github_token", "password_hash", "salt"}
+
+
+def _redact_secrets(obj):
+    if isinstance(obj, dict):
+        return {k: (_redact_secrets(v) if k not in _SECRET_KEYS else None)
+                for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_redact_secrets(i) for i in obj]
+    return obj
 
 
 def hash_password(password, salt):
@@ -1557,6 +1605,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_selfupdate_status()
             elif path == "/api/selfupdate/commits":
                 self.api_selfupdate_commits()
+            elif path == "/api/selfupdate/token":
+                self.api_selfupdate_token_get()
             elif path == "/api/logs":
                 self.api_logs()
             elif path == "/api/processes":
@@ -1690,6 +1740,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._start_selfupdate("check")
             if path == "/api/selfupdate/update":
                 return self._start_selfupdate("update")
+            if path == "/api/selfupdate/token":
+                return self.api_selfupdate_token_set()
             if path == "/api/screenshot":
                 return self.api_screenshot()
             if path == "/api/time/set":
@@ -1798,7 +1850,7 @@ class Handler(BaseHTTPRequestHandler):
         if out.get("auth", {}).get("password_hash"):
             out["auth"] = {"password_set": True}
         # Expose the build's short git hash so the header version pill can show
-        # v{version}-{hash} (e.g. v2.6.3-e3fa212). Read from the COMMIT marker
+        # v{version}-{hash} (e.g. v2.6.4-e3fa212). Read from the COMMIT marker
         # written at install/self-update time; empty string if absent.
         out["commit"] = device_commit_hash() or ""
         return self._json(200, out)
@@ -2703,6 +2755,32 @@ class Handler(BaseHTTPRequestHandler):
     def api_selfupdate_commits(self):
         return self._json(200, {"commits": github_commits()})
 
+    def api_selfupdate_token_get(self):
+        """Report whether a GitHub token is configured (never returns it)."""
+        return self._json(200, {"has_token": _gh_token_status()})
+
+    def api_selfupdate_token_set(self):
+        """Set or clear the persisted GitHub token. Body: {"token": "..."}.
+        An empty/blank token removes the file (clear). Auth required."""
+        body = self._read_json_body()
+        tok = str(body.get("token", "") if isinstance(body, dict) else "").strip()
+        if not tok:
+            # clear: drop the persisted file if present
+            try:
+                os.remove(_GH_TOKEN_PATH)
+            except OSError:
+                pass
+            return self._json(200, {"ok": True, "has_token": False})
+        if len(tok) < 10 or any(c not in
+                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_." 
+                for c in tok):
+            return self._json(400, {"error": "invalid token format"})
+        ok = _gh_token_write(tok)
+        if not ok:
+            return self._json(500, {"error": "could not write token to disk"})
+        log("selfupdate: github token set")
+        return self._json(200, {"ok": True, "has_token": True})
+
     # ---------- logs viewer ----------
 
     def api_logs(self):
@@ -2803,7 +2881,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_config_download(self):
         cfg = load_config()
-        self._send(200, json.dumps(cfg, indent=2), ctype="application/json",
+        # never export secrets (token/password hash/salt) even if present
+        self._send(200, json.dumps(_redact_secrets(cfg), indent=2), ctype="application/json",
                    headers={"Content-Disposition":
                             'attachment; filename="kiosk-config.json"'})
 
@@ -2822,7 +2901,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(
                 400,
                 {"error": f"unknown config sections (allowed: {sorted(allowed)})"})
-        save_config(data)
+        # never import secrets back into config.json
+        save_config(_redact_secrets(data))
         log("config restored from upload")
         return self._json(200, {"ok": True})
 

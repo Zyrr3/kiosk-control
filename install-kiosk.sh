@@ -9,6 +9,7 @@
 #   KIOSK_USER=pi sudo ./install-kiosk.sh   # autologin an EXISTING user instead
 #                                           # (its password gets locked — only do this on purpose)
 #   KIOSK_HOSTNAME=kiosk1 sudo ./install-kiosk.sh
+#   KIOSK_GITHUB_TOKEN=ghp_… sudo ./install-kiosk.sh   # pre-set the self-update token so checks skip GitHub's anonymous rate limit
 #   NO_COLOR=1 sudo ./install-kiosk.sh      # plain output (no colors/progress bar)
 #
 # What it does — 7 steps, each reported as it runs:
@@ -48,6 +49,7 @@ else
 fi
 
 ok()   { printf '  %s✓%s %s\n' "$C_OK" "$C_RST" "$*"; }
+info() { printf '  %s•%s %s\n' "$C_DIM" "$C_RST" "$*"; }
 warn() { printf '%s  ⚠ %s%s %s\n' "$C_WARN" "$C_RST" "$*" >&2; }
 err()  { printf '%s  ✗ %s%s %s\n' "$C_ERR" "$C_RST" "$*" >&2; }
 
@@ -492,7 +494,7 @@ install_file usr/local/share/kiosk/splash.png
 install_file usr/local/share/kiosk/fonts/inter.woff2
 install_file usr/local/share/kiosk/fonts/inter-tight.woff2
 # Build marker: short git hash of THIS build so the admin panel can show
-# v{version}-{hash} (e.g. v2.6.3-e3fa212). __KIOSK_BUILD_HASH__ is substituted
+# v{version}-{hash} (e.g. v2.6.4-e3fa212). __KIOSK_BUILD_HASH__ is substituted
 # at package-build time with `git rev-parse --short HEAD`.
 printf '%s\n' "__KIOSK_BUILD_HASH__" > /usr/local/share/kiosk/COMMIT
 install_file usr/share/xsessions/kiosk.desktop
@@ -599,6 +601,20 @@ if [ -n "$KIOSK_HOSTNAME" ]; then
     hostnamectl set-hostname "$KIOSK_HOSTNAME" 2>/dev/null \
         || printf '%s\n' "$KIOSK_HOSTNAME" > /etc/hostname
     ok "hostname: $KIOSK_HOSTNAME"
+fi
+
+# Optional: pre-authenticate the self-update checker so it never silently
+# reports “up to date” after hitting GitHub's anonymous 60/hour rate limit.
+# Pass KIOSK_GITHUB_TOKEN=<pat> on the install command; the token is written to
+# /etc/kiosk/github_token (mode 0600) and is NEVER stored in config.json or the
+# repo. Leave it unset to configure the token later from the Updates tab instead.
+if [ -n "$KIOSK_GITHUB_TOKEN" ]; then
+    mkdir -p /etc/kiosk
+    printf '%s\n' "$KIOSK_GITHUB_TOKEN" > /etc/kiosk/github_token
+    chmod 600 /etc/kiosk/github_token
+    ok "self-update: GitHub token installed (/etc/kiosk/github_token)"
+else
+    info "self-update: no token set — checks use anonymous access (rate-limited); set one in the Updates tab or re-run with KIOSK_GITHUB_TOKEN"
 fi
 
 # Validate the pieces LightDM needs at boot — a missing one means a black

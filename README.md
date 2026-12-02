@@ -49,8 +49,14 @@ Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed
     time & date (timezone + NTP sync), SSH enable/disable toggle, a service
     log viewer (`journalctl` per unit), and config backup/restore
     (download/upload the full `config.json`).
-  - *Updates* tab: check for updates / install all system updates with a live
+  - *Updates* tab: two update paths — (1) **Kiosk software self-update** from
+    the GitHub repo (one command pulls every commit ahead of the installed
+    build, applies it, and restarts services), with a live per-commit progress
+    view; (2) **System updates** — check/install APT packages with a live
     streamed apt log, upgradable-package list, and reboot-required indicator.
+    A built-in *GitHub connection* control lets you save a free token so the
+    self-update checker never silently reports “up to date” after hitting
+    GitHub’s anonymous 60/hour rate limit.
   - *Screen* tab: **live remote view of the kiosk display** via noVNC
     (x11vnc + websockify on port 6080) plus an on-demand screenshot button.
   - *Terminal* tab: interactive root shell over a WebSocket (`/ws/terminal`,

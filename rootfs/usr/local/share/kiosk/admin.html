@@ -549,6 +549,20 @@
     border-top-left-radius: 0; border-top-right-radius: 0; }
   .shot-img { max-width: 100%; max-height: 38vh; object-fit: contain; border: 1px solid var(--border); border-radius: 10px; margin-top: 12px; display: block; }
 
+  /* GitHub token / connection card on the Updates tab */
+  .su-conn { border-radius: 14px; border: 1px solid var(--border); background: var(--card); padding: 14px 16px; margin: 0 0 14px; }
+  .su-conn-row { display: flex; align-items: center; gap: 12px; }
+  .su-conn-row > div { flex: 1 1 auto; min-width: 0; }
+  .su-conn-row > div b { color: #e6edf6; font-size: 14px; display: block; }
+  .su-conn-row > div small { color: var(--muted); font-size: 12px; }
+  .su-dot { width: 10px; height: 10px; border-radius: 50%; background: #6b7688; flex: none; box-shadow: 0 0 0 3px rgba(120,130,150,.15); transition: background .2s; }
+  .su-dot.on { background: var(--success); box-shadow: 0 0 0 3px rgba(62,207,142,.2); }
+  .su-dot.off { background: #ff6b6b; box-shadow: 0 0 0 3px rgba(255,107,107,.18); }
+  .su-conn-field { display: flex; gap: 8px; flex: none; align-items: center; }
+  .su-conn-field input[type=password] { min-width: 220px; }
+  .su-hint { margin: 10px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .su-hint a { color: #7cc4ff; }
+
   @media (max-width: 760px) {
     .topbar { flex-wrap: wrap; padding: 12px 14px; }
     .view { padding: 16px 14px 50px; }
@@ -946,6 +960,19 @@
         <span class="state-badge idle" id="u-badge">idle</span></div>
       <p class="desc">Update the kiosk software from GitHub, or apply system (APT) package updates. Installs can take several minutes.</p>
 
+      <div class="card su-conn" id="su-conn">
+        <div class="su-conn-row">
+          <span class="su-dot" id="su-token-dot"></span>
+          <div><b>GitHub connection</b><small id="su-token-status">Checking…</small></div>
+          <span class="su-conn-field">
+            <input type="password" id="su-token" placeholder="ghp_… or github_pat_… — leave blank to clear" autocomplete="off" spellcheck="false">
+            <button class="btn secondary" id="su-token-save" onclick="saveSuToken()">Save</button>
+            <button class="btn secondary" onclick="clearSuToken()">Clear</button>
+          </span>
+        </div>
+        <p class="su-hint">A free GitHub token lets the updater check for updates without hitting the anonymous rate limit (60/hour), which otherwise makes “Check for Updates” silently report “up to date”. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Create a token &rarr;</a></p>
+      </div>
+
             <div class="upd-actions">
         <div class="upd-group">
           <span class="upd-gt"><b>Kiosk Software</b><small>from GitHub</small></span>
@@ -1149,7 +1176,7 @@ function openPanel(name) {
   termDisconnect();
   stopUpdPoll();
   if (name === "terminal") termConnect();
-  else if (name === "updates") { updPoll(); suPoll(); }
+  else if (name === "updates") { updPoll(); suPoll(); loadSuToken(); }
   else if (name === "remote") { refreshVncMode(); ensureVnc(); }
   else if (name === "power") loadScheduleStatus();
   else if (name === "network") { loadNetwork(); syncHostnameField(); }
@@ -2371,6 +2398,38 @@ async function startSelfUpdate(kind) {
     msg($("#su-msg"), kind === "check" ? "Checking GitHub\u2026" : "Updating from GitHub \u2014 this can take a minute.", true);
     suPoll();
   } catch (e) { msg($("#su-msg"), e.message); }
+}
+
+// ---------- GitHub token management ----------
+async function loadSuToken() {
+  try {
+    const r = await api("/api/selfupdate/token");
+    const has = !!(r && r.has_token);
+    const dot = $("#su-token-dot"), st = $("#su-token-status");
+    if (dot) dot.className = "su-dot " + (has ? "on" : "off");
+    if (st) st.textContent = has
+      ? "Token configured \u2014 checks use it"
+      : "No token \u2014 using anonymous access (rate-limited to 60/hour)";
+  } catch (e) {}
+}
+async function saveSuToken() {
+  const val = ($("#su-token") || {}).value || "";
+  try {
+    const r = await api("/api/selfupdate/token", { method: "POST", body: JSON.stringify({ token: val }) });
+    if (!r.ok) return msg($("#su-msg"), r.error || "Could not save token");
+    const nowHas = !!(r && r.has_token);
+    $("#su-token").value = "";
+    loadSuToken();
+    msg($("#su-msg"), nowHas
+      ? "GitHub token saved \u2014 re-checking GitHub\u2026"
+      : "Token cleared \u2014 checks will use anonymous access for now.", true);
+    // Re-run a check so the new token (or its removal) takes effect at once.
+    startSelfUpdate("check");
+  } catch (e) { msg($("#su-msg"), e.message); }
+}
+function clearSuToken() {
+  $("#su-token").value = "";
+  saveSuToken();
 }
 
 // ---------- screen tab ----------
