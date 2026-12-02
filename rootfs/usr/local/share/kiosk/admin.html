@@ -179,6 +179,7 @@
   .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
   .dot.on { background: var(--success); box-shadow: 0 0 0 3px rgba(22,163,106,.18); }
   .dot.off { background: var(--danger); box-shadow: 0 0 0 3px rgba(229,72,77,.15); }
+  .dot.start { background: var(--warn); box-shadow: 0 0 0 3px rgba(255,194,77,.22); }
 
   /* btop-style process table — value with a proportional bar behind it */
   .proc-head, .proc-row { display: grid; grid-template-columns: 52px 78px minmax(0,1fr) 96px 96px; gap: 10px; align-items: center; font-size: 12.5px; }
@@ -204,7 +205,7 @@
   .bt-clock { margin-left: auto; font-family: var(--font-head); font-size: 15px; color: var(--muted); letter-spacing: .08em; }
 
   .bt-main { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px; align-items: stretch; }
-  .bt-main article.card { display: flex; flex-direction: column; }
+  .bt-main article.card { display: flex; flex-direction: column; min-height: 210px; }
   .bt-main .chart { flex: 1 1 auto; min-height: 36px; }
   .bt-bottom { display: grid; grid-template-columns: minmax(300px,1fr) minmax(430px,1.7fr);
                gap: 12px; margin-top: 12px; align-items: stretch; }
@@ -268,10 +269,11 @@
   #view-dashboard.active { display: flex; flex-direction: column; gap: 14px;
     height: calc(100vh - 60px); overflow-y: auto; }
   #view-dashboard .bt-topbar { margin-bottom: 0; }
-  #view-dashboard .dash-grid, #view-dashboard .bt-main, #view-dashboard .bt-bottom {
-    flex: 1 0 auto; min-height: 0; margin-top: 0; grid-template-rows: auto; }   /* content-sized rows that grow to fill */
+  #view-dashboard .dash-grid { flex: 1 0 auto; min-height: 0; margin-top: 0; }
+  #view-dashboard .bt-main { flex: 1.4 0 auto; min-height: 0; margin-top: 0; grid-template-rows: auto; } /* taller Processor/Memory/Network row */
+  #view-dashboard .bt-bottom { flex: 1 0 auto; min-height: 0; margin-top: 0; }   /* content-sized rows that grow to fill */
   #view-dashboard .svc-row { padding: 0; border-bottom: 0;
-    font-size: 13px; line-height: 20px; }
+    font-size: 12.5px; line-height: 18px; gap: 9px; }
   /* the global form-label rule adds margin-bottom to every <label> — kill it in rows */
   #view-dashboard .svc-row label.switch, #view-dashboard .iface-row label.switch { margin: 0; }
   #view-dashboard .cpu-head { margin-bottom: 4px; }
@@ -1947,21 +1949,19 @@ async function loadStatus() {
   const svcEl = $("#svc-list");
   if (s.services) {
     let html = "";
-    // Status-only: no on/off controls, just a healthy/running indicator.
+    // Status-only: dot color conveys state — green running, red stopped, amber starting. No labels.
     for (const [name, state] of Object.entries(s.services)) {
       const ok = state === "active";
-      html += `<div class="svc-row"><span class="dot ${ok ? "on" : "off"}"></span><span>${name}</span>` +
-        `<span class="muted">${ok ? "running" : (state || "stopped")}</span></div>`;
+      html += `<div class="svc-row"><span class="dot ${ok ? "on" : "off"}"></span><span>${name}</span></div>`;
     }
     const bEnabled = s.browser_enabled !== false;
-    const crOk = bEnabled && s.browser_running;
-    html += `<div class="svc-row"><span class="dot ${crOk ? "on" : "off"}"></span><span>chromium browser</span>` +
-      `<span class="muted">${!bEnabled ? "disabled" : (s.browser_running ? "running" : "starting…")}</span></div>`;
-    html += `<div class="svc-row"><span class="dot ${s.vnc_active ? "on" : "off"}"></span><span>vnc viewer</span>` +
-      `<span class="muted">${s.vnc_active ? "active" : "inactive"}</span></div>`;
+    const crOk = bEnabled && !!s.browser_running;
+    const crStart = bEnabled && !s.browser_running; // launching, not yet up
+    html += `<div class="svc-row"><span class="dot ${crOk ? "on" : (crStart ? "start" : "off")}"></span><span>chromium browser</span></div>`;
+    html += `<div class="svc-row"><span class="dot ${s.vnc_active ? "on" : "off"}"></span><span>vnc viewer</span></div>`;
     const vd = $("#vnc-direct");
     if (vd) { vd.textContent = vncUrl(); vd.href = vncUrl(); }
-    if (s.display_power) html += `<div class="svc-row"><span class="dot ${s.display_power === "on" ? "on" : "off"}"></span><span>display</span><span class="muted">${s.display_power}</span></div>`;
+    if (s.display_power) html += `<div class="svc-row"><span class="dot ${s.display_power === "on" ? "on" : "off"}"></span><span>display</span></div>`;
     svcEl.innerHTML = html;
 
     // summary footer: how many services are up vs down
