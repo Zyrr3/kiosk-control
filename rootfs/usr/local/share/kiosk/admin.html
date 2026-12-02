@@ -332,6 +332,8 @@
   /* keep each stat (label + value) on one line — without this, narrow cards wrap
      mid-span and the footer reads as a squashed vertical stack */
   .panel-foot span { white-space: nowrap; }
+  /* force a single row — used/avail/swap stay side by side instead of wrapping */
+  .panel-foot.foot-1row { flex-wrap: nowrap; }
 
   /* settings panel section headers — same icon-tile language as the dashboard panels */
   .panel .cpu-head { margin-bottom: 4px; }
@@ -675,7 +677,7 @@
       <article class="card">
         <div class="cpu-head"><span class="cpu-ico">&#9684;</span><div class="cpu-tt"><b>Memory</b><small id="mem-sub">&mdash;</small></div></div>
         <canvas class="chart" id="mem-chart" width="640" height="150"></canvas>
-        <div class="panel-foot">
+        <div class="panel-foot foot-1row">
           <span>used <b id="st-mem">—</b> of <span id="mem-text">—</span></span>
           <span>avail <b id="mem-avail">&mdash;</b></span>
           <span id="swap-text" class="muted">no swap</span>
@@ -2162,9 +2164,13 @@ function drawChart(canvas, seriesList, opts = {}) {
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w, y); ctx.stroke();
     if (!small) {
       ctx.fillStyle = cssVar("--muted");
-      ctx.fillText(fmtAxis(maxV * g / steps), 2, y + 3);
+      // right-align in the left gutter so labels sit clear of the plot,
+      // never overlapping the gridlines or series lines
+      ctx.textAlign = "right";
+      ctx.fillText(fmtAxis(maxV * g / steps), padL - 4, y + 3);
     }
   }
+  ctx.textAlign = "left";
   for (const s of seriesList) {
     const n = s.data.length;
     if (n < 2) continue;
