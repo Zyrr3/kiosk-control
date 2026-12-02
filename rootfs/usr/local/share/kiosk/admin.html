@@ -2095,16 +2095,26 @@ function drawChart(canvas, seriesList, opts = {}) {
   // so they skip the text and use fewer, saner-spaced gridlines instead.
   const small = h < 56;
   const steps = small ? 2 : 4;
-  const padL = small ? 4 : 30;   // no label gutter needed on sparklines
   ctx.font = "10px sans-serif";
+  // size the left gutter to the widest axis label so numbers never spill past
+  // the canvas edge (clipped) or into the plot area (overlap). Sparklines skip
+  // labels entirely, so they keep a tiny gutter.
+  let padL = small ? 4 : 8;
+  if (!small) {
+    for (let g = 0; g <= steps; g++) {
+      const lw = ctx.measureText(fmtAxis(maxV * g / steps)).width;
+      if (lw > padL) padL = lw;
+    }
+    padL += 8;   // gap between label right edge and plot start
+  }
   for (let g = 0; g <= steps; g++) {
     const y = h - 14 - (h - 22) * g / steps;
     ctx.strokeStyle = cssVar("--muted") + "2e";
     ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w, y); ctx.stroke();
     if (!small) {
       ctx.fillStyle = cssVar("--muted");
-      // right-align in the left gutter so labels sit clear of the plot,
-      // never overlapping the gridlines or series lines
+      // right-align so the label's right edge sits just left of the plot; the
+      // gutter is sized to fit it, so nothing clips or overlaps the lines
       ctx.textAlign = "right";
       ctx.fillText(fmtAxis(maxV * g / steps), padL - 4, y + 3);
     }
