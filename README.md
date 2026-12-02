@@ -8,7 +8,13 @@ desktop, no shell to escape to. A password-protected web admin panel on port
 (CUPS/IPP), an in-browser **web terminal**, reboot/shutdown controls,
 **live remote screen view (noVNC) + screenshots**, one-click **system updates**
 with live log, time/date & NTP management, SSH toggle, service log viewer,
-config backup/restore — and system status.
+config backup/restore, device rename (set the host name so the Pi is findable
+on the network via SMB/mDNS) — and live system status showing the real OS
+version.
+
+The panel uses a **left-sidebar** navigation: a Dashboard plus settings panels
+(Kiosk, Display, Power, Time, Security, Network, Printers, Remote, Terminal,
+Updates, Backup, Logs).
 
 Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed.
 
@@ -27,10 +33,12 @@ Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed
     (re-applied at every boot).
   - *Printers* tab: add/remove network printers (IPP, socket, SMB URIs) through
     CUPS `lpadmin`, per-printer test-page button.
-  - *Network & Wi-Fi* tab: live connection overview (interfaces, IPs, gateway,
-    DNS), **Wi-Fi scan** with one-click connect (password box), saved-network
-    list with disconnect/remove, and wired Ethernet settings (DHCP or static
-    IP/netmask/gateway/DNS) — all applied immediately via NetworkManager.
+  - *Network & Wi-Fi* panel: a **device-rename** field to set the host name so
+    the Pi resolves on the network (SMB/mDNS), live connection overview
+    (interfaces, IPs, gateway, DNS), **Wi-Fi scan** with one-click connect
+    (password box), saved-network list with disconnect/remove, and wired
+    Ethernet settings (DHCP or static IP/netmask/gateway/DNS) — all applied
+    immediately via NetworkManager.
   - *System* tab: uptime / memory / IP / browser state / `lpstat` output,
     **Reboot** and **Shutdown** buttons, admin password change, plus
     time & date (timezone + NTP sync), SSH enable/disable toggle, a service
