@@ -709,6 +709,15 @@
       </label>
       <p class="desc" style="margin-top:6px">A short branded splash plays before page 1 loads. An uploaded boot image (Power Options) takes priority when set.</p>
 
+      <div class="sub-head"><span class="sub-ico">🎨</span><b>Hide Page Elements</b></div>
+      <p class="desc" style="margin-top:8px">Inject custom CSS to hide parts of the loaded website — e.g. a top nav bar with “Sign in”. Applied to every page. Find selectors in your browser DevTools (inspect → copy selector) and end rules with <code>!important</code>.</p>
+      <label style="margin-top:6px;display:flex;gap:8px;align-items:center">
+        <input type="checkbox" id="k-page-css-enabled"> Enable custom CSS override
+      </label>
+      <div class="form-grid" style="margin-top:10px">
+        <div style="grid-column:1 / -1"><label>Custom CSS</label><textarea id="k-page-css" rows="4" spellcheck="false" placeholder="header { display: none !important; }&#10;nav[aria-label=&quot;primary&quot;] { display: none !important; }"></textarea></div>
+      </div>
+
       <div class="btn-row"><button class="btn primary" onclick="saveKiosk()">Save &amp; Restart Browser</button></div>
       <div id="k-msg" class="msg"></div>
     </div>
@@ -1045,6 +1054,8 @@ async function loadConfig() {
   $("#k-pages").value = pages.join("\n");
   $("#k-rotate-secs").value = cfg.kiosk?.rotate_seconds ?? (cfg.kiosk?.rotate_minutes != null ? Math.round(cfg.kiosk.rotate_minutes * 60) : 0);
   $("#k-splash").checked = cfg.kiosk?.splash_enabled !== false;
+  $("#k-page-css-enabled").checked = cfg.kiosk?.page_css_enabled !== false;
+  $("#k-page-css").value = cfg.kiosk?.page_css || "";
   $("#d-scale").value = cfg.display?.scale ?? 1.0;
   loadOutputs();
   renderPrinters();
@@ -1407,6 +1418,8 @@ async function saveKiosk() {
     pages,
     rotate_seconds: Number($("#k-rotate-secs").value) || 0,
     splash_enabled: $("#k-splash").checked,
+    page_css_enabled: $("#k-page-css-enabled").checked,
+    page_css: $("#k-page-css").value,
   };
   try {
     const r = await api("/api/config", { method: "PUT", body: JSON.stringify({ section: "kiosk", value }) });
