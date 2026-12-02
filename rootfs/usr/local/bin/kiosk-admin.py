@@ -170,6 +170,10 @@ SU_FILES = [
     ("rootfs/usr/local/share/kiosk/fonts/inter.woff2", "/usr/local/share/kiosk/fonts/inter.woff2"),
     ("rootfs/usr/local/share/kiosk/fonts/inter-tight.woff2", "/usr/local/share/kiosk/fonts/inter-tight.woff2"),
     ("rootfs/usr/local/bin/kiosk-admin.py", "/usr/local/bin/kiosk-admin.py"),
+    # kiosk-scheduler.py is the daemon that enforces display auto-off/on and
+    # auto-reboot. It must be listed here so the self-updater can deploy fixes
+    # to it; otherwise scheduled changes never reach a running device.
+    ("rootfs/usr/local/bin/kiosk-scheduler.py", "/usr/local/bin/kiosk-scheduler.py"),
 ]
 
 _SELFUPDATE = {
@@ -184,7 +188,8 @@ _SELFUPDATE = {
     "lock": threading.Lock(),
 }
 
-_GH_CACHE = {"tag": None, "body": None, "commits": None, "ts": 0.0}
+_GH_CACHE = {"tag": None, "body": None, "commits": None, "ts": 0.0,
+             "head": None, "head_ts": 0.0}
 # Timestamp of the most recent GitHub fetch failure (see _gh helpers below).
 # Stored in a dict so the helper functions can mutate it without `global`.
 # Failures are never cached, so this stays fresh only while checks keep failing
@@ -537,13 +542,22 @@ def github_commits(limit=12):
 
 
 def github_head():
-    """Short sha of HEAD on the update branch. Never raises -- offline -> ''."""
+    """Short sha of HEAD on the update branch. Cached ~2 min so repeated GUI
+    status polls don't burn GitHub's unauthenticated 60/hr rate limit (which
+    otherwise returns empty and reads as 'no updates'). Never raises -- offline
+    -> ''."""
+    now = time.time()
+    if _GH_CACHE["head_ts"] and now - _GH_CACHE["head_ts"] < 120:
+        return _GH_CACHE["head"] or ""
+    sha = ""
     try:
         req = urllib.request.Request(GITHUB_API + "/commits?per_page=1",
             headers=_gh_headers())
         data = json.load(_gh_oneshot(req))
         if data:
             sha = (data[0].get("sha") or "")[:7]
+            _GH_CACHE["head"] = sha
+            _GH_CACHE["head_ts"] = now
             # keep the cached commit list fresh: a new HEAD invalidates it so
             # commits_ahead() walks current history instead of a stale one
             _GH_CACHE["commits"] = None
@@ -740,8 +754,12 @@ def selfupdate_apply():
                                installed_version=target_ver or None,
                                installed_commit=latest_commit,
                                stage="Restarting services…")
-        _su_line(f"=== applied {len(applied)} file(s) \u2014 restarting kiosk-admin service \u2026")
+        _su_line(f"=== applied {len(applied)} file(s) \u2014 restarting kiosk services \u2026")
+        # Restart the admin panel first, then the scheduler daemon so it loads
+        # any new code. The scheduler re-reads config.json every tick, so schedule
+        # changes take effect within ~15s even without a restart.
         subprocess.call(["systemctl", "restart", "kiosk-admin"])
+        subprocess.call(["systemctl", "restart", "kiosk-scheduler"])
         _su_line("=== update complete ===")
     except Exception as e:  # noqa: BLE001
         _su_line(f"ERROR \u2014 previous versions retained: {e!r}")
