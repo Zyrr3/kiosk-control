@@ -96,9 +96,49 @@ TOKEN_TTL = 8 * 3600
 # with the value api_status reports, so self-update detection stays consistent)
 _DEFAULT_VERSION = "2.6.2"
 
-# token -> expiry (in-memory; fine for a single-host kiosk)
+def _sessions_path():
+    return "/etc/kiosk/sessions.json"
+
+def _load_sessions():
+    """Restore persisted session tokens on startup so a login survives a
+    kiosk-admin restart (e.g. after a self-update). Never raises -- a missing
+    or corrupt file just means everyone logs in again."""
+    global _TOKENS
+    now = time.time()
+    fresh = {}
+    try:
+        with open(_sessions_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            for tok, exp in data.items():
+                try:
+                    if float(exp) > now:
+                        fresh[tok] = float(exp)
+                except (TypeError, ValueError):
+                    continue
+    except (OSError, ValueError):
+        pass
+    _TOKENS.clear()
+    _TOKENS.update(fresh)
+
+def _save_sessions():
+    """Persist session tokens to disk so they survive a restart."""
+    try:
+        os.makedirs(os.path.dirname(_sessions_path()), exist_ok=True)
+        tmp = _sessions_path() + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_TOKENS, f)
+        os.replace(tmp, _sessions_path())
+    except OSError:
+        pass
+
+# token -> expiry. Persisted to /etc/kiosk/sessions.json so a login survives a
+# kiosk-admin restart (e.g. after a self-update); previously in-memory only.
 _TOKENS = {}
 _LOGIN_ATTEMPTS = []  # timestamps of failed logins (rate limit)
+_SESSION_LOCK = threading.Lock()
+
+_load_sessions()
 
 # ---------------------------------------------------------------------------
 # Background apt operations (Updates tab) — one at a time, streamed to a log
@@ -1342,10 +1382,11 @@ class Handler(BaseHTTPRequestHandler):
         tok = self._session_token()
         if not tok:
             return False
-        exp = _TOKENS.get(tok)
-        if exp is None or exp < time.time():
-            _TOKENS.pop(tok, None)
-            return False
+        with _SESSION_LOCK:
+            exp = _TOKENS.get(tok)
+            if exp is None or exp < time.time():
+                _TOKENS.pop(tok, None)
+                return False
         return True
 
     def log_message(self, fmt, *args):  # quieter access log
@@ -1482,7 +1523,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(401, {"error": "unauthorized"})
             if path == "/api/logout":
                 tok = self._session_token()
-                _TOKENS.pop(tok, None)
+                with _SESSION_LOCK:
+                    _TOKENS.pop(tok, None)
+                    _save_sessions()
                 return self._json(200, {"ok": True})
             if path == "/api/config":
                 return self.api_put_config()
@@ -1605,7 +1648,9 @@ class Handler(BaseHTTPRequestHandler):
         cfg = load_config()
         if check_password(cfg, pw):
             tok = secrets.token_hex(32)
-            _TOKENS[tok] = now + TOKEN_TTL
+            with _SESSION_LOCK:
+                _TOKENS[tok] = now + TOKEN_TTL
+                _save_sessions()
             # token is returned in the body too so clients whose browsers
             # block cookies can still authenticate via X-Kiosk-Token header
             return self._json(200, {"ok": True, "token": tok},
