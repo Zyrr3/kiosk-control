@@ -1505,7 +1505,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/updates/install":
                 return self._start_apt(
                     "upgrade",
-                    ["DEBIAN_FRONTEND=noninteractive", "env",
+                    # env must be cmd[0] so it runs and sets the var for bash;
+                    # previously the env-assignment string was cmd[0], so subprocess
+                    # tried to execute a program named "DEBIAN_FRONTEND=noninteractive"
+                    # -> FileNotFoundError, and every install failed.
+                    ["env", "DEBIAN_FRONTEND=noninteractive",
                      "bash", "-c",
                      "export DEBIAN_FRONTEND=noninteractive;"
                      " apt-get upgrade -y"])
