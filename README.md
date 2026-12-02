@@ -28,7 +28,10 @@ Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed
   cooldown). Screen blanking and DPMS are disabled.
 - **Web admin panel** (`http://<host>:8080`) — single-file vanilla-JS UI,
   password login (PBKDF2-SHA256 hash stored in config), token-cookie sessions:
-  - *Kiosk* tab: target URL + extra Chromium flags, one-click restart.
+  - *Kiosk* tab: target URL (home page) + extra Chromium flags, one-click
+    restart, and an **idle timeout** — after N seconds of no touch/mouse/
+    keyboard activity the browser returns to the home page (a stdlib input-idle
+    detector owns the lifecycle and self-heals on crash). Set 0 to disable.
   - *Display* tab: **multi-monitor** — one card per connected output (enable,
     resolution, refresh rate, rotation, auto or explicit position) plus global
     scale; applied live via `xrandr` and persisted to `/etc/kiosk/config.json`

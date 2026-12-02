@@ -741,6 +741,12 @@
         <div><label>Swap every N seconds (0 = off)</label><input type="number" id="k-rotate-secs" min="0" max="86400" step="1"></div>
       </div>
 
+      <div class="sub-head"><span class="sub-ico">&#9200;</span><b>Idle Return to Home</b></div>
+      <p class="desc" style="margin-top:8px">After this many seconds with no touch, mouse or keyboard activity, the browser returns to the Website URL above. Set 0 to disable (page rotation keeps running). The launcher reloads the home page on a timer so it self-heals if the browser ever leaves it.</p>
+      <div class="form-grid" style="margin-top:8px">
+        <div style="grid-column:1 / -1"><label>Return to home after N seconds of inactivity (0 = off)</label><input type="number" id="k-idle-secs" min="0" max="86400" step="1"></div>
+      </div>
+
       <label style="margin-top:14px;display:flex;gap:8px;align-items:center">
         <input type="checkbox" id="k-splash" checked> Show splash screen at startup
       </label>
@@ -1100,6 +1106,8 @@ async function loadConfig() {
   $("#k-flags").value = (cfg.kiosk?.browser_flags || []).join("\n");
   $("#k-pages").value = pages.join("\n");
   $("#k-rotate-secs").value = cfg.kiosk?.rotate_seconds ?? (cfg.kiosk?.rotate_minutes != null ? Math.round(cfg.kiosk.rotate_minutes * 60) : 0);
+  const _idle = cfg.kiosk?.idle_timeout;
+  $("#k-idle-secs").value = typeof _idle === "number" ? Math.round(_idle) : (parseInt(_idle, 10) || 0);
   $("#k-splash").checked = cfg.kiosk?.splash_enabled !== false;
   $("#k-page-css-enabled").checked = cfg.kiosk?.page_css_enabled !== false;
   $("#k-page-css").value = cfg.kiosk?.page_css || "";
@@ -1496,6 +1504,7 @@ async function saveKiosk() {
     browser_flags: $("#k-flags").value.split("\n").map(s => s.trim()).filter(Boolean),
     pages,
     rotate_seconds: Number($("#k-rotate-secs").value) || 0,
+    idle_timeout: Number($("#k-idle-secs").value) || 0,
     splash_enabled: $("#k-splash").checked,
     page_css_enabled: $("#k-page-css-enabled").checked,
     page_css: $("#k-page-css").value,

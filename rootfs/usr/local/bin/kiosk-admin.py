@@ -1856,6 +1856,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(400, {"error": "kiosk.rotate_seconds must be a number"})
             if not (0 <= rs <= 86400):
                 return self._json(400, {"error": "rotate_seconds must be 0..86400"})
+            # idle_timeout: seconds of no input before the browser returns to the
+            # home page. 0 disables it (behaves exactly as before). The kiosk
+            # launcher runs a stdlib-only input-idle detector for this.
+            try:
+                it = int(merged.get("idle_timeout", 0) or 0)
+            except (TypeError, ValueError):
+                return self._json(400, {"error": "kiosk.idle_timeout must be a whole number"})
+            if not (0 <= it <= 86400):
+                return self._json(400, {"error": "idle_timeout must be 0..86400"})
+            merged["idle_timeout"] = it
             if "enabled" in merged and not isinstance(merged["enabled"], bool):
                 return self._json(400, {"error": "kiosk.enabled must be true/false"})
         elif section == "display":
