@@ -183,6 +183,14 @@
   .dot.on { background: var(--success); box-shadow: 0 0 0 3px rgba(22,163,106,.18); }
   .dot.off { background: var(--danger); box-shadow: 0 0 0 3px rgba(229,72,77,.15); }
   .dot.start { background: var(--warn); box-shadow: 0 0 0 3px rgba(255,194,77,.22); }
+  /* service status bar — same progress-bar language as the other cards */
+  .svc-bar { flex: none; width: 60px; height: 6px; border-radius: 3px; background: var(--elevated);
+             overflow: hidden; margin-left: auto; }
+  .svc-bar i { display: block; height: 100%; transition: width .6s ease, background .6s ease; }
+  /* section divider between service groups */
+  .svc-group-head { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; font-size: 10px;
+                    letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .svc-group-head::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 
   /* btop-style process table — value with a proportional bar behind it */
   .proc-head, .proc-row { display: grid; grid-template-columns: 52px 78px minmax(0,1fr) 96px 96px; gap: 10px; align-items: center; font-size: 12.5px; }
@@ -1944,20 +1952,35 @@ async function loadStatus() {
   // services card — with on/off switches
   const svcEl = $("#svc-list");
   if (s.services) {
-    let html = "";
-    // Status-only: dot color conveys state — green running, red stopped, amber starting. No labels.
-    for (const [name, state] of Object.entries(s.services)) {
-      const ok = state === "active";
-      html += `<div class="svc-row"><span class="dot ${ok ? "on" : "off"}"></span><span>${name}</span></div>`;
-    }
     const bEnabled = s.browser_enabled !== false;
-    const crOk = bEnabled && !!s.browser_running;
-    const crStart = bEnabled && !s.browser_running; // launching, not yet up
-    html += `<div class="svc-row"><span class="dot ${crOk ? "on" : (crStart ? "start" : "off")}"></span><span>chromium browser</span></div>`;
-    html += `<div class="svc-row"><span class="dot ${s.vnc_active ? "on" : "off"}"></span><span>vnc viewer</span></div>`;
-    const vd = $("#vnc-direct");
-    if (vd) { vd.textContent = vncUrl(); vd.href = vncUrl(); }
-    if (s.display_power) html += `<div class="svc-row"><span class="dot ${s.display_power === "on" ? "on" : "off"}"></span><span>display</span></div>`;
+    // Flat list of [name, dotClass] in display order.
+    const rows = [];
+    for (const [name, state] of Object.entries(s.services))
+      rows.push([name, state === "active" ? "on" : "off"]);
+    rows.push(["chromium browser", bEnabled && s.browser_running ? "on" : (bEnabled && !s.browser_running ? "start" : "off")]);
+    rows.push(["vnc viewer", s.vnc_active ? "on" : "off"]);
+    if (s.display_power) rows.push(["display", s.display_power === "on" ? "on" : "off"]);
+
+    // Group into logical sections so the list reads as structure, not a blob.
+    const order = ["System", "Kiosk", "Remote", "Other"];
+    const groups = {};
+    const colorVar = { on: "--success", off: "--danger", start: "--warn" };
+    for (const [name, dot] of rows) {
+      const n = name.toLowerCase();
+      let g = "Other";
+      if (/ssh|cups|lightdm|systemd|network|dbus|cron/.test(n)) g = "System";
+      else if (/kiosk|chromium|browser/.test(n)) g = "Kiosk";
+      else if (/vnc|x11|display|remote/.test(n)) g = "Remote";
+      (groups[g] = groups[g] || []).push([name, dot]);
+    }
+    let html = "";
+    for (const g of order.filter(x => groups[x])) {
+      html += `<div class="svc-group-head">${g}</div>`;
+      for (const [name, dot] of groups[g]) {
+        html += `<div class="svc-row"><span class="dot ${dot}"></span><span>${name}</span>` +
+          `<span class="svc-bar"><i style="background:var(${colorVar[dot]});width:${dot === "off" ? "34" : "100"}%"></i></span></div>`;
+      }
+    }
     svcEl.innerHTML = html;
 
     // summary footer: how many services are up vs down
