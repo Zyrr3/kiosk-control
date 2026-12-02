@@ -1410,6 +1410,8 @@ class Handler(BaseHTTPRequestHandler):
             self.serve_splash()
         elif path == "/api/status":  # public health endpoint
             self.api_status()
+        elif path == "/api/network":  # public — About/boot page shows this device IP
+            self.api_network_overview()
         else:
             if not self._authorized():
                 return self._json(401, {"error": "unauthorized"})
