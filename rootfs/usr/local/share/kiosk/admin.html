@@ -618,16 +618,6 @@
 
   <!-- ============ DASHBOARD VIEW (status + power + live monitor, one page) ============ -->
   <section id="view-dashboard" class="view active">
-    <!-- header bar: host + big CPU/MEM numbers -->
-    <div class="bt-topbar">
-      <span class="bt-host"><b>KIOSK</b><span class="live-dot" title="live monitor"></span><span id="host-pill2" class="pill"></span></span>
-      <span class="bt-big">CPU<b><span id="cpu-total">—</span>%</b></span>
-      <span class="bt-big">MEM<b><span id="mem-pct">—</span>%</b></span>
-      <span class="bt-big">DISK<b><span id="disk-pct">—</span>%</b></span>
-      <span class="bt-item">Uptime<b id="st-uptime">—</b></span>
-      <span class="bt-item">Load<b id="st-load">—</b></span>
-    </div>
-
     <div class="dash-grid">
       <article class="card">
         <div class="cpu-head"><span class="cpu-ico">&#9881;</span><div class="cpu-tt"><b>Services</b><small id="svc-sub">&mdash;</small></div>
@@ -650,6 +640,7 @@
         <div class="pw-rows">
           <div class="pw-row"><span>Model</span><b id="pw-model">&mdash;</b></div>
           <div class="pw-row"><span>OS</span><b id="pw-os">&mdash;</b></div>
+          <div class="pw-row"><span>Uptime</span><b id="st-uptime">&mdash;</b></div>
         </div>
         <div id="pw-msg" class="msg"></div>
       </article>
@@ -1819,7 +1810,7 @@ async function loadStatus() {
   $("#st-uptime").textContent = upTxt;
   if (m.loadavg) {
     const lt = `${m.loadavg.l1} ${m.loadavg.l5} ${m.loadavg.l15}`;
-    $("#st-load").textContent = lt;
+    const sl = $("#st-load"); if (sl) sl.textContent = lt;
     const pl = $("#proc-load"); if (pl) pl.textContent = lt;
   }
 
@@ -1828,7 +1819,7 @@ async function loadStatus() {
   const cpuTotalRaw = m.cpu?.total_pct;
   const cpuTotal = cpuTotalRaw == null ? null : Math.max(0, Math.min(100, cpuTotalRaw));
   if (cpuTotal != null) {
-    $("#cpu-total").textContent = cpuTotal;
+    const ct = $("#cpu-total"); if (ct) ct.textContent = cpuTotal;
     const t2 = $("#cpu-total2"); if (t2) t2.textContent = cpuTotal + "%";
     const bf = $("#cpu-bar-fill"); if (bf) bf.style.width = Math.min(cpuTotal, 100) + "%";
     cpuHistory.push(cpuTotal);
@@ -1860,7 +1851,7 @@ async function loadStatus() {
   if (mem && mem.total) {
     const pct = pctOf(mem.used, mem.total);
     $("#st-mem").textContent = fmtBytes(mem.used);
-    $("#mem-pct").textContent = pct;
+    const mp = $("#mem-pct"); if (mp) mp.textContent = pct;
     $("#mem-text").textContent = fmtBytes(mem.total);
     memUsedHist.push(mem.used);
     memCachedHist.push(mem.cached || 0);
