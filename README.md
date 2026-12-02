@@ -1,16 +1,18 @@
-# Raspberry Pi Kiosk Distro
+# Kiosk Control — Debian Kiosk Installer for Raspberry Pi
 
-A superlightweight Debian 12 (bookworm) arm64 distro for Raspberry Pi 3/4 that
-boots straight into a fullscreen Chromium browser showing one website — no
-desktop, no shell to escape to. A password-protected web admin panel on port
-**8080** configures everything: kiosk URL, multi-monitor display settings
-(per-output resolution / rotation / refresh / position), network printers
-(CUPS/IPP), an in-browser **web terminal**, reboot/shutdown controls,
-**live remote screen view (noVNC) + screenshots**, one-click **system updates**
-with live log, time/date & NTP management, SSH toggle, service log viewer,
-config backup/restore, device rename (set the host name so the Pi is findable
-on the network via SMB/mDNS) — and live system status showing the real OS
-version.
+Turn any **Debian 12 (bookworm)** system — a Raspberry Pi 3/4 (arm64) or an x86-64
+machine — into a dedicated kiosk that boots straight into a fullscreen Chromium
+browser showing one website, with no desktop or shell to escape to. This repo
+ships the installer and admin panel; it is not an operating system of its own.
+
+A password-protected web admin panel on port **8080** configures everything:
+kiosk URL, multi-monitor display settings (per-output resolution / rotation /
+refresh / position), network printers (CUPS/IPP), an in-browser **web terminal**,
+reboot/shutdown controls, **live remote screen view (noVNC) + screenshots**,
+one-click **system updates** with live log, time/date & NTP management, SSH
+toggle, service log viewer, config backup/restore, device rename (set the host
+name so the Pi is findable on the network via SMB/mDNS) — and live system status
+showing the real OS version.
 
 The panel uses a **left-sidebar** navigation: a Dashboard plus settings panels
 (Kiosk, Display, Power, Time, Security, Network, Printers, Remote, Terminal,
@@ -77,7 +79,7 @@ Kiosk/
 │   ├── etc/lightdm/lightdm.conf.d/10-kiosk.conf
 │   ├── usr/share/xsessions/kiosk.desktop
 │   └── usr/local/bin/{kiosk-admin.py,kiosk-session.sh,kiosk-launch.sh,kiosk-vnc.sh}
-├── rootfs/usr/local/share/kiosk/{admin.html,demo.html}
+├── rootfs/usr/local/share/kiosk/{admin.html,about.html,demo.html}
 ├── tools/smoke_test.py          # 37-check E2E test (auth/config/outputs/WS terminal/printers/updates/noVNC/screenshot)
 ├── tools/guest_probe.py         # run shell commands inside the live guest via the admin WS terminal
 └── out/                         # build artifacts: rootfs/, kiosk.img, logs
@@ -86,15 +88,17 @@ Kiosk/
 ## Prerequisites (host)
 
 Windows with **WSL2** + an Ubuntu-24.04 distro (`wsl -d Ubuntu-24.04`), and in
-that distro: `debootstrap qemu-system-arm qemu-user-static binfmt-support
-dosfstools e2fsprogs rsync curl`. The build script installs
-`raspberry-pi-firmware` automatically if missing.
+that distro: `debootstrap qemu-system-aarch64 qemu-user-static binfmt-support
+dosfstools e2fsprogs rsync curl`. The build script fetches the Raspberry Pi
+boot files (kernel8.img, bootcode.bin, start.elf) from the official firmware
+repo when `/usr/lib/raspberrypi/firmware` is missing — Debian ships no such apt
+package.
 
 ## Build & run
 
 ```bash
 make build     # debootstrap arm64 rootfs, install chromium/lightdm/cups/ssh  (~5-10 min)
-make image     # assemble out/kiosk.img (3 GB raw SD image)
+make image     # assemble out/kiosk.img (4 GB raw SD image)
 make run       # boot in QEMU (TCG emulation, ~2 min) — GTK window appears on Windows; serial: telnet localhost 4555
 ```
 
@@ -107,7 +111,7 @@ for testing.
 
 ## Install onto an existing Debian system (RPi OS or x86-64)
 
-Prefer a normal distro over a custom image? `install-kiosk.sh` applies the
+Prefer a plain Debian install over our QEMU test image? `install-kiosk.sh` applies the
 exact same kiosk stack to any **Debian 12** installation — Raspberry Pi OS
 (arm64) or a regular x86-64 machine. Verified end-to-end on a fresh bookworm
 system.
