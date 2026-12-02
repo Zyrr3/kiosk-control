@@ -83,7 +83,7 @@
       plus optional screen sharing over noVNC. It runs unattended, on a display, with nothing else reachable.
     </p>
     <div class="version-row">
-      <span class="pill" id="abt-version">Version 2.6.1</span>
+      <span class="pill" id="abt-version">Version 2.6.2</span>
       <span class="meta">Made by <b>Daniel Bergstedt</b></span>
     </div>
   </section>
@@ -104,6 +104,7 @@
   <section class="card">
     <h3><span class="ico">&#128229;</span>Changelog — current release</h3>
     <ul class="changelog" id="abt-changelog">
+      <li><span class="tag-new">v2.6.2</span><span>Updates tab redesigned: the Kiosk Software self-update is now a checklist wizard (one row per pending commit, with Pending/Downloading/Verifying/Installed states and live mini progress bars), and System Updates sits in its own clean card.</span></li>
       <li><span class="tag-new">v2.6.1</span><span>Installer now shows a single live progress bar for downloads and installs instead of stacked lines, so stalls are visible; dashboard drops the redundant uptime row from the Kiosk card, keeping it only in the top metrics bar.</span></li>
       <li><span class="tag-new">v2.6.0</span><span>Boot now lands on the About page, showing this kiosk's IP address and a link to the admin panel, so a fresh install is easy to find and configure before setting your page.</span></li>
       <li><span class="tag-new">v2.5.0</span><span>Restored a known default admin password (<code>kiosk</code>) so installs never lock you out — the installer no longer generates an unrecordable random credential.</span></li>
@@ -122,11 +123,11 @@
   </section>
 </main>
 <footer>
-  &COPY; <span id="abt-year"></span> Daniel Bergstedt &middot; KIOSK Control <span id="abt-foot-ver">2.6.1</span>
+  &COPY; <span id="abt-year"></span> Daniel Bergstedt &middot; KIOSK Control <span id="abt-foot-ver">2.6.2</span>
 </footer>
 <script>
   (function () {
-    var v = "2.6.1";
+    var v = "2.6.2";
     // If the network wasn't up when /about rendered server-side, fill in the
     // IPv4 + admin link once it is (retry after a short delay).
     function fillKioskIp() {
