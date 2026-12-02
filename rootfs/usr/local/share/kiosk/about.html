@@ -5,117 +5,143 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>About — KIOSK Control</title>
 <style>
+  /* Matches the admin panel design system (see admin.html). */
+  @font-face { font-family: "Inter"; src: url("/fonts/inter.woff2") format("woff2"); font-weight: 400 900; font-style: normal; font-display: swap; }
+  @font-face { font-family: "Inter Tight"; src: url("/fonts/inter-tight.woff2") format("woff2"); font-weight: 400 900; font-style: normal; font-display: swap; }
   :root {
-    --bg: #0a101d; --panel: rgba(255,255,255,.045); --line: rgba(255,255,255,.10);
-    --blue: #4d8dff; --blue-soft: #7fb0ff; --green: #6fe3a5; --text: #eaf1ff; --muted: #93a5c9;
+    --bg: #0a0e1a; --card: #101625; --elevated: #171f33;
+    --text: #e8ecf7; --muted: #8b94ad; --border: #232c44; --input-border: #2a3552;
+    --primary: #4f8bff; --accent-ii: #22d3ee; --danger: #ff7b81; --success: #3ecf8e; --warn: #ffc24d;
+    --grad: linear-gradient(90deg, #4f8bff 0%, #22d3ee 60%, #a78bfa 100%);
+    --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
+    --font-head: "Inter Tight", "Inter", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.6 system-ui, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
-  header { display: flex; flex-direction: column; align-items: center; gap: 8px;
-    padding: 40px 24px 26px; border-bottom: 1px solid var(--line); text-align: center; }
-  .wordmark { font-size: 30px; font-weight: 800; letter-spacing: .28em;
-    background: linear-gradient(120deg, #eaf1ff 20%, var(--blue-soft) 60%, var(--blue));
-    -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .tag { color: var(--muted); font-size: 12.5px; letter-spacing: .2em; text-transform: uppercase; font-weight: 600; }
-  main { max-width: 980px; margin: 0 auto; padding: 28px 24px 60px; display: flex; flex-direction: column; gap: 18px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px 24px; }
-  .card h3 { margin: 0 0 14px; font-size: 12px; letter-spacing: .16em; text-transform: uppercase;
-    color: var(--blue-soft); font-weight: 700; display: flex; align-items: center; gap: 9px; }
-  .card h3 .ico { font-size: 15px; opacity: .9; }
-  p.lead { color: #cdd8ee; font-size: 15.5px; margin: 0; }
-  .version-row { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-top: 6px; }
-  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px;
-    background: rgba(77,141,255,.12); border: 1px solid rgba(77,141,255,.4);
-    color: var(--blue-soft); font-weight: 700; font-size: 14px; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--bg); color: var(--text);
+    font: 15px/1.6 var(--font-body); -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; min-height: 100%; }
+  a { color: var(--primary); }
+  .wrap { flex: 1; max-width: 960px; width: 100%; margin: 0 auto; padding: 32px 24px 56px; }
+
+  header.head { text-align: center; padding: 22px 24px 30px; }
+  .brand { display: inline-flex; align-items: center; gap: 14px; justify-content: center; }
+  .brand .mark { font-family: var(--font-head); font-size: 30px; font-weight: 800; letter-spacing: .02em; line-height: 1;
+    background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px rgba(79,139,255,.18); }
+  .tagline { color: var(--muted); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; margin-top: 12px; }
+
+  main { display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 22px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 18px 44px -26px rgba(0,0,0,.7); }
+  .card.hero { border-color: rgba(79,139,255,.35); background: linear-gradient(180deg, rgba(79,139,255,.08), var(--card)); }
+  .sec-head { display: flex; align-items: center; gap: 11px; margin: 0 0 16px; }
+  .sec-head .ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; flex: none;
+    background: var(--elevated); border: 1px solid var(--border); color: #7fb4ff; }
+  .sec-head h2 { font-family: var(--font-head); font-size: 15px; font-weight: 700; margin: 0; letter-spacing: .01em; }
+  .sec-head .tag { margin-left: auto; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; color: var(--muted);
+    padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--elevated); white-space: nowrap; }
+
+  p.lead { color: #cdd8ee; font-size: 15px; margin: 0; }
+
+  .ip-row { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; margin: 4px 0 16px; }
+  .ip-label { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
+  .ip-value { font-family: var(--font-head); font-size: 34px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -.01em; word-break: break-all; }
+  .btn-admin { display: inline-flex; align-items: center; gap: 8px; padding: 11px 22px; border-radius: 999px; background: var(--grad); color: #06101f;
+    font-weight: 700; font-size: 15px; text-decoration: none; border: none; box-shadow: 0 10px 24px -10px rgba(79,139,255,.7); }
+  .btn-admin:hover { filter: brightness(1.06); }
+  .note { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
+
+  .version-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px; background: rgba(79,139,255,.12);
+    border: 1px solid rgba(79,139,255,.4); color: #7fb4ff; font-weight: 700; font-size: 13.5px; }
   .meta { color: var(--muted); font-size: 13.5px; }
-  .stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 12px; margin: 0; padding: 0; list-style: none; }
-  .stack li { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px;
-    background: rgba(255,255,255,.03); border: 1px solid var(--line); border-radius: 10px; }
-  .stack li b { font-size: 14px; color: var(--text); }
-  .stack li span { font-size: 12.5px; color: var(--muted); }
-  .changelog { padding: 0; list-style: none; margin: 0; }
-  .changelog li { display: flex; gap: 12px; padding: 10px 0;
-    border-bottom: 1px dashed rgba(255,255,255,.07); font-size: 14px; }
+  .meta b { color: var(--text); font-weight: 600; }
+  code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; background: var(--elevated); padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: #cfe3ff; }
+
+  .stack { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+  .stack li { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; background: var(--elevated);
+    border: 1px solid var(--border); border-radius: 12px; }
+  .stack li b { font-size: 13.5px; color: #fff; font-weight: 600; }
+  .stack li span { font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+  .changelog { margin: 0; padding: 0; list-style: none; }
+  .changelog li { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 13.5px; align-items: baseline; }
   .changelog li:last-child { border-bottom: none; }
-  .changelog .tag-new { color: var(--green); font-weight: 700; font-size: 12px;
-    letter-spacing: .08em; min-width: 64px; padding-top: 2px; }
-  .connect-card { border-color: rgba(77,141,255,.35); }
-  .ip-row { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
-    margin: 6px 0 14px; }
-  .ip-label { color: var(--muted); font-size: 12.5px; font-weight: 700;
-    text-transform: uppercase; letter-spacing: .1em; }
-  .ip-value { font-size: 32px; font-weight: 800; color: var(--text);
-    font-variant-numeric: tabular-nums; letter-spacing: .01em; word-break: break-all; }
-  .admin-link { display: inline-flex; align-items: center; gap: 6px; padding: 10px 20px;
-    border-radius: 10px; background: rgba(77,141,255,.14); border: 1px solid rgba(77,141,255,.45);
-    color: var(--blue-soft); font-weight: 700; font-size: 15px; text-decoration: none; }
-  .admin-link:hover { background: rgba(77,141,255,.26); }
-  footer { padding: 20px 24px 32px; text-align: center; color: var(--muted);
-    font-size: 12.5px; border-top: 1px solid var(--line); }
+  .changelog .tag-new { flex: none; width: 64px; color: var(--success); font-weight: 700; font-size: 12px; font-family: var(--font-head); letter-spacing: .02em; }
+  .changelog .body { color: #cdd8ee; line-height: 1.5; }
+
+  .links .meta { color: var(--muted); font-size: 13.5px; }
+  .links a { text-decoration: none; font-weight: 600; }
+  .links a:hover { text-decoration: underline; }
+
+  footer { padding: 24px 24px 8px; text-align: center; color: var(--muted); font-size: 12.5px; border-top: 1px solid var(--border); margin-top: 26px; }
+  footer b { color: var(--text); font-weight: 600; }
+
+  @media (max-width: 640px) {
+    .ip-value { font-size: 28px; }
+    .stack { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <div class="wordmark">KIOSK<small style="display:block;font-size:11px;letter-spacing:.2em;color:var(--muted);font-weight:600;-webkit-text-fill-color:initial;">ABOUT THIS SOFTWARE</small></div>
-  <div class="tag">Locked-down kiosk system for Raspberry Pi</div>
+<header class="head">
+  <div class="brand">
+    <span class="mark">KIOSK&nbsp;CONTROL</span><span class="dot"></span>
+  </div>
+  <div class="tagline">Locked-down kiosk system for the Raspberry Pi</div>
 </header>
+<div class="wrap">
 <main>
-  <section class="card connect-card">
-    <h3><span class="ico">&#128246;</span>Connect &amp; configure</h3>
+  <section class="card hero">
+    <div class="sec-head"><span class="ico">&#128246;</span><h2>Connect &amp; configure</h2></div>
     <div class="ip-row">
       <span class="ip-label">This kiosk's address</span>
       <span class="ip-value" id="kiosk-ip">__KIOSK_IP__</span>
     </div>
-    <a class="admin-link" id="kiosk-admin-link" href="__KIOSK_ADMIN_URL__" target="_blank" rel="noopener noreferrer">Open the admin panel &rarr;</a>
-    <p class="meta note">
-      Open that address in another browser on the same network to reach the
-      control panel and set your kiosk's page.
-    </p>
+    <a class="btn-admin" id="kiosk-admin-link" href="__KIOSK_ADMIN_URL__" target="_blank" rel="noopener noreferrer">Open the admin panel &rarr;</a>
+    <p class="note">Open that address in another browser on the same network to reach the control panel and set your kiosk's page.</p>
   </section>
+
   <section class="card">
-    <h3><span class="ico">&#128421;&#65039;</span>What is this?</h3>
+    <div class="sec-head"><span class="ico">&#128421;&#65039;</span><h2>What is this?</h2></div>
     <p class="lead">
-      KIOSK Control is a purpose-built, single-purpose appliance image for the Raspberry Pi. On boot
-      it logs in automatically, launches Chromium in fullscreen kiosk mode on top of a lightweight
-      Openbox desktop, and serves a password-protected web panel for monitoring and administration —
-      plus optional screen sharing over noVNC. It runs unattended, on a display, with nothing else reachable.
+      KIOSK Control turns a Raspberry Pi into a single-purpose display. On boot it signs in automatically, opens Chromium fullscreen over a lightweight Openbox desktop, and runs a password-protected web panel for monitoring and optional noVNC screen sharing — with nothing else reachable on the screen. It is built to run unattended, all day, on a display you point at a wall.
     </p>
     <div class="version-row">
       <span class="pill" id="abt-version">Version 2.6.2</span>
       <span class="meta">Made by <b>Daniel Bergstedt</b></span>
     </div>
   </section>
+
   <section class="card">
-    <h3><span class="ico">&#128736;</span>Technology &amp; components</h3>
+    <div class="sec-head"><span class="ico">&#128736;</span><h2>Technology &amp; components</h2></div>
     <ul class="stack">
       <li><b>Raspberry Pi OS / Debian</b><span>The base operating system.</span></li>
-      <li><b>Chromium</b><span>Fullscreen kiosk browser (the displayed content).</span></li>
+      <li><b>Chromium</b><span>Fullscreen kiosk browser that shows your content.</span></li>
       <li><b>Openbox + Xorg</b><span>Lightweight window manager and display server.</span></li>
-      <li><b>LightDM</b><span>Automatic login to the kiosk-auto session.</span></li>
+      <li><b>LightDM</b><span>Automatic login to the <code>kiosk-auto</code> session.</span></li>
       <li><b>x11vnc + websockify</b><span>Optional live screen sharing (noVNC).</span></li>
-      <li><b>CUPS</b><span>Printing support for network and USB printers.</span></li>
-      <li><b>NetworkManager</b><span>Wi-Fi and wired network management.</span></li>
+      <li><b>CUPS</b><span>Printing over network or USB printers.</span></li>
+      <li><b>NetworkManager</b><span>Wi-Fi and wired connections.</span></li>
+      <li><b>Python 3 (stdlib)</b><span>The admin web server — no extra dependencies.</span></li>
+    </ul>
+  </section>
 
-      <li><b>Python 3 (stdlib)</b><span>The admin web server — zero extra dependencies.</span></li>
-    </ul>
-  </section>
   <section class="card">
-    <h3><span class="ico">&#128229;</span>Changelog — current release</h3>
+    <div class="sec-head"><span class="ico">&#128229;</span><h2>Changelog &mdash; current release</h2><span class="tag">what's new</span></div>
     <ul class="changelog" id="abt-changelog">
-      <li><span class="tag-new">v2.6.2</span><span>Updates tab redesigned: the Kiosk Software self-update is now a checklist wizard (one row per pending commit, with Pending/Downloading/Verifying/Installed states and live mini progress bars), and System Updates sits in its own clean card.</span></li>
-      <li><span class="tag-new">v2.6.1</span><span>Installer now shows a single live progress bar for downloads and installs instead of stacked lines, so stalls are visible; dashboard drops the redundant uptime row from the Kiosk card, keeping it only in the top metrics bar.</span></li>
-      <li><span class="tag-new">v2.6.0</span><span>Boot now lands on the About page, showing this kiosk's IP address and a link to the admin panel, so a fresh install is easy to find and configure before setting your page.</span></li>
-      <li><span class="tag-new">v2.5.0</span><span>Restored a known default admin password (<code>kiosk</code>) so installs never lock you out — the installer no longer generates an unrecordable random credential.</span></li>
-      <li><span class="tag-new">v2.5.0</span><span>About and Demo are separate pages; About lists the software, live version, components, changelog and source link.</span></li>
-      <li><span class="tag-new">v2.5.0</span><span>Dashboard labels (Processor, Disk I/O) now wrap instead of being cut off, so long values stay readable.</span></li>
-      <li><span class="tag-new">v2.5.0</span><span>Dedicated <code>kiosk-auto</code> autologin user and always-on display (no blanking) by default.</span></li>
-      <li><span class="tag-new">v2.5.0</span><span>Plymouth removed — boot uses the standard Raspberry Pi startup with no splash, avoiding boot panics.</span></li>
+      <li><span class="tag-new">v2.6.2</span><span class="body">Updates tab redesigned: the Kiosk Software self-update is now a checklist wizard (one row per pending commit with Pending/Downloading/Verifying/Installed states and live mini progress bars); System Updates sits in its own clean card.</span></li>
+      <li><span class="tag-new">v2.6.1</span><span class="body">Installer shows a single live progress bar for downloads and installs so stalls are visible; dashboard drops the redundant uptime row from the Kiosk card.</span></li>
+      <li><span class="tag-new">v2.6.0</span><span class="body">Boot now lands on this About page, showing the kiosk's IP and a link to the admin panel, so a fresh install is easy to find and configure before setting your page.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span class="body">Restored a known default admin password (<code>kiosk</code>) so installs never lock you out; installer no longer generates an unrecordable random credential.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span class="body">Dedicated <code>kiosk-auto</code> autologin user and always-on display (no blanking) by default.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span class="body">Plymouth removed — boot uses the standard Raspberry Pi startup with no splash, avoiding boot panics.</span></li>
+      <li><span class="tag-new">v2.5.0</span><span class="body">About and Demo are separate pages; About lists the software, live version, components, changelog and source link.</span></li>
     </ul>
   </section>
-  <section class="card">
-    <h3><span class="ico">&#128279;</span>Links</h3>
+
+  <section class="card links">
+    <div class="sec-head"><span class="ico">&#128279;</span><h2>Links</h2></div>
     <div class="meta">
       Source repository: <a href="https://github.com/Zyrr3/kiosk-control" target="_blank" rel="noopener noreferrer">github.com/Zyrr3/kiosk-control</a><br>
       Admin panel runs on <code>:8080</code> &middot; demo at <code>/demo</code> &middot; this page at <code>/about</code>
@@ -123,8 +149,9 @@
   </section>
 </main>
 <footer>
-  &COPY; <span id="abt-year"></span> Daniel Bergstedt &middot; KIOSK Control <span id="abt-foot-ver">2.6.2</span> &middot; Licensed under GNU GPL v3
+  &COPY; <span id="abt-year"></span> <b>Daniel Bergstedt</b> &middot; KIOSK Control <span id="abt-foot-ver">2.6.2</span> &middot; Licensed under GNU GPL v3
 </footer>
+</div>
 <script>
   (function () {
     var v = "2.6.2";

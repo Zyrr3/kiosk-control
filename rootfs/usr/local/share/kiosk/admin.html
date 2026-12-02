@@ -751,7 +751,14 @@
       <label style="margin-top:14px;display:flex;gap:8px;align-items:center">
         <input type="checkbox" id="k-splash" checked> Show splash screen at startup
       </label>
-      <p class="desc" style="margin-top:6px">A short branded splash plays before page 1 loads. An uploaded boot image (Power Options) takes priority when set.</p>
+      <p class="desc" style="margin-top:6px">A short branded splash plays before page 1 loads. An uploaded boot image takes priority when set.</p>
+
+      <label style="margin-top:14px">Boot splash image (shown while the browser starts)</label>
+      <div class="btn-row" style="margin-top:8px">
+        <span class="filepick"><input type="file" id="bi-file" accept="image/png,image/jpeg"><label for="bi-file" class="fp-btn"><svg class="fp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><circle cx="12" cy="15" r="2"/></svg> Choose Image</label><span class="fp-name" id="bi-fname"></span></span>
+        <button class="btn secondary" onclick="uploadBootImage()">Upload Boot Image</button>
+      </div>
+      <img id="bi-preview" class="shot-img" hidden alt="boot image preview">
 
       <div class="sub-head"><span class="sub-ico">🎨</span><b>Hide Page Elements</b></div>
       <p class="desc" style="margin-top:8px">Inject custom CSS to hide parts of the loaded website — e.g. a top nav bar with “Sign in”. Applied to every page. Find selectors in your browser DevTools (inspect → copy selector) and end rules with <code>!important</code>.</p>
@@ -807,13 +814,6 @@
 
       <label style="margin-top:14px">Automatic reboot (daily, HH:MM — empty = disabled)</label>
       <input type="time" id="reboot-time" style="max-width:150px;margin-top:6px">
-
-      <label style="margin-top:14px">Boot splash image (shown while the browser starts)</label>
-      <div class="btn-row" style="margin-top:8px">
-        <span class="filepick"><input type="file" id="bi-file" accept="image/png,image/jpeg"><label for="bi-file" class="fp-btn"><svg class="fp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><circle cx="12" cy="15" r="2"/></svg> Choose Image</label><span class="fp-name" id="bi-fname"></span></span>
-        <button class="btn secondary" onclick="uploadBootImage()">Upload Boot Image</button>
-      </div>
-      <img id="bi-preview" class="shot-img" hidden alt="boot image preview">
 
       <div class="btn-row"><button class="btn primary" onclick="saveSchedule()">Save Schedule</button></div>
       <div id="sch-msg" class="msg"></div>
