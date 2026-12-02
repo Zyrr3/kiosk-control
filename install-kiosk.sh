@@ -150,7 +150,7 @@ export DEBIAN_FRONTEND=noninteractive
 # NOTE: Plymouth is intentionally NOT installed on this build. There is no boot
 # or greeter splash at all — startup is left exactly as the base RPi install
 # (no cmdline tuning, no background image). Plymouth previously kernel-panicked
-# this build at power-on, so it was removed entirely (see HANDOVER.md).
+# this build at power-on, so it was removed entirely.
 PKGS='openssh-server lightdm lightdm-gtk-greeter xorg xserver-xorg-core xserver-xorg-input-libinput xinit x11-utils x11-xserver-utils dbus-x11 scrot chromium openbox unclutter cups cups-client cups-ipp-utils novnc x11vnc websockify network-manager wpasupplicant iw python3 curl ca-certificates fonts-liberation iproute2'
 
 MISSING=""
@@ -491,6 +491,10 @@ install_file usr/local/share/kiosk/boot-image.png preserve
 install_file usr/local/share/kiosk/splash.png
 install_file usr/local/share/kiosk/fonts/inter.woff2
 install_file usr/local/share/kiosk/fonts/inter-tight.woff2
+# Build marker: short git hash of THIS build so the admin panel can show
+# v{version}-{hash} (e.g. v2.6.3-e3fa212). __KIOSK_BUILD_HASH__ is substituted
+# at package-build time with `git rev-parse --short HEAD`.
+printf '%s\n' "__KIOSK_BUILD_HASH__" > /usr/local/share/kiosk/COMMIT
 install_file usr/share/xsessions/kiosk.desktop
 
 if [ "$ALREADY_INSTALLED" = 1 ]; then

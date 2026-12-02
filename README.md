@@ -64,7 +64,6 @@ Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed
 
 ```
 Kiosk/
-├── HANDOVER.md                  # detailed build log & decisions
 ├── install-kiosk.sh             # universal installer for existing Debian 12 systems (arm64 + amd64)
 ├── uninstall-kiosk.sh           # clean removal (--remove-packages / --delete-user)
 ├── Makefile                     # build / image / run / test targets (WSL)

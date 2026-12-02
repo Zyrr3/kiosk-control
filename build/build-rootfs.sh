@@ -59,8 +59,8 @@ fi
 
 # ---------------------------------------------------------------------------
 # ANOMALY GUARD: guest-side writes via qemu-aarch64-static have been observed to
-# silently vanish during some invocations (RC=0, no VFS write events — see
-# HANDOVER.md). Host-side writes are reliable. So every critical mutation is done
+# silently vanish during some invocations (RC=0, no VFS write events). Host-side
+# writes are reliable. So every critical mutation is done
 # or verified from the host side, with retries.
 # ---------------------------------------------------------------------------
 # dpkg status DB is the source of truth (written by apt itself); file visibility in

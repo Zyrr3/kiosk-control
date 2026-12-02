@@ -56,7 +56,7 @@
   .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .github-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px !important; font-size: 13px; }
   .github-link svg { flex: none; }
-  .ver-pill { font-family: var(--font-body); font-size: 11px; font-weight: 600;
+  .ver-pill { font-family: var(--font-body); font-size: 9.5px; font-weight: 600;
               letter-spacing: .02em; color: var(--muted); background: var(--elevated);
               border: 1px solid var(--border); padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
   #topnav { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 0; }
@@ -1104,7 +1104,7 @@ async function loadConfig() {
   loadSchedule();
 }
 
-function stampVersion(){var v=(cfg&&cfg.system&&cfg.system.version)||"2.6.2";var el=$("#ver-pill");if(el)el.textContent="v"+v;}
+function stampVersion(){var v=(cfg&&cfg.system&&cfg.system.version)||"2.6.2";var c=(cfg&&cfg.commit)||"";var el=$("#ver-pill");if(el)el.textContent="v"+v+(c?"-"+c:"");}
 
 function showApp() {
   $("#login-view").hidden = true;

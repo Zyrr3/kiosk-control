@@ -83,6 +83,17 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, unquote, parse_qs
 
+# Load the scheduler module so the admin panel's manual "Turn Display ON/OFF"
+# toggle uses the SAME robust blanker the scheduled events use — kernel DRM
+# connector -> xrandr output -> DPMS — instead of a DPMS-only call that no-ops
+# on Raspberry Pi touchscreens. Importing is side-effect free (the daemon loop
+# is guarded by `if __name__ == "__main__"`); _kiosk_user() defaults safely.
+import importlib.util
+_KSCH_SPEC = importlib.util.spec_from_file_location(
+    "kiosk_scheduler", "/usr/local/bin/kiosk-scheduler.py")
+_KSCH = importlib.util.module_from_spec(_KSCH_SPEC)
+_KSCH_SPEC.loader.exec_module(_KSCH)
+
 # shared pool for fanning out independent subprocess calls — keeps /api/status
 # well under the dashboard poll interval even on slow (emulated) hardware
 _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="kiosk")
@@ -1782,6 +1793,10 @@ class Handler(BaseHTTPRequestHandler):
         out = json.loads(json.dumps(cfg))  # deep copy
         if out.get("auth", {}).get("password_hash"):
             out["auth"] = {"password_set": True}
+        # Expose the build's short git hash so the header version pill can show
+        # v{version}-{hash} (e.g. v2.6.3-e3fa212). Read from the COMMIT marker
+        # written at install/self-update time; empty string if absent.
+        out["commit"] = device_commit_hash() or ""
         return self._json(200, out)
 
     def api_put_config(self):
@@ -2284,7 +2299,7 @@ class Handler(BaseHTTPRequestHandler):
                     data = fh.read()
             except OSError:
                 continue
-            rparen = data.rfind(")")
+            rparen = data.rfind(b")")
             if rparen < 0:
                 continue
             # tokens after ") " start at original field 3 (state); utime=14, stime=15
@@ -2353,29 +2368,32 @@ class Handler(BaseHTTPRequestHandler):
             return -1, str(e)
 
     def display_power_actual(self):
-        """'on', 'off', or None when X is not reachable."""
-        rc, out = self._xset(["q"])
-        if rc != 0:
+        """'on', 'off', or None. Delegates to the scheduler's reader so status
+        stays honest on Pi touchscreens where DPMS reporting lies and the real
+        panel state lives in the DRM connector enable flag."""
+        try:
+            return _KSCH.display_actual()
+        except Exception:  # noqa: BLE001
             return None
-        low = out.lower()
-        if "monitor is off" in low:
-            return "off"
-        if "monitor is on" in low:
-            return "on"
-        return None
 
     def api_display_power(self):
         body = self._read_json_body(limit=1024)
         state = str(body.get("state", "")).lower()
         if state not in ("on", "off"):
             return self._json(400, {"error": "state must be 'on' or 'off'"})
-        rc, out = self._xset(["dpms", "force", state])
-        time.sleep(0.5)
+        # Route through the scheduler's blanker (DRM sysfs -> xrandr -> DPMS) so a
+        # manual toggle physically blanks/unblanks the panel even on touchscreens
+        # that ignore DPMS — the same mechanism scheduled on/off events use.
+        try:
+            applied = _KSCH.set_display(state)
+        except Exception:  # noqa: BLE001
+            applied = False
         actual = self.display_power_actual()
-        ok = (rc == 0 and actual == state)
+        ok = applied and actual == state
         return self._json(200 if ok else 500, {
             "ok": ok, "requested": state, "actual": actual,
-            "detail": out.strip()[:300]})
+            "detail": ("blanked/restored via DRM+xrandr+DPMS" if applied
+                       else "blanker did not accept request")})
 
     def _scheduler_status(self):
         try:
