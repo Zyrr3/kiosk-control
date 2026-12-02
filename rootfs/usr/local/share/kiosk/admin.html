@@ -79,6 +79,9 @@
                position: absolute; left: 0; right: 0; bottom: 0; }
   .top-right .btn { flex: 1; min-width: 0; justify-content: center; padding: 6px 8px; font-size: 11.5px; font-weight: 600; }
   .top-right .github-link { flex: 1; min-width: 0; justify-content: center; padding: 6px 8px !important; font-size: 11.5px; }
+  /* logout kept smaller than Repo/About (no stretch, compact, smaller icon) */
+  .top-right .btn.danger { flex: none; padding: 3px 4px; font-size: 9px; }
+  .top-right .btn.danger svg { width: 11px; height: 11px; }
 
   /* ---------- generic widgets ---------- */
   .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
