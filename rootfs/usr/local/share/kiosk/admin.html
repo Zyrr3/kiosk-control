@@ -52,13 +52,16 @@
             position: fixed; left: 0; top: 0; z-index: 5; width: var(--sidebar-width);
             height: 100vh; overflow-y: auto; backdrop-filter: blur(14px) saturate(1.4); }
   .brand-row { display: flex; align-items: center; gap: 9px; }
-  .brand { font-family: var(--font-head); font-size: 16px; letter-spacing: .02em; font-weight: 800; }
+  .brand { font-family: var(--font-head); font-size: 16px; letter-spacing: .02em; font-weight: 800; color: var(--text); text-decoration: none; cursor: pointer; transition: opacity .15s ease; }
+  .brand:hover { opacity: .85; }
   .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .github-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px !important; font-size: 13px; }
   .github-link svg { flex: none; }
   .ver-pill { font-family: var(--font-body); font-size: 9.5px; font-weight: 600;
               letter-spacing: .02em; color: var(--muted); background: var(--elevated);
-              border: 1px solid var(--border); padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
+              border: 1px solid var(--border); padding: 6px 11px; border-radius: 999px; white-space: nowrap;
+              text-decoration: none; cursor: pointer; transition: all .15s ease; }
+  .ver-pill:hover { border-color: var(--primary); color: var(--text); background: rgba(79,139,255,.1); }
   #topnav { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 0; }
   .nav-sep { width: 100%; height: 1px; background: var(--border); margin: 6px 0; flex: none; opacity: .55; }
   #topnav button { background: none; border: 0; color: var(--muted); font-family: var(--font-head);
@@ -70,10 +73,10 @@
   #topnav button.active { color: var(--text); background: var(--elevated); font-weight: 700;
     box-shadow: inset 3px 0 0 0 var(--primary); }
   /* bottom action bar — docked to the sidebar bottom (absolute so it stays visible on any height), buttons in a row */
-  .top-right { display: flex; flex-direction: row; align-items: center; gap: 8px;
+  .top-right { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
                padding: 10px 12px; border-top: 1px solid var(--border);
                position: absolute; left: 0; right: 0; bottom: 0; }
-  .top-right .btn, .top-right .github-link { flex: 1; min-width: 0; justify-content: center; padding: 7px 10px; font-size: 12px; }
+  .top-right .btn { padding: 6px 12px; font-size: 12px; }
 
   /* ---------- generic widgets ---------- */
   .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
@@ -601,8 +604,8 @@
 <div id="app-view" hidden>
   <header class="topbar">
     <div class="brand-row">
-      <div class="brand"><b>KIOSK</b> CONTROL</div>
-      <span id="ver-pill" class="ver-pill">v2.6.2</span>
+      <a class="brand" href="/about" title="About Kiosk Control"><b>KIOSK</b> CONTROL</a>
+      <a id="ver-pill" class="ver-pill" href="https://github.com/Zyrr3/kiosk-control/releases" target="_blank" rel="noopener noreferrer" title="Releases on GitHub">v2.6.2</a>
     </div>
     <nav id="topnav">
       <button data-view="dashboard" class="active">Dashboard</button>
@@ -623,8 +626,6 @@
       <button data-panel="logs">&#128220; Logs</button>
     </nav>
     <div class="top-right">
-      <a class="btn secondary github-link" href="https://github.com/Zyrr3/kiosk-control" target="_blank" rel="noopener noreferrer" title="View source on GitHub"><svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8 0 3.54-2.29 6.53-5.47 7.59-.4.08-.55-.17-.55-.38 0-.19.01-.82.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"></path></svg><span>Repo</span></a>
-      <a class="btn secondary" href="/about" target="_blank" title="About"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Z"/><path d="M7.25 4.75a.75.75 0 0 1 1.5 0v3.5a.75.75 0 0 1-1.5 0v-3.5Zm.75 6.5a.75.75 0 1 1 0 1.5.75.75 0 0 1 0-1.5Z" fill="var(--bg)"/></svg>About</a>
       <button class="btn danger" onclick="logout()" title="Log out"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M3 2.75v10.5a.75.75 0 0 0 1.5 0v-1.69a.75.75 0 0 1 .54-.22h4.86a.75.75 0 0 1 .54.22l.9.9a.75.75 0 0 0 1.06-1.06l-.9-.9A2.25 2.25 0 0 0 9.9 6.25H5.06a.75.75 0 0 1-.54-.22l-.9-.9A.75.75 0 0 0 3 4.16V2.75Z"/><path d="M13.5 8.75a.75.75 0 0 1 .75-.75h2.5a.75.75 0 0 1 .75.75v.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1-.75-.75v-.5Zm.75 3a.75.75 0 0 0-.75.75v.5a.75.75 0 0 0 1.5 0v-2.5a.75.75 0 0 0-.75-.75h-2.5a.75.75 0 0 0-.75.75v.5a.75.75 0 0 0 1.5 0v-.5Z"/></svg>Log out</button>
     </div>
   </header>
