@@ -549,7 +549,13 @@
      other panels keep normal block layout with margin collapsing. */
   #view-settings.remote-active { display: flex; flex-direction: column; }
   #panel-remote { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
-  iframe.vnc { width: 100%; height: auto; flex: 1 1 auto; min-height: 260px; border: 1px solid var(--border); border-radius: 10px; background: #000; margin-top: 12px; }
+  iframe.vnc { width: 100%; height: 60vh; min-height: 420px; flex: 1 1 auto;
+    box-sizing: border-box; border: 1px solid #1b2333; border-radius: 14px;
+    background: #05070b; margin-top: 12px; }
+  /* fullscreen remote view: fill the flex column instead of capping at 60vh */
+  #view-settings.remote-active #panel-remote iframe.vnc {
+    height: 100%; min-height: 300px; margin-top: 0;
+    border-top-left-radius: 0; border-top-right-radius: 0; }
   .shot-img { max-width: 100%; max-height: 38vh; object-fit: contain; border: 1px solid var(--border); border-radius: 10px; margin-top: 12px; display: block; }
 
   @media (max-width: 760px) {

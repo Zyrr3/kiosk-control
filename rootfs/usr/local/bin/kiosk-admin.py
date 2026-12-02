@@ -185,6 +185,26 @@ _SELFUPDATE = {
 }
 
 _GH_CACHE = {"tag": None, "body": None, "commits": None, "ts": 0.0}
+# Timestamp of the most recent GitHub fetch failure (see _gh helpers below).
+# Stored in a dict so the helper functions can mutate it without `global`.
+# Failures are never cached, so this stays fresh only while checks keep failing
+# -- letting selfupdate_check() report "unreachable" instead of a stale
+# "up to date" during a rate-limit or network blip.
+_GH_ERR = {"t": 0.0}
+
+def _gh_fail():
+    """Timestamp the latest GitHub fetch failure."""
+    _GH_ERR["t"] = time.time()
+
+def _gh_ok():
+    """Clear the failure marker after a successful fetch."""
+    _GH_ERR["t"] = 0.0
+
+def _gh_recently_failed(window=180):
+    """True while GitHub has been failing within the last `window` seconds.
+    Stays true for as long as checks keep failing, and clears once one succeeds
+    (success refreshes the 2-min cache and calls _gh_ok())."""
+    return _GH_ERR["t"] > 0 and (time.time() - _GH_ERR["t"]) < window
 
 def _gh_token():
     """Optional GitHub token so API/raw requests can exceed the unauthenticated
@@ -453,9 +473,11 @@ def github_latest():
         d = json.load(_gh_oneshot(req))
         tag = d.get("tag_name")
         body = d.get("body") or ""
+        _GH_CACHE.update(tag=tag, body=body, ts=now)   # cache success only
+        _gh_ok()
     except Exception as e:  # noqa: BLE001
+        _gh_fail()
         _su_line(f"github unreachable: {e!r}")
-    _GH_CACHE.update(tag=tag, body=body, ts=now)
     return tag, body
 
 
@@ -476,9 +498,11 @@ def github_latest_version():
         m = re.search(r'id="abt-version">Version\s+([0-9][0-9.]*)', text)
         if m:
             ver = m.group(1).strip()
+        _GH_CACHE.update(ver=ver, ts=now)   # cache success only (even ver=None)
+        _gh_ok()
     except Exception as e:  # noqa: BLE001
+        _gh_fail()
         log(f"version fetch failed: {e!r}")
-    _GH_CACHE.update(ver=ver, ts=now)
     return ver
 
 
@@ -504,9 +528,11 @@ def github_commits(limit=12):
                 "message": ((cm.get("message") or "").splitlines() or [""])[0].strip(),
                 "date": (au.get("date") or ""),
             })
+        _GH_CACHE["commits"] = out   # cache success only
+        _gh_ok()
     except Exception as e:  # noqa: BLE001
+        _gh_fail()
         log(f"commits fetch failed: {e!r}")
-    _GH_CACHE["commits"] = out
     return out
 
 
@@ -521,8 +547,10 @@ def github_head():
             # keep the cached commit list fresh: a new HEAD invalidates it so
             # commits_ahead() walks current history instead of a stale one
             _GH_CACHE["commits"] = None
+            _gh_ok()
             return sha
     except Exception as e:  # noqa: BLE001
+        _gh_fail()
         log(f"head fetch failed: {e!r}")
     return ""
 
@@ -571,6 +599,7 @@ def selfupdate_check():
         changelog = "\n".join(cl_lines)
     else:
         changelog = body or ""
+    unreachable = _gh_recently_failed()
     with _SELFUPDATE["lock"]:
         _SELFUPDATE.update(installed_version=installed,
                            latest_version=latest,
@@ -579,7 +608,10 @@ def selfupdate_check():
                            changelog=changelog,
                            state="done", current=None, stage=None)
     head = github_head()
-    if commit_avail:
+    if unreachable:
+        _SELFUPDATE["state"] = "unreachable"
+        verdict = "UNREACHABLE \u2014 GitHub not reachable right now"
+    elif commit_avail:
         verdict = "UPDATE AVAILABLE (%d commit(s))" % len(ahead)
     elif release_avail:
         verdict = "UPDATE AVAILABLE -> %s" % latest
@@ -587,7 +619,8 @@ def selfupdate_check():
         verdict = "up to date"
     _su_line("installed %s (%s)  HEAD %s  ->  %s" % (
         installed or "?", installed_commit or "unknown", head or "unknown", verdict))
-    return {"installed": installed, "latest": latest, "available": avail}
+    return {"installed": installed, "latest": latest,
+            "available": avail, "unreachable": unreachable}
 
 
 def selfupdate_apply():
@@ -596,6 +629,13 @@ def selfupdate_apply():
     Applies commits ahead of the installed build (not just formal releases).
     Any failure leaves the previous files intact (best-effort rollback)."""
     _su_line("=== Kiosk update from GitHub started ===")
+    # Bail out early if GitHub has been unreachable just now, so we don't start a
+    # doomed download that half-applies and rolls back (wasteful + confusing).
+    if _gh_recently_failed():
+        _su_line("GitHub recently unreachable -- aborting until it recovers")
+        with _SELFUPDATE["lock"]:
+            _SELFUPDATE.update(state="error", current="update")
+        return
     installed_version = selfupdate_installed_version()
     installed_commit = device_commit_hash()
     tag, body = github_latest()
