@@ -1982,8 +1982,16 @@ async function loadStatus() {
 
   // interfaces (NETWORK panel subtitle) + TCP counts + errors/drops
   if (Array.isArray(m.interfaces)) {
-    $("#net-sub").textContent = m.interfaces.map(it =>
-      `${it.name} ${((it.addresses || []).map(a => a.address).join(", ")) || "(no address)"}`).join("   ·   ");
+    const v4 = a => (a.address || "").split("/")[0];
+    // useful IPv4 only — drop IPv6, loopback (127.) and link-local (169.254.),
+    // and skip interfaces that have no such address so loopback never shows up
+    const parts = m.interfaces.map(it => ({ name: it.name,
+      addrs: (it.addresses || []).filter(a =>
+        a.family === "inet" && !v4(a).startsWith("127.") && !v4(a).startsWith("169.254."))
+        .map(a => v4(a)) })).filter(p => p.addrs.length);
+    $("#net-sub").textContent = parts.length
+      ? parts.map(p => `${p.name} ${p.addrs.join(", ")}`).join("   ·   ")
+      : "(no address)";
   }
   if (m.tcp) $("#tcp-count").textContent = `${m.tcp.established} est / ${m.tcp.listening} listen`;
   if (m.neterr) {
