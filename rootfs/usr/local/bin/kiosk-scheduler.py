@@ -30,6 +30,11 @@ from datetime import datetime, timedelta
 CONFIG_PATH = "/etc/kiosk/config.json"
 STATE_FILE = "/var/lib/kiosk/scheduler-state.json"
 STATUS_FILE = "/run/kiosk-scheduler-status.json"
+# Last display state the daemon forced, used as a fallback when `xset q` can't
+# report the live monitor state (common on systems where DPMS reporting is
+# unavailable) so scheduled on/off events still fire instead of being skipped.
+# Stored in a dict so tick() can mutate it without a `global` declaration.
+_LAST_STATE = {"display": "on"}
 TICK_SECONDS = 15
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -202,12 +207,19 @@ def tick():
     if off_times or on_times:
         expected = expected_display_state(off_times, on_times, now)
         status["expected_display"] = expected
+        # Prefer a live read-back; if xset can't report the state (common when
+        # DPMS reporting is unavailable), fall back to the last state we enforced
+        # so scheduled events still fire instead of silently doing nothing.
         actual = display_actual()
+        if actual is None:
+            actual = _LAST_STATE["display"]
         status["actual_display"] = actual
-        if actual is not None and actual != expected:
-            log(f"display state {actual} -> enforcing scheduled {expected}")
+        if actual != expected:
+            log(f"display {actual} -> enforcing scheduled {expected}")
             set_display(expected)
-            status["actual_display"] = display_actual()
+            _LAST_STATE["display"] = expected
+            live = display_actual()
+            status["actual_display"] = live if live is not None else expected
 
     # --- auto reboot (once per day, persisted guard) -----------------------
     if TIME_RE.match(str(reboot_time or "")):

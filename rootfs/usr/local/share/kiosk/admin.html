@@ -65,11 +65,7 @@
                    font-size: 12.5px; letter-spacing: .01em; font-weight: 600;
                    padding: 6px 12px; border-radius: 12px; cursor: pointer; white-space: nowrap;
                    text-align: left; width: 100%; display: flex; align-items: center; gap: 10px; }
-  #topnav button.notify::before { content: ""; position: absolute; top: 50%; right: 12px; width: 6px; height: 6px;
-    border-radius: 50%; background: var(--accent-ii); transform: translateY(-50%);
-    box-shadow: 0 0 8px 2px rgba(34,211,238,.5); animation: navpulse 2.2s ease-in-out infinite; }
-  @keyframes navpulse { 0%,100% { opacity: .35; box-shadow: 0 0 0 0 rgba(34,211,238,0); }
-                        50%     { opacity: 1;  box-shadow: 0 0 8px 2px rgba(34,211,238,.5); } }
+
   #topnav button:hover { color: var(--text); background: var(--elevated); }
   #topnav button.active { color: var(--text); background: var(--elevated); font-weight: 700;
     box-shadow: inset 3px 0 0 0 var(--primary); }
@@ -93,12 +89,13 @@
     background: var(--bg); border: 1px solid var(--input-border); font-family: inherit; font-size: 13.5px; }
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,139,255,.18); }
   label { display: block; color: var(--muted); font-size: 12.5px; margin-bottom: 5px; letter-spacing: .02em; font-weight: 600; }
-  .btn { padding: 9px 18px; border-radius: 12px; border: 1px solid var(--border); cursor: pointer;
-    background: var(--card); color: var(--text); font-family: inherit; font-size: 13.5px; font-weight: 600;
+  .btn { padding: 7px 14px; border-radius: 10px; border: 1px solid var(--border); cursor: pointer;
+    background: var(--card); color: var(--text); font-family: inherit; font-size: 12.5px; font-weight: 600;
     display: inline-flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none; }
   .btn:hover { border-color: var(--primary); }
   .btn.primary { background: var(--grad); border-color: transparent; color: #fff; font-weight: 700;
-    box-shadow: 0 4px 14px rgba(79,139,255,.45); }
+    box-shadow: 0 4px 14px rgba(79,139,255,.45); border-radius: 999px; position: relative; padding-right: 16px; }
+  .btn.primary::after { content: "\2192"; margin-left: 6px; font-size: 1em; line-height: 1; }
   .btn.primary:hover { filter: brightness(1.06); }
   .btn.secondary { background: transparent; }
   .btn.danger { color: var(--danger); border-color: rgba(229,72,77,.45); }
@@ -1816,7 +1813,10 @@ async function loadStatus() {
     const pl = $("#proc-load"); if (pl) pl.textContent = lt;
   }
 
-  const cpuTotal = m.cpu?.total_pct;
+  // Clamp to [0,100] defensively so a transient counter hiccup can never render
+  // an impossible header value like "CPU 150%".
+  const cpuTotalRaw = m.cpu?.total_pct;
+  const cpuTotal = cpuTotalRaw == null ? null : Math.max(0, Math.min(100, cpuTotalRaw));
   if (cpuTotal != null) {
     $("#cpu-total").textContent = cpuTotal;
     const t2 = $("#cpu-total2"); if (t2) t2.textContent = cpuTotal + "%";
@@ -2151,11 +2151,7 @@ function drawChart(canvas, seriesList, opts = {}) {
   }
 }
 
-// ---------- notification pulse ----------
-function setNotify(panel, on) {
-  const b = document.querySelector('#topnav button[data-panel="' + panel + '"]');
-  if (b) b.classList.toggle("notify", !!on);
-}
+
 
 // ---------- updates tab ----------
 let updTimer = null;
@@ -2212,7 +2208,6 @@ async function updPoll() {
   if (rt) rt.hidden = !r.reboot_required;
   if (needReboot) msg($("#u-msg"), "Reboot required to finish applying updates.", false);
 
-  setNotify("updates", r.state === "running" || r.upgradable_count > 0 || !!r.reboot_required);
   if (r.state === "running") {
     if (!updTimer) updTimer = setInterval(updPoll, 1500);
   } else stopUpdPoll();
@@ -2308,7 +2303,6 @@ async function suPoll() {
       logEl.scrollTop = logEl.scrollHeight;
   }
 
-  setNotify("updates", busy);
   if (busy) { if (!suTimer) suTimer = setInterval(suPoll, 1500); }
   else stopSuPoll();
 }

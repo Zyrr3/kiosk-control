@@ -1886,8 +1886,14 @@ class Handler(BaseHTTPRequestHandler):
 
     @staticmethod
     def _pct(busy, idle):
+        # Defensive clamp: a jiffies delta should never yield >100% (busy+idle==tot),
+        # but guard anyway so a transient counter hiccup can't render an impossible
+        # header value like "CPU 150%".
         tot = busy + idle
-        return round(100.0 * busy / tot) if tot > 0 else 0
+        if tot <= 0:
+            return 0
+        p = round(100.0 * busy / tot)
+        return max(0, min(100, p))
 
     def system_metrics(self):
         """Dashboard metrics: uptime, per-core CPU load (two samples),
