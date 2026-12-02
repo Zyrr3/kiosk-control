@@ -383,7 +383,8 @@
 
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 18px; box-shadow: var(--shadow-sm); position: relative; }
   /* aurora top-accent unifies settings panels with the dashboard cards */
-  .card::before, .panel::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
+  .card::before, .panel::before { content: ""; position: absolute; left: 15%; right: 15%; top: 0; height: 2px;
+    border-radius: 0 0 4px 4px;
     background: linear-gradient(90deg, rgba(79,139,255,.9), rgba(34,211,238,.9), rgba(167,139,250,.9)); pointer-events: none; }
   .panel h3 { font-size: 15.5px; margin-bottom: 4px; }
   .panel .desc { color: var(--muted); font-size: 12.5px; margin: 0 0 16px; }
