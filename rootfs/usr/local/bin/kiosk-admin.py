@@ -357,7 +357,9 @@ def upgradable_packages(force=False):
             and now - _UPDATES.get("up_ts", 0) < 60:
         return _UPDATES.get("up_list", [])
     rc, out = run(["apt", "list", "--upgradable"])
-    pkgs = [l.split("/")[0] for l in out.splitlines() if l.endswith("[upgradable]")] \
+    # apt prints e.g. "pkg/name/ver arch [upgradable from: oldver]", so match
+    # the prefix, not a trailing literal that never occurs in real output.
+    pkgs = [l.split("/")[0] for l in out.splitlines() if "[upgradable" in l] \
         if rc == 0 else []
     with _UPDATES["lock"]:
         _UPDATES["up_ts"] = now
