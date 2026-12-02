@@ -88,18 +88,12 @@
     background: var(--bg); border: 1px solid var(--input-border); font-family: inherit; font-size: 13.5px; }
   input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,139,255,.18); }
   label { display: block; color: var(--muted); font-size: 12.5px; margin-bottom: 5px; letter-spacing: .02em; font-weight: 600; }
-  /* buttons — pill-shaped, unified across the app; smooth hover feedback */
+  /* buttons — uniform outline pills (matches the live-view actions); smooth hover feedback */
   .btn { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer;
-    background: var(--card); color: var(--text); font-family: inherit; font-size: 12.5px; font-weight: 600;
+    background: transparent; color: var(--text); font-family: inherit; font-size: 12.5px; font-weight: 600;
     display: inline-flex; align-items: center; justify-content: center; gap: 7px; text-decoration: none;
     transition: all .18s ease; }
-  .btn:hover { border-color: var(--primary); background: var(--elevated); }
-  .btn.primary { background: var(--grad); border-color: transparent; color: #fff; font-weight: 700;
-    box-shadow: 0 4px 14px rgba(79,139,255,.45); padding-right: 16px; }
-  .btn.primary::after { content: "\2192"; margin-left: 6px; font-size: 1em; line-height: 1; }
-  .btn.primary:hover { filter: brightness(1.08); box-shadow: 0 6px 18px rgba(79,139,255,.55); }
-  .btn.secondary { background: transparent; }
-  .btn.secondary:hover { background: rgba(79,139,255,.08); }
+  .btn:hover { border-color: var(--primary); background: rgba(79,139,255,.08); }
   .btn.danger { color: var(--danger); border-color: rgba(229,72,77,.45); background: transparent; }
   .btn.danger:hover { background: rgba(255,123,129,.12); border-color: var(--danger); color: var(--danger); }
   /* ---------- styled file pickers (replaces native Choose File / No file chosen) ---------- */
