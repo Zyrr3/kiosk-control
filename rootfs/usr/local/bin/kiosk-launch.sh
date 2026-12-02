@@ -136,6 +136,15 @@ elif [ ${#XRANDR_PARTS[@]} -gt 0 ]; then
     xrandr "${XRANDR_PARTS[@]}" 2>/dev/null || true
 fi
 
+# --- auto-hide the mouse pointer after idle -------------------------------
+# unclutter ships with the kiosk stack. Hide the cursor after 30s of no
+# movement so the display stays clean; it reappears on motion. -fork runs it
+# in the background; pkill first avoids stacking duplicates on relaunch.
+if command -v unclutter >/dev/null 2>&1; then
+    pkill -x unclutter 2>/dev/null || true
+    unclutter -idle 30 -jitter 5 -fork >/dev/null 2>&1 &
+fi
+
 # --- wait for the admin panel so the splash page loads immediately ---------
 # Chromium's first page is http://127.0.0.1:8080/splash. If it launches before
 # kiosk-admin is listening it shows a blank/error flash instead of the boot
