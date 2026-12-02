@@ -26,6 +26,7 @@
     --warn-bg: #33270f;
     --grad: linear-gradient(90deg, #4f8bff 0%, #22d3ee 60%, #a78bfa 100%);
     --radius: 22px;
+    --sidebar-width: 232px;
     --shadow-sm: 0 1px 2px rgba(0,0,0,.5), 0 10px 28px rgba(0,0,0,.35);
     --shadow-lg: 0 32px 70px -26px rgba(0,0,0,.7);
     --card-glass: rgba(16,22,37,.9);
@@ -45,10 +46,11 @@
   h2, h3 { font-family: var(--font-head); margin: 0; letter-spacing: -.01em; }
   .muted { color: var(--muted); }
 
-  /* ---------- top bar (glassy sticky nav) ---------- */
-  .topbar { display: flex; align-items: center; gap: 18px; padding: 12px 26px;
-            background: rgba(10,14,26,.85); border-bottom: 1px solid var(--border);
-            position: sticky; top: 0; z-index: 5; backdrop-filter: blur(14px) saturate(1.4); }
+  /* ---------- left sidebar (glassy, fixed) — Unraid/Aurora-style nav ---------- */
+  .topbar { display: flex; flex-direction: column; gap: 8px; padding: 16px 14px;
+            background: rgba(10,14,26,.92); border-right: 1px solid var(--border);
+            position: fixed; left: 0; top: 0; z-index: 5; width: var(--sidebar-width);
+            height: 100vh; overflow-y: auto; backdrop-filter: blur(14px) saturate(1.4); }
   .brand { font-family: var(--font-head); font-size: 16px; letter-spacing: .02em; font-weight: 800; }
   .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .github-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px !important; font-size: 13px; }
@@ -56,18 +58,21 @@
   .ver-pill { font-family: var(--font-body); font-size: 11px; font-weight: 600;
               letter-spacing: .02em; color: var(--muted); background: var(--elevated);
               border: 1px solid var(--border); padding: 6px 11px; border-radius: 999px; white-space: nowrap; }
-  #topnav { display: flex; gap: 4px; margin-left: 10px; flex-wrap: wrap; align-items: center; }
-  .nav-sep { width: 1px; height: 20px; background: var(--border); margin: 0 6px; flex: none; }
+  #topnav { display: flex; flex-direction: column; gap: 3px; width: 100%; margin: 0; }
+  .nav-sep { width: 100%; height: 1px; background: var(--border); margin: 6px 0; flex: none; opacity: .55; }
   #topnav button { background: none; border: 0; color: var(--muted); font-family: var(--font-head);
                    font-size: 13.5px; letter-spacing: .01em; font-weight: 600;
-                   padding: 7px 14px; border-radius: 999px; cursor: pointer; white-space: nowrap; position: relative; }
-  #topnav button.notify::before { content: ""; position: absolute; top: 8px; right: 8px; width: 6px; height: 6px;
-    border-radius: 50%; background: var(--accent-ii); animation: navpulse 2.2s ease-in-out infinite; }
+                   padding: 9px 12px; border-radius: 12px; cursor: pointer; white-space: nowrap;
+                   text-align: left; width: 100%; display: flex; align-items: center; gap: 10px; }
+  #topnav button.notify::before { content: ""; position: absolute; top: 50%; right: 12px; width: 6px; height: 6px;
+    border-radius: 50%; background: var(--accent-ii); transform: translateY(-50%);
+    box-shadow: 0 0 8px 2px rgba(34,211,238,.5); animation: navpulse 2.2s ease-in-out infinite; }
   @keyframes navpulse { 0%,100% { opacity: .35; box-shadow: 0 0 0 0 rgba(34,211,238,0); }
                         50%     { opacity: 1;  box-shadow: 0 0 8px 2px rgba(34,211,238,.5); } }
   #topnav button:hover { color: var(--text); background: var(--elevated); }
-  #topnav button.active { color: var(--text); background: var(--elevated); font-weight: 700; }
-  .top-right { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+  #topnav button.active { color: var(--text); background: var(--elevated); font-weight: 700;
+    box-shadow: inset 3px 0 0 0 var(--primary); }
+  .top-right { margin-top: auto; display: flex; flex-direction: column; gap: 6px; align-items: center; padding-top: 8px; border-top: 1px solid var(--border); }
 
   /* ---------- generic widgets ---------- */
   .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
@@ -131,7 +136,8 @@
   .login-foot { margin-top: 16px; font-size: 12px; color: var(--muted); opacity: .7; }
 
   /* ---------- views ---------- */
-  .view { display: none; padding: 14px 22px 34px; max-width: 1500px; margin: 0 auto; }
+  .view { display: none; padding: 20px 28px 34px; max-width: calc(1600px - var(--sidebar-width));
+          margin: 0 auto 0 var(--sidebar-width); }
   .view.active { display: block; }
 
   /* ---------- stats strip ---------- */
@@ -202,6 +208,17 @@
   .dash-grid { display: grid; grid-template-columns: minmax(300px,1fr) minmax(340px,1.25fr); gap: 12px; align-items: stretch; }
   @media (max-width: 980px) { .dash-grid { grid-template-columns: 1fr; } }
 
+  /* sidebar collapses back to a top bar on narrow screens (phone management) */
+  @media (max-width: 900px) {
+    .topbar { position: static; flex-direction: row; width: auto; height: auto; overflow: visible;
+              gap: 10px; padding: 10px 16px; }
+    #topnav { flex-direction: row; flex-wrap: wrap; width: auto; }
+    #topnav button { width: auto; text-align: center; }
+    .top-right { margin-top: 0; margin-left: auto; flex-direction: row; align-items: center; padding-top: 0; border-top: 0; }
+    .view { margin-left: 0; max-width: 100%; padding: 14px 16px 28px; }
+    #view-dashboard.active { height: auto; }
+  }
+
   /* Processor widget */
   .cpu-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
   .cpu-ico { width: 32px; height: 32px; border-radius: 9px; background: rgba(79,139,255,.14); border: 1px solid rgba(79,139,255,.35);
@@ -239,7 +256,7 @@
      the viewport when there's room — if the window is short, the view scrolls
      instead of clipping cards like Disk I/O */
   #view-dashboard.active { display: flex; flex-direction: column; gap: 14px;
-    height: calc(100vh - 89px); overflow-y: auto; }
+    height: calc(100vh - 60px); overflow-y: auto; }
   #view-dashboard .bt-topbar { margin-bottom: 0; }
   #view-dashboard .dash-grid, #view-dashboard .bt-main, #view-dashboard .bt-bottom {
     flex: 1 0 auto; min-height: 0; margin-top: 0; grid-template-rows: auto; }   /* content-sized rows that grow to fill */
@@ -612,7 +629,7 @@
         <div class="pw-date" id="pw-date"></div>
         <div class="pw-rows">
           <div class="pw-row"><span>Model</span><b id="pw-model">&mdash;</b></div>
-          <div class="pw-row"><span>OS</span><b>Kiosk Distro &middot; Debian</b></div>
+          <div class="pw-row"><span>OS</span><b id="pw-os">&mdash;</b></div>
         </div>
         <div id="pw-msg" class="msg"></div>
       </article>
@@ -818,6 +835,15 @@
       <div class="cpu-head"><span class="cpu-ico">&#128225;</span><div class="cpu-tt"><b>Network Connections</b></div></div>
       <p class="desc">Wi-Fi and wired connections, managed by NetworkManager. Changes apply immediately.</p>
 
+      <div class="device-name-box">
+        <label>Device name</label>
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <input type="text" id="n-hostname" placeholder="kiosk" maxlength="63" style="max-width:240px">
+          <button class="btn primary" onclick="saveHostname()">Save name</button>
+        </div>
+        <small class="muted" style="margin-top:6px;display:block">This is the name the device appears as on your network (SMB share + mDNS). Changing it restarts discovery services.</small>
+      </div>
+
       <label>Connection overview</label>
       <pre class="logbox" id="n-overview">(loading…)</pre>
 
@@ -1019,6 +1045,7 @@
 <script>
 const $ = sel => document.querySelector(sel);
 let cfg = null;
+let lastHost = null;
 let sessionToken = null;   // fallback auth for browsers that block cookies
 
 async function api(path, opts) {
@@ -1155,7 +1182,7 @@ function openPanel(name) {
   else if (name === "updates") { updPoll(); suPoll(); }
   else if (name === "remote") { refreshVncMode(); ensureVnc(); }
   else if (name === "power") loadScheduleStatus();
-  else if (name === "network") loadNetwork();
+  else if (name === "network") { loadNetwork(); syncHostnameField(); }
   else if (name === "logs") loadLogs();
 }
 
@@ -1391,6 +1418,38 @@ async function wifiRemove(name) {
 }
 
 function ethModeChanged() { $("#e-static-fields").hidden = ($("#e-mode").value !== "static"); }
+
+// Keep the Network "Device name" field synced with the live hostname so it can be
+// viewed/edited without a round-trip; never clobber an in-progress edit.
+function syncHostnameField() {
+  const el = $("#n-hostname"); if (!el) return;
+  if (document.activeElement === el) return;
+  let v = lastHost || (cfg && cfg.system && cfg.system.hostname);
+  if (v) { el.value = v; return; }
+  // first open: grab the hostname once so the field is never blank
+  api("/api/status").then(r => { lastHost = r && r.hostname; el.value = (r && r.hostname) || ""; }).catch(() => {});
+}
+
+// Apply a new device name. Backend rewrites /etc/hostname + /etc/hosts and restarts
+// SMB/mDNS discovery, returning hostname_applied with the result.
+async function saveHostname() {
+  const el = $("#n-hostname");
+  const val = (el.value || "").trim();
+  const msgEl = $("#n-msg");
+  if (!/^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/.test(val)) {
+    msgEl.textContent = "Invalid hostname (letters, digits or hyphens, 2–63 chars).";
+    msgEl.className = "msg err"; return;
+  }
+  msgEl.textContent = "Applying device name…"; msgEl.className = "msg";
+  try {
+    const r = await api("/api/config", { method: "PUT", body: JSON.stringify({ section: "system", value: { hostname: val } }) });
+    if (!r.ok) throw new Error(r.error || "apply failed");
+    const d = r.hostname_applied;
+    msgEl.textContent = (d && d.detail) ? (d.detail + ".") : ("Saved — device name updated.");
+    msgEl.className = (d && d.ok) ? "msg ok" : "msg err";
+    if (d && d.ok) { el.value = val; lastHost = val; }
+  } catch (e) { msgEl.textContent = e.message; msgEl.className = "msg err"; }
+}
 
 async function saveEthernet() {
   const el = $("#n-msg");
@@ -1760,6 +1819,11 @@ async function loadStatus() {
     const el1 = $("#cpu-model"); if (el1) el1.textContent = cm;
     const el2 = $("#pw-model"); if (el2) el2.textContent = cm;
   }
+
+  // OS pretty name (power widget OS row) — real /etc/os-release PRETTY_NAME
+  if (s.os_pretty) { const eo = $("#pw-os"); if (eo) eo.textContent = s.os_pretty; }
+  // remember live hostname for the Network device-rename field
+  lastHost = s.hostname || null;
 
   // per-core history for the btop-style CPU chart
   if (Array.isArray(m.cpu?.cores)) {

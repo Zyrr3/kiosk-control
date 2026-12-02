@@ -1075,6 +1075,61 @@ def os_pretty_name():
         pass
     return None
 
+_HOSTNAME_RE = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$")
+
+
+def _rewrite_hosts(new_name):
+    """Point /etc/hosts' 127.0.1.1 entry at the new name so local lookups and
+    SMB/mDNS resolve under it. Best effort — never raises."""
+    try:
+        with open("/etc/hosts") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return
+    out, changed = [], False
+    for line in lines:
+        s = line.strip()
+        if s.startswith("127.0.1.1") and not s.startswith("#"):
+            parts = s.split()
+            rest = parts[2:] if len(parts) > 2 else []
+            out.append(parts[0] + "\t" + new_name + ("  " + " ".join(rest) if rest else ""))
+            changed = True
+        else:
+            out.append(line)
+    if not changed:
+        return
+    try:
+        with open("/etc/hosts", "w") as f:
+            f.write("\n".join(out) + "\n")
+    except OSError:
+        pass
+
+
+def set_hostname(new_name):
+    """Apply a new host name so the device is found under it on the network
+    (SMB share name + mDNS/PiName). Kernel name, /etc/hostname and discovery
+    services are refreshed. Best effort; never raises."""
+    if not new_name or not _HOSTNAME_RE.match(new_name):
+        return False, "invalid hostname"
+    rc, out = run(["hostnamectl", "set-hostname", new_name])
+    if rc != 0:
+        try:
+            with open("/etc/hostname", "w") as f:
+                f.write(new_name + "\n")
+        except OSError:
+            pass
+        run(["hostname", new_name])
+    else:
+        try:
+            with open("/etc/hostname", "w") as f:
+                f.write(new_name + "\n")
+        except OSError:
+            pass
+    _rewrite_hosts(new_name)
+    for unit in ("smbd", "nmbd", "avahi-daemon"):
+        run(["systemctl", "restart", unit])
+    return True, "renamed to %s" % new_name
+
 
 # ---------------------------------------------------------------------------
 # Network management — NetworkManager (nmcli) for Wi-Fi + wired interfaces.
@@ -1789,6 +1844,9 @@ class Handler(BaseHTTPRequestHandler):
                not re.match(r"^([01]\d|2[0-3]):([0-5]\d)$", str(rb)):
                 return self._json(400, {"error": "invalid auto_reboot_time"})
 
+        old_host = None
+        if section == "system":
+            old_host = (cfg.get("system") or {}).get("hostname")
         cfg[section] = merged
         save_config(cfg)
 
@@ -1796,6 +1854,11 @@ class Handler(BaseHTTPRequestHandler):
         if section == "display":
             ok, msg = xrandr_apply(merged)
             detail["display_applied"] = {"ok": ok, "detail": msg}
+        elif section == "system":
+            new_host = merged.get("hostname")
+            if new_host and new_host != old_host:
+                ok, msg = set_hostname(new_host)
+                detail["hostname_applied"] = {"ok": ok, "detail": msg}
         log(f"config updated: {section}")
         return self._json(200, {"ok": True, **detail})
 
