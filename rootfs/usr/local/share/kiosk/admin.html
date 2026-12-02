@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kiosk Control</title>
 <style>
-  /* ============ PortWatch-inspired design system (light-first, dark via prefers-color-scheme) ============ */
+  /* ============ Kiosk Control — always-dark design system ============ */
   @font-face { font-family: "Inter"; src: url("/fonts/inter.woff2") format("woff2"); font-weight: 100 900; font-style: normal; font-display: swap; }
   @font-face { font-family: "Inter Tight"; src: url("/fonts/inter-tight.woff2") format("woff2"); font-weight: 400 900; font-style: normal; font-display: swap; }
 
@@ -32,28 +32,6 @@
     --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
     --font-head: "Inter Tight", "Inter", system-ui, sans-serif;
   }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --bg: #f4f7fc;
-      --card: #ffffff;
-      --elevated: #eef2fa;
-      --text: #10162a;
-      --muted: #5d6883;
-      --border: #dde4f0;
-      --input-border: #c9d3e6;
-      --primary: #3574e6;
-      --accent-ii: #0ea5e9;
-      --danger: #dc2626;
-      --success: #16a36a;
-      --success-bg: #e8f8f0;
-      --warn: #d97706;
-      --warn-bg: #fdf3e3;
-      --grad: linear-gradient(90deg, #3574e6 0%, #0ea5e9 60%, #7c6cf0 100%);
-      --shadow-sm: 0 1px 2px rgba(16,18,30,.04), 0 8px 24px rgba(16,18,30,.05);
-      --shadow-lg: 0 32px 70px -26px rgba(16,18,30,.25);
-      --card-glass: rgba(255,255,255,.9);
-    }
-  }
   * { box-sizing: border-box; }
   /* slim themed scrollbars */
   * { scrollbar-width: thin; scrollbar-color: #2a3550 transparent; }
@@ -71,7 +49,6 @@
   .topbar { display: flex; align-items: center; gap: 18px; padding: 12px 26px;
             background: rgba(10,14,26,.85); border-bottom: 1px solid var(--border);
             position: sticky; top: 0; z-index: 5; backdrop-filter: blur(14px) saturate(1.4); }
-  @media (prefers-color-scheme: light) { .topbar { background: rgba(244,247,252,.85); } }
   .brand { font-family: var(--font-head); font-size: 16px; letter-spacing: .02em; font-weight: 800; }
   .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .github-link { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px !important; font-size: 13px; }
