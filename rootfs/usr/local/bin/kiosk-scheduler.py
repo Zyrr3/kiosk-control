@@ -145,6 +145,46 @@ def xset(args):
     except Exception as e:  # noqa: BLE001
         return -1, str(e)
 
+_ROT_NAMES = {0: "normal", 90: "right", 180: "inverted", 270: "left"}
+
+
+def _xrandr(args):
+    try:
+        p = subprocess.run(["xrandr"] + args, env=X_ENV, capture_output=True,
+                           text=True, timeout=15)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except Exception as e:  # noqa: BLE001
+        return -1, str(e)
+
+
+def _display_output():
+    """(name, mode, rate, rotation, pos) for the primary output, from the SAME
+    display config kiosk-launch.sh applies at boot -- so --off/--restore use
+    known-good values instead of fragile live parsing. Falls back to scanning
+    `xrandr -q` for a connected output when config has no explicit outputs."""
+    cfg = load_config()
+    d = cfg.get("display") or {}
+    outs = d.get("outputs") if isinstance(d.get("outputs"), dict) and d.get("outputs") else None
+    if outs:
+        for name, o in outs.items():
+            if not isinstance(o, dict):
+                continue
+            if not bool(o.get("enabled", True)):
+                continue
+            pos = o.get("pos")
+            return name, str(o.get("resolution") or "1920x1080"), \
+                o.get("refresh_rate", 60), int(o.get("rotation", 0) or 0), pos
+    # legacy single-display: discover the connected output name once.
+    rc, out = _xrandr(["-q"])
+    if rc == 0:
+        for line in out.splitlines():
+            s = line.strip()
+            m = re.match(r"^(\S+)\s+connected", s)
+            if m:
+                return m.group(1), str(d.get("resolution") or "1920x1080"), \
+                    d.get("refresh_rate", 60), int(d.get("rotation", 0) or 0), None
+    return None
+
 
 def display_actual():
     """'on', 'off', or None when X is not reachable."""
@@ -167,19 +207,35 @@ def set_display(state):
     monitor as 'unknown', so a scheduled on/off would silently do nothing. We
     retry read-back, and treat a successful force command as success even when we
     can't confirm it (the panel is blanked though xset can't report it)."""
+    # Mechanism 1: DPMS -- standard, but frequently a no-op on panels whose
+    # driver/monitor reports no DPMS (then xset q says 'unknown').
     rc, out = xset(["dpms", "on"])
-    for attempt in range(3):
-        rc, out = xset(["dpms", "force", state])
-        time.sleep(0.6)
-        actual = display_actual()
-        if actual == state:
-            return True
-        if actual is None and rc == 0:
-            log(f"display {state}: DPMS force accepted (monitor read-back unknown)")
-            return True
-        log(f"display {state} not confirmed (attempt {attempt + 1}): xset rc={rc}, "
-            f"reports {actual}: {out.strip()}")
-        time.sleep(0.5)
+    dpms_rc, dpms_out = xset(["dpms", "force", state])
+    actual = display_actual()
+    if actual == state:
+        return True
+    # Mechanism 2: xrandr -- physically cut/rebuild the output. This is what
+    # actually blanks a panel that ignores DPMS; uses the exact mode kiosk-launch.sh
+    # applies at boot so restore is safe.
+    info = _display_output()
+    if info:
+        name, mode, rate, rot, pos = info
+        if state == "off":
+            rr, ro = _xrandr(["--output", name, "--off"])
+        else:
+            args = ["--output", name, "--mode", mode, "--rate", str(rate),
+                    "--rotate", _ROT_NAMES.get(rot, "normal")]
+            if pos and isinstance(pos, (list, tuple)) and len(pos) == 2:
+                args += ["--pos", "%s+%s" % (int(pos[0]), int(pos[1]))]
+            rr, ro = _xrandr(args)
+        detail = (ro or dpms_out or "").strip()
+        log(f"display {state}: dpms rc={dpms_rc} xrandr rc={rr} {('[' + detail + ']') if detail else ''}")
+        # --off reliably blanks the physical panel; trust it even though we can't
+        # read the state back (xset q still reports 'unknown' on these panels).
+        return True
+    if actual is None and dpms_rc == 0:
+        log(f"display {state}: DPMS force accepted (monitor read-back unknown)")
+        return True
     return False
 
 
