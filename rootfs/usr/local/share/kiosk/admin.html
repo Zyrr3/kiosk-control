@@ -1062,6 +1062,7 @@ function showApp() {
   startStatusPoll();
   loadTime();
   loadSshState();
+  setupScheduleInputs();
 }
 function showLogin() { $("#app-view").hidden = true; $("#login-view").hidden = false; $("#login-pw").focus(); }
 
@@ -1198,9 +1199,21 @@ function addTime(kind) {
   const el = $(kind === "off" ? "#off-chips" : "#on-chips");
   const t = inp.value;
   if (!t) return;
-  if ([...el.querySelectorAll(".chip")].some(c => c.dataset.t === t)) { inp.value = ""; return; }
+  if ([...el.querySelectorAll(".chip")].some(c => c.dataset.t === t)) { msg($("#sch-msg"), `"${t}" is already in the list.`, false); inp.value = ""; return; }
   renderChips(el.id, [...chipTimes(el.id), t]);
   inp.value = "";
+  msg($("#sch-msg"), `Added ${t} — click "Save Schedule" to apply it.`, true);
+}
+// Add a scheduled time by pressing Enter (or leaving the field) too, so the
+// native <input type="time"> dropdown can't steal the button click and silently drop it.
+function setupScheduleInputs() {
+  ["#off-new", "#on-new"].forEach(id => {
+    const inp = $(id);
+    if (!inp) return;
+    const kind = id.includes("off") ? "off" : "on";
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); addTime(kind); } });
+    inp.addEventListener("blur", () => { if (inp.value) addTime(kind); });
+  });
 }
 
 async function displayPower(state) {
