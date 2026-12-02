@@ -523,6 +523,17 @@ for g in video render input plugdev; do
 done
 ok "added to groups: video, render, input, plugdev (camera + GPU access)"
 
+# The browser launcher writes its per-page CSS override (custom.css) into this
+# dir on every launch. On a fresh install the installer creates these files as
+# root, so make the dir owned by the autologin user — otherwise the write fails
+# silently and configured selectors (e.g. hiding a website's top nav bar) do
+# nothing. Safe to re-run on updates.
+if chown "$KIOSK_USER":"$KIOSK_USER" /usr/local/share/kiosk 2>/dev/null; then
+    ok "made /usr/local/share/kiosk writable by '$KIOSK_USER' (browser CSS override)"
+else
+    ok "/usr/local/share/kiosk already owned by '$KIOSK_USER'"
+fi
+
 # If the autologin user is not "kiosk", point the configs at it.
 if [ "$KIOSK_USER" != "kiosk" ]; then
     sed -i "s/^autologin-user=.*/autologin-user=$KIOSK_USER/" \

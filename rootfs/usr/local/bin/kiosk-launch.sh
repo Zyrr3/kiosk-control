@@ -47,26 +47,35 @@ print("ROTATE_SEC=%d" % int(rot_sec))
 flags = " ".join(shlex.quote(x) for x in (k.get("browser_flags") or []))
 print("BROWSER_FLAGS=(%s)" % flags)
 # Optional page override: write the custom CSS to a fixed path and tell
-# Chromium to apply it globally (--style), so configured selectors can hide
-# website chrome (e.g. a top nav bar). config.json is the single source of
-# truth — the file is (re)written on every launch/restart.
+# Chromium to apply it globally via --user-stylesheet-file, so configured
+# selectors can hide website chrome (e.g. a top nav bar). This is the flag
+# Chromium actually honors for a global user stylesheet; --style= is ignored.
+# config.json is the single source of truth — the file is (re)written on every
+# launch/restart.
 page_css = str(k.get("page_css") or "").strip()
 # The toggle gates the override: CSS only applies when BOTH enabled AND non-empty.
 page_css_enabled = k.get("page_css_enabled", False) is not False
 css_path = "/usr/local/share/kiosk/custom.css"
+css_enabled = 0
 if page_css_enabled and page_css:
-    try:
-        with open(css_path, "w") as f:
-            f.write(page_css)
-        css_enabled = 1
-    except OSError:
-        css_enabled = 0
-else:
-    css_enabled = 0
+    # Write to a writable location so the override survives regardless of
+    # directory ownership. Prefer the shared path (installed & chown'd by the
+    # installer); fall back to the autologin user's home if that dir is not
+    # writable — self-healing, no root needed.
+    for cand in (css_path, os.path.expanduser("~/.local/share/kiosk/custom.css")):
+        try:
+            os.makedirs(os.path.dirname(cand), exist_ok=True)
+            with open(cand, "w") as f:
+                f.write(page_css)
+            css_path = cand
+            css_enabled = 1
+            break
+        except OSError:
+            continue
 print("PAGE_CSS_ENABLED=%d" % css_enabled)
 print("PAGE_CSS_FILE=%s" % shlex.quote(css_path))
 if css_enabled:
-    print("PAGE_CSS_ARGS=(%s)" % ("--style=" + shlex.quote(css_path)))
+    print("PAGE_CSS_ARGS=(%s)" % ("--user-stylesheet-file=" + shlex.quote(css_path)))
 else:
     print("PAGE_CSS_ARGS=()")
 # Build the xrandr argument list from display.outputs (multi-monitor).

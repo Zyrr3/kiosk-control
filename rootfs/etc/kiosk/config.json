@@ -9,7 +9,9 @@
     "auto_relaunch": true,
     "relaunch_delay_seconds": 3,
     "splash_enabled": false,
-    "boot_image": "boot-image.png"
+    "boot_image": "boot-image.png",
+    "page_css_enabled": true,
+    "page_css": ".main-navbar, nav.navbar.bg-dark { display: none !important; }"
   },
   "display": {
     "resolution": "1920x1080",
