@@ -2368,11 +2368,19 @@ async function startSelfUpdate(kind) {
     if (!r.ok) return msg($("#su-msg"), r.error);
     msg($("#su-msg"), kind === "check" ? "Checking GitHub\u2026" : "Updating from GitHub \u2014 this can take a minute.", true);
     const done = await suPoll();
-    if (kind === "check" && done) {
+    if (!done) return;
+    if (kind === "check") {
       const n = (done.commits_ahead || []).length;
       if (done.state === "unreachable") msg($("#su-msg"), "GitHub unreachable right now", false);
       else if (n > 0) msg($("#su-msg"), n + " update(s) available", true);
       else msg($("#su-msg"), "Up to date \u2014 on " + (done.installed_version || "?"), true);
+    } else {
+      // Update finished. The server restarts kiosk-admin mid-update, so the
+      // final poll usually comes back as 'idle' (fresh state) after reconnect;
+      // treat anything that is not an error/unreachable as a successful finish.
+      const bad = done.state === "error" || done.state === "unreachable";
+      if (bad) msg($("#su-msg"), done.error || "GitHub unreachable right now", false);
+      else msg($("#su-msg"), "Update complete \u2014 on " + (done.installed_version || done.latest_version || "?"), true);
     }
   } catch (e) { msg($("#su-msg"), e.message); }
 }
