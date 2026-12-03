@@ -105,7 +105,7 @@ PBKDF2_ITERATIONS = 100_000
 TOKEN_TTL = 8 * 3600
 # default product version when config.json has no system.version (kept in sync
 # with the value api_status reports, so self-update detection stays consistent)
-_DEFAULT_VERSION = "2.6.4"
+_DEFAULT_VERSION = "2.6.5"
 
 def _sessions_path():
     return "/etc/kiosk/sessions.json"
@@ -1333,11 +1333,20 @@ def net_overview():
             active[d] = c
 
     addrs = []
-    rc, out = run(["ip", "-4", "-o", "addrshow"])
+    # This iproute2 build prints nothing for `ip -4 -o addrshow`, so parse plain
+    # `ip -4 addr` (multi-line): track the current interface, then grab each IPv4
+    # ("inet") address. Loopback is skipped as noise.
+    rc, out = run(["ip", "-4", "addr"])
+    cur_iface = ""
     for l in out.splitlines():
-        parts = l.split()
-        if len(parts) >= 4 and parts[1] == "inet":
-            addrs.append({"iface": parts[0], "addr": parts[3]})
+        m = re.match(r"\s*\d+:\s+(\S+?):", l)
+        if m:
+            cur_iface = m.group(1)
+        elif " inet " in l and "inet6" not in l:
+            parts = l.split()
+            addr = _strip_cidr(parts[1]) if len(parts) > 1 else ""
+            if cur_iface != "lo" and not addr.startswith("127."):
+                addrs.append({"iface": cur_iface, "addr": addr})
 
     gateway = ""
     rc, out = run(["ip", "-4", "route"])
@@ -1850,7 +1859,7 @@ class Handler(BaseHTTPRequestHandler):
         if out.get("auth", {}).get("password_hash"):
             out["auth"] = {"password_set": True}
         # Expose the build's short git hash so the header version pill can show
-        # v{version}-{hash} (e.g. v2.6.4-e3fa212). Read from the COMMIT marker
+        # v{version}-{hash} (e.g. v2.6.5-e3fa212). Read from the COMMIT marker
         # written at install/self-update time; empty string if absent.
         out["commit"] = device_commit_hash() or ""
         return self._json(200, out)
