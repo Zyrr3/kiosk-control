@@ -429,7 +429,7 @@ html,body{margin:0;height:100%;background:#0a0e1a;overflow:hidden;
   <div class="wordmark">KIOSK</div>
   <div class="status" id="status">Starting up&hellip;</div>
   <div class="barwrap"><div id="fill"></div><div id="dot"></div></div>
-  <div class="foot">__HOSTNAME__ &middot; v1.0</div>
+  <div class="foot">__HOSTNAME__ &middot; __VERSION__</div>
 </div>
 <script>
 (function () {
@@ -1388,7 +1388,7 @@ def net_overview():
     rc, out = run(["ip", "-4", "addr"])
     cur_iface = ""
     for l in out.splitlines():
-        m = re.match(r"\s*\d+:\s+(\S+?):", l)
+        m = re.match(r"\s*\d+:\s+(\S+?)(?:<|\s)", l)
         if m:
             cur_iface = m.group(1)
         elif " inet " in l and "inet6" not in l:
@@ -2574,9 +2574,14 @@ class Handler(BaseHTTPRequestHandler):
         elif kiosk.get("splash_enabled", False):
             # Built-in splash screen (design A).
             host = socket.gethostname() or "kiosk"
+            try:
+                version = selfupdate_installed_version()
+            except Exception:  # noqa: BLE001
+                version = _DEFAULT_VERSION
             html = (SPLASH_DEFAULT_TEMPLATE.replace("__URL__", target)
                                             .replace("__WAIT_MS__", str(wait_ms))
-                                            .replace("__HOSTNAME__", host))
+                                            .replace("__HOSTNAME__", host)
+                                            .replace("__VERSION__", str(version)))
         else:
             # Splash disabled — hand straight over to the kiosk page.
             html = ('<!doctype html><meta charset="utf-8">'

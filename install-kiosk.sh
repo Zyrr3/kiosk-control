@@ -140,8 +140,11 @@ fi
 step 2 "Packages"
 # =============================================================================
 export DEBIAN_FRONTEND=noninteractive
-# network-manager + wpasupplicant are the kiosk's networking stack (Wi-Fi and
-# wired, managed from the admin panel), so they are always installed.
+# network-manager + wpasupplicant are installed for optional Wi-Fi/wired
+# management from the admin panel (best-effort only). The installer does NOT
+# force them as the active network manager on a fresh install — doing that with
+# no connection profile leaves a freshly booted device with no IP. They are used
+# later by kiosk-provision's /boot/network-config fallback.
 # lightdm-gtk-greeter is a deliberate fallback: if autologin ever fails you get
 # a visible login screen instead of an unexplained black box.
 # openbox is a tiny window manager: the kiosk session has no desktop, and
@@ -580,7 +583,7 @@ else
 fi
 
 systemctl daemon-reload 2>/dev/null || true
-for s in ssh cups lightdm NetworkManager kiosk-admin kiosk-provision \
+for s in ssh cups lightdm kiosk-admin kiosk-provision \
          kiosk-scheduler kiosk-vnc; do
     if systemctl enable "$s" >/dev/null 2>&1; then
         ok "enabled $s"
@@ -596,8 +599,11 @@ elif command -v sshd >/dev/null 2>&1; then
 else
     warn "openssh-server not found; admin SSH unavailable"
 fi
-# The legacy DHCP client would fight NetworkManager over the wired interface.
-systemctl disable dhcpcd5.service ifupdown.service 2>/dev/null || true
+# Networking is left to whatever the base image / cloud-init already had
+# working (dhcpcd on desktop/server images, or NetworkManager on cloud images).
+# The installer deliberately does NOT swap network managers — enabling NM with no
+# connection profile would leave a freshly booted device with no IP at all.
+info "networking left untouched: base image/cloud-init keeps connectivity across reboot"
 
 if [ -n "$KIOSK_HOSTNAME" ]; then
     hostnamectl set-hostname "$KIOSK_HOSTNAME" 2>/dev/null \
