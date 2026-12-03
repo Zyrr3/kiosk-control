@@ -185,6 +185,10 @@ SU_FILES = [
     # auto-reboot. It must be listed here so the self-updater can deploy fixes
     # to it; otherwise scheduled changes never reach a running device.
     ("rootfs/usr/local/bin/kiosk-scheduler.py", "/usr/local/bin/kiosk-scheduler.py"),
+    # kiosk-idle.py is the stdlib input-idle detector that returns the browser to
+    # its home URL after idle_timeout seconds of no input. Deploy it via update so
+    # the feature reaches running devices without a full reinstall.
+    ("rootfs/usr/local/bin/kiosk-idle.py", "/usr/local/bin/kiosk-idle.py"),
 ]
 
 _SELFUPDATE = {

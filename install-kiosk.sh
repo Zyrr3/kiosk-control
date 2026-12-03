@@ -486,8 +486,10 @@ install_file usr/local/bin/kiosk-provision.py
 install_file usr/local/bin/kiosk-launch.sh
 install_file usr/local/bin/kiosk-session.sh
 install_file usr/local/bin/kiosk-scheduler.py
+install_file usr/local/bin/kiosk-idle.py
 install_file usr/local/bin/kiosk-vnc.sh
 install_file usr/local/share/kiosk/admin.html
+install_file usr/local/share/kiosk/about.html
 install_file usr/local/share/kiosk/demo.html
 install_file usr/local/share/kiosk/boot-image.png preserve
 install_file usr/local/share/kiosk/splash.png
