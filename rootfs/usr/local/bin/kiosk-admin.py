@@ -631,13 +631,15 @@ def github_commits(limit=12):
     return out
 
 
-def github_head():
+def github_head(force=False):
     """Short sha of HEAD on the update branch. Cached ~2 min so repeated GUI
     status polls don't burn GitHub's unauthenticated 60/hr rate limit (which
     otherwise returns empty and reads as 'no updates'). Never raises -- offline
-    -> ''."""
+    -> ''. When ``force`` is set the cache is skipped so a commit pushed moments
+    ago is detected immediately instead of reading as 'up to date' behind the
+    stale-cache window."""
     now = time.time()
-    if _GH_CACHE["head_ts"] and now - _GH_CACHE["head_ts"] < GH_TTL:
+    if not force and _GH_CACHE["head_ts"] and now - _GH_CACHE["head_ts"] < GH_TTL:
         return _GH_CACHE["head"] or ""
     sha = ""
     try:
@@ -732,6 +734,11 @@ def selfupdate_check():
     parsed_ver = github_latest_version()
     if parsed_ver and _norm_ver(parsed_ver) > _norm_ver(latest or "0"):
         latest = parsed_ver
+    # Force a fresh HEAD on an explicit check so a commit pushed moments ago is
+    # detected right away instead of being hidden by the ~15 min cache (which
+    # otherwise reads as 'no updates' right after a push). commits_ahead() then
+    # walks the freshly cached history.
+    github_head(force=True)
     ahead = commits_ahead(installed_commit)
     commit_avail = bool(ahead)
     release_avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
@@ -808,7 +815,8 @@ def selfupdate_apply():
     installed_commit = device_commit_hash()
     tag, body = github_latest()
     latest = re.sub(r"^v", "", str(tag or ""))
-    latest_commit = github_head()
+    # Fresh HEAD so an explicit Update won't bail on a stale 'already latest'.
+    latest_commit = github_head(force=True)
     if not latest_commit:
         _su_line("GitHub unreachable -- nothing to update")
         with _SELFUPDATE["lock"]:
