@@ -47,6 +47,7 @@
   .card:hover { border-color: rgba(127,176,255,.4); }
   .card h3 { margin: 0 0 10px; font-size: 11.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--blue-soft); font-weight: 700; display: flex; align-items: center; gap: 8px; }
   .card h3 .ico { font-size: 14px; opacity: .9; }
+  .card h3 svg { width: 15px; height: 15px; }
 
   .kv { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 5.5px 0; border-bottom: 1px dashed rgba(255,255,255,.07); font-size: 13.5px; }
   .kv:last-child { border-bottom: none; }
@@ -74,7 +75,7 @@
 <main>
   <!-- SYSTEM -->
   <section class="card">
-    <h3><span class="ico">&#128421;&#65039;</span>System</h3>
+    <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></span>System</h3>
     <div class="kv"><span class="k">Hostname</span><span class="v" id="s-host">&mdash;</span></div>
     <div class="kv"><span class="k">OS</span><span class="v" id="s-os">&mdash;</span></div>
     <div class="kv"><span class="k">Uptime</span><span class="v" id="s-uptime">&mdash;</span></div>
@@ -83,7 +84,7 @@
 
   <!-- NETWORK -->
   <section class="card">
-    <h3><span class="ico">&#128250;</span>Network</h3>
+    <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.5a14 14 0 0 1 20 0"/><path d="M5.5 12a9 9 0 0 1 13 0"/><path d="M9 15.5a4 4 0 0 1 6 0"/><path d="M12 19h.01"/></svg></span>Network</h3>
     <div class="big" id="s-ip">&mdash;</div>
     <span class="link-badge" id="s-link">&hellip;</span>
     <div class="kv"><span class="k">Interface</span><span class="v" id="s-iface">&mdash;</span></div>
@@ -92,14 +93,14 @@
 
   <!-- DISPLAY -->
   <section class="card">
-    <h3><span class="ico">&#128424;</span>Display</h3>
+    <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></span>Display</h3>
     <div id="s-displays"><div class="kv"><span class="k">Outputs</span><span class="v">&mdash;</span></div></div>
     <div class="kv" style="margin-top:auto"><span class="k">Screen power</span><span class="v" id="s-power">&mdash;</span></div>
   </section>
 
   <!-- KIOSK BROWSER -->
   <section class="card">
-    <h3><span class="ico">&#127760;</span>Kiosk browser</h3>
+    <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/><path d="M3 9h18"/></svg></span>Kiosk browser</h3>
     <div class="kv"><span class="k">Chromium kiosk</span><span class="v" id="s-browser">&mdash;</span></div>
     <div class="kv"><span class="k">Enabled in config</span><span class="v" id="s-benabled">&mdash;</span></div>
     <div class="kv"><span class="k">Remote view (noVNC)</span><span class="v" id="s-vnc">&mdash;</span></div>
@@ -107,7 +108,7 @@
 
   <!-- RESOURCES -->
   <section class="card">
-    <h3><span class="ico">&#9881;&#65039;</span>Resources</h3>
+    <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M18 9h4M18 15h4"/></svg></span>Resources</h3>
     <div class="kv"><span class="k">CPU</span><span class="v" id="s-cpu">&mdash;</span></div>
     <div class="bar"><i id="b-cpu"></i></div>
     <div style="height:8px"></div>
@@ -120,7 +121,7 @@
 
   <!-- SERVICES -->
   <section class="card">
-    <h3><span class="ico">&#9881;</span>Services</h3>
+    <h3><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg></span>Services</h3>
     <div class="kv"><span class="k">Active</span><span class="v" id="s-svc">&mdash;</span></div>
     <div class="kv"><span class="k">Printers configured</span><span class="v" id="s-print">&mdash;</span></div>
     <div class="kv"><span class="k">Display schedule</span><span class="v" id="s-sched">&mdash;</span></div>
@@ -131,6 +132,8 @@
 
 <script>
 const $ = id => document.getElementById(id);
+const ICO_WIFI = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;flex:none"><path d="M8 12a9 9 0 0 1 8 5"/><path d="M5 9a13 13 0 0 1 14 6"/><path d="M2.5 7.5a17 17 0 0 1 19 9"/><path d="M11 19a1.5 1.5 0 0 0 2 0"/></svg>';
+const ICO_WIRED = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;flex:none"><rect x="3" y="8" width="12" height="8" rx="2"/><path d="M19 12h1a2 2 0 0 1 2 2v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2v-1a2 2 0 0 1 2-2h1"/><path d="M7 18v2M15 18v2"/></svg>';
 function fmtBytes(n) {
   if (n == null) return null;
   const gb = n / 1073741824;
@@ -165,10 +168,10 @@ async function poll() {
     const sys = d.system || {};
     if (sys.link_type === "wifi") {
       $("s-link").className = "link-badge wifi";
-      $("s-link").innerHTML = "&#128246; Wi-Fi" + (sys.ssid ? " &middot; " + sys.ssid : "");
+      $("s-link").innerHTML = ICO_WIFI + " Wi-Fi" + (sys.ssid ? " &middot; " + sys.ssid : "");
     } else if (sys.link_type) {
       $("s-link").className = "link-badge";
-      $("s-link").textContent = sys.link_type === "ethernet" ? "&#128268; Wired (Ethernet)" : sys.link_type;
+      $("s-link").innerHTML = sys.link_type === "ethernet" ? ICO_WIRED + " Wired (Ethernet)" : (ICO_WIRED + " " + sys.link_type);
     } else {
       $("s-link").textContent = "no link detected";
     }

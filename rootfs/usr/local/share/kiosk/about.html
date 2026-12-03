@@ -37,6 +37,7 @@
   .sec-head { display: flex; align-items: center; gap: 11px; margin: 0 0 16px; }
   .sec-head .ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; flex: none;
     background: var(--elevated); border: 1px solid var(--border); color: #7fb4ff; }
+  .sec-head .ico svg { width: 20px; height: 20px; }
   .sec-head h2 { font-family: var(--font-head); font-size: 15px; font-weight: 700; margin: 0; letter-spacing: .01em; }
   .sec-head .tag { margin-left: auto; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; color: var(--muted);
     padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--elevated); white-space: nowrap; }
@@ -93,7 +94,7 @@
 <div class="wrap">
 <main>
   <section class="card hero">
-    <div class="sec-head"><span class="ico">&#128246;</span><h2>Connect &amp; configure</h2></div>
+    <div class="sec-head"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span><h2>Connect &amp; configure</h2></div>
     <div class="ip-row">
       <span class="ip-label">This kiosk's address</span>
       <span class="ip-value" id="kiosk-ip">__KIOSK_IP__</span>
@@ -103,7 +104,7 @@
   </section>
 
   <section class="card">
-    <div class="sec-head"><span class="ico">&#128421;&#65039;</span><h2>What is this?</h2></div>
+    <div class="sec-head"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></span><h2>What is this?</h2></div>
     <p class="lead">
       KIOSK Control turns a Raspberry Pi into a single-purpose display. On boot it signs in automatically, opens Chromium fullscreen over a lightweight Openbox desktop, and runs a password-protected web panel for monitoring and optional noVNC screen sharing — with nothing else reachable on the screen. It is built to run unattended, all day, on a display you point at a wall.
     </p>
@@ -114,7 +115,7 @@
   </section>
 
   <section class="card">
-    <div class="sec-head"><span class="ico">&#128736;</span><h2>Technology &amp; components</h2></div>
+    <div class="sec-head"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M18 9h4M18 15h4"/></svg></span><h2>Technology &amp; components</h2></div>
     <ul class="stack">
       <li><b>Raspberry Pi OS / Debian</b><span>The base operating system.</span></li>
       <li><b>Chromium</b><span>Fullscreen kiosk browser that shows your content.</span></li>
@@ -128,7 +129,7 @@
   </section>
 
   <section class="card">
-    <div class="sec-head"><span class="ico">&#128229;</span><h2>Changelog &mdash; current release</h2><span class="tag">what's new</span></div>
+    <div class="sec-head"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6v.01M3 12v.01M3 18v.01"/></svg></span><h2>Changelog &mdash; current release</h2><span class="tag">what's new</span></div>
     <ul class="changelog" id="abt-changelog">
       <li><span class="tag-new">v2.6.9</span><span class="body">Automatic updates: a new control on the Updates tab lets the kiosk check GitHub for new commits on a selectable interval and, optionally, install them by itself — then restart. Leave auto-install off to review changes first with “Check for Updates”. Checks never overlap a manual update in progress.</span></li>
       <li><span class="tag-new">v2.6.8</span><span class="body">Updater install view: the Updates tab now shows which commit is being applied — the progress rail displays "Commit X of Y &middot; &lt;sha&gt;" plus the commit subject as files download, so you can see live progress and exactly what is installing.</span></li>
@@ -144,7 +145,7 @@
   </section>
 
   <section class="card links">
-    <div class="sec-head"><span class="ico">&#128279;</span><h2>Links</h2></div>
+    <div class="sec-head"><span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="m8 9-3 3a5 5 0 0 0 7 7l1-1"/><path d="M14 10a5 5 0 0 0-7 0L4 11"/></svg></span><h2>Links</h2></div>
     <div class="meta">
       Source repository: <a href="https://github.com/Zyrr3/kiosk-control" target="_blank" rel="noopener noreferrer">github.com/Zyrr3/kiosk-control</a><br>
       Admin panel runs on <code>:8080</code> &middot; demo at <code>/demo</code> &middot; this page at <code>/about</code>
