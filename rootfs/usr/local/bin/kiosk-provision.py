@@ -21,6 +21,15 @@ any OS before first boot) and applies it:
     [kiosk]                    # optional — change the kiosk URL
     url=https://example.com
 
+Boot-network fallback (Raspberry Pi Flasher / cloud-init):
+  If /boot/network-config exists (the file Raspberry Pi Imager/Flasher writes for
+  Trixie images when you set Wi-Fi, hostname or a user), its networking is also
+  applied here via nmcli. This is a robust fallback so a fresh install reaches the
+  LAN even if cloud-init did not run on the base image — NetworkManager is the
+  default renderer now, so the old wpa_supplicant.conf method no longer works.
+  It is idempotent with cloud-init: nmcli reuses an existing connection for the
+  same SSID, so both running at once does not create duplicates.
+
 Rules:
   * Every section that is present and has at least one key is applied.
   * If ANY section fails, /boot/kiosk.conf is left in place so it is retried
@@ -154,6 +163,116 @@ def apply_ethernet(mode, address=None, netmask=None, gateway=None, dns=None):
         log(f"note: live apply failed ({out.strip()}); settings saved for next boot")
 
 
+def _apply_static_on_connection(con, address, gateway, dns):
+    """Override an existing nmcli connection to a static IPv4 setup."""
+    address = str(address or "").strip()
+    if "/" not in address:
+        address += "/24"
+    run(["nmcli", "con", "modify", con, "ipv4.method", "manual"])
+    run(["nmcli", "con", "modify", con, "ipv4.addresses", address])
+    gateway = (gateway or "").strip()
+    if gateway:
+        run(["nmcli", "con", "modify", con, "ipv4.gateway", gateway])
+    else:
+        run(["nmcli", "con", "modify", con, "ipv4.gateway", ""])
+    dns_list = []
+    if isinstance(dns, (list, tuple)):
+        dns_list = [str(d).strip() for d in dns if str(d).strip()]
+    elif dns:
+        dns_list = [str(dns).strip()]
+    run(["nmcli", "con", "modify", con, "ipv4.dns", ",".join(dns_list)])
+
+
+def _prefix_to_netmask(prefix):
+    """Convert a CIDR prefix (e.g. '24') to dotted netmask ('255.255.255.0')."""
+    prefix = int(prefix)
+    mask = (0xFFFFFFFF << (32 - prefix)) & 0xFFFFFFFF
+    return ".".join(str((mask >> shift) & 0xFF) for shift in (24, 16, 8, 0))
+
+
+def _normalize_dns(dns):
+    """Normalise a cloud-init dns value (string or list) to a clean list of IPs."""
+    if dns is None:
+        return []
+    if isinstance(dns, str):
+        parts = dns.split(",")
+    elif isinstance(dns, (list, tuple)):
+        parts = list(dns)
+    else:
+        parts = [dns]
+    return [str(p).strip() for p in parts if str(p).strip()]
+
+
+def _eth_iface_to_jobs(name, ifcfg):
+    """One ethernets.<iface> entry from /boot/network-config -> nmcli job(s)."""
+    ifcfg = ifcfg or {}
+    addr_full = str(ifcfg.get("address") or "").strip()
+    address = addr_full.split("/")[0]
+    netmask = str(ifcfg.get("netmask") or "").strip()
+    if not netmask and "/" in addr_full:
+        netmask = _prefix_to_netmask(addr_full.split("/", 1)[1])
+    mode = "static" if address else "dhcp"
+    gateway = (ifcfg.get("gateway") or "").strip() or None
+    dns = _normalize_dns(ifcfg.get("dns"))
+
+    def job(name=name, address=address, netmask=netmask, gateway=gateway, dns=dns):
+        apply_ethernet(mode, address=address or None, netmask=netmask or None,
+                       gateway=gateway, dns=dns)
+
+    return [(f"eth-{name}", job)]
+
+
+def _wifi_ap_to_jobs(ssid, apcfg):
+    """One wifis.<iface>.access-points.<ssid> entry from /boot/network-config."""
+    apcfg = apcfg or {}
+    password = str(apcfg.get("password") or "").strip()
+    address_raw = apcfg.get("address")  # '1.2.3.4/24' or a list — static Wi-Fi
+
+    def job(ssid=ssid, password=password, address_raw=address_raw):
+        apply_wifi(ssid, password)          # DHCP + PSK (or open)
+        if address_raw:                     # static Wi-Fi (Pi Flasher emits DHCP only)
+            addr = str(address_raw).split(",")[0].strip()
+            gateway = (str(apcfg.get("gateway") or "").strip()) or None
+            dns = _normalize_dns(apcfg.get("dns"))
+            _apply_static_on_connection(ssid, addr, gateway, dns)
+
+    return [(f"wifi-{ssid}", job)]
+
+
+def parse_boot_network_config():
+    """Return nmcli jobs from /boot/network-config (Raspberry Pi Flasher/cloud-init).
+
+    Best-effort and never raises: if the file is absent or unparseable we simply
+    skip it — cloud-init (or kiosk.conf) handles networking instead, and leaving a
+    malformed file untouched lets us retry cleanly on the next boot.
+    """
+    nc = "/boot/network-config"
+    if not os.path.isfile(nc):
+        return []
+    try:
+        import yaml
+    except Exception as e:  # noqa: BLE001
+        log(f"skipping {nc}: PyYAML unavailable ({e})")
+        return []
+    try:
+        with open(nc, "r", encoding="utf-8") as f:
+            data = yaml.safe_load(f)
+    except Exception as e:  # noqa: BLE001
+        log(f"note: {nc} could not be parsed ({e!r}); cloud-init will try it")
+        return []
+    net = (data or {}).get("network")
+    if not net:
+        return []
+    jobs = []
+    for name, ifcfg in ((net.get("ethernets") or {}).items()):
+        jobs += _eth_iface_to_jobs(name, ifcfg)
+    for iface, ifcfg in ((net.get("wifis") or {}).items()):
+        aps = (ifcfg or {}).get("access-points") or {}
+        for ssid, apcfg in aps.items():
+            jobs += _wifi_ap_to_jobs(ssid, apcfg)
+    return jobs
+
+
 def _hash_password(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(),
                                PBKDF2_ITERATIONS).hex()
@@ -190,8 +309,23 @@ def apply_kiosk_url(url):
 
 
 def main():
+    # 1) Honor Raspberry Pi Flasher / cloud-init networking written to /boot so a
+    #    fresh install reaches the LAN even if cloud-init did not apply it. This
+    #    runs whether or not /boot/kiosk.conf exists, and is idempotent with
+    #    cloud-init (nmcli reuses an existing connection for the same SSID).
+    net_jobs = parse_boot_network_config()
+    if net_jobs:
+        log(f"applying {len(net_jobs)} network job(s) from /boot/network-config")
+        for name, fn in net_jobs:
+            try:
+                fn()
+                log(f"[network:{name}] applied OK")
+            except Exception as e:  # noqa: BLE001
+                log(f"ERROR [network:{name}]: {e!r} — will retry next boot")
+
+    # 2) /boot/kiosk.conf provisioning (admin password, kiosk URL, extra wifi/eth).
     if not os.path.isfile(CONF):
-        return 0  # nothing to do — normal steady state
+        return 0  # nothing more to do — normal steady state
 
     cp = configparser.ConfigParser()
     try:

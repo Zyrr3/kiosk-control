@@ -153,7 +153,7 @@ export DEBIAN_FRONTEND=noninteractive
 # or greeter splash at all — startup is left exactly as the base RPi install
 # (no cmdline tuning, no background image). Plymouth previously kernel-panicked
 # this build at power-on, so it was removed entirely.
-PKGS='openssh-server lightdm lightdm-gtk-greeter xorg xserver-xorg-core xserver-xorg-input-libinput xinit x11-utils x11-xserver-utils dbus-x11 scrot chromium openbox unclutter cups cups-client cups-ipp-utils novnc x11vnc websockify network-manager wpasupplicant iw python3 curl ca-certificates fonts-liberation iproute2'
+PKGS='openssh-server lightdm lightdm-gtk-greeter xorg xserver-xorg-core xserver-xorg-input-libinput xinit x11-utils x11-xserver-utils dbus-x11 scrot chromium openbox unclutter cups cups-client cups-ipp-utils novnc x11vnc websockify network-manager wpasupplicant iw python3 python3-yaml curl ca-certificates fonts-liberation iproute2'
 
 MISSING=""
 for p in $PKGS; do
