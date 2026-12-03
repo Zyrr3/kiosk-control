@@ -611,10 +611,14 @@ def github_commits(limit=12):
         for c in (data or []):
             cm = c.get("commit") or {}
             au = cm.get("author") or {}
+            full = c.get("sha") or ""
             out.append({
-                "sha": (c.get("sha") or "")[:7],
+                # short sha keeps prefix-matching against the on-device COMMIT
+                # marker working; full_sha exposes the complete id for the UI.
+                "sha": full[:7],
+                "full_sha": full,
                 "url": c.get("html_url")
-                       or GITHUB_API.replace("api.github.com/repos/", "github.com/") + "/commit/" + str(c.get("sha", "")),
+                       or GITHUB_API.replace("api.github.com/repos/", "github.com/") + "/commit/" + full,
                 "message": ((cm.get("message") or "").splitlines() or [""])[0].strip(),
                 "date": (au.get("date") or ""),
                 "author": ((au.get("name") or "").strip() or None),

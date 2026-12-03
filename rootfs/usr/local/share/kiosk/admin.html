@@ -539,6 +539,20 @@
   .upd-rstat { font-size:12.5px; color:#b9c6d8; line-height:1.5; }
   .upd-rstat b { color:#dfe9f5; }
   .upd-rfoot { margin-top:12px; font-size:11px; color:var(--muted); }
+  /* current-build marker + full-sha tooltip in checklist */
+  .upd-cur { font-size:10px; color:#ffd166; background:rgba(255,209,102,.14); border:1px solid rgba(255,209,102,.4); padding:1px 7px; border-radius:999px; margin-left:6px; white-space:nowrap; vertical-align:middle; }
+  /* "What will be installed" details panel */
+  .upd-details { margin-top:14px; background:rgba(79,139,255,.04); border:1px solid var(--border); border-radius:12px; padding:12px 14px; }
+  .upd-details-head { display:flex; align-items:baseline; gap:8px; margin-bottom:8px; }
+  .upd-details-head b { font-family:var(--font-head); font-size:13px; color:#eef3fb; }
+  .upd-details-head small { font-size:10px; color:var(--muted); }
+  .upd-drow { display:flex; align-items:flex-start; gap:10px; padding:7px 4px; border-top:1px solid rgba(255,255,255,.05); }
+  .upd-drow:first-of-type { border-top:0; }
+  .upd-dsha { font-family:Consolas,"Cascadia Mono",monospace; font-size:10.5px; color:#7cc4ff; background:rgba(79,139,255,.12); border:1px solid rgba(79,139,255,.3); padding:2px 7px; border-radius:6px; flex:none; min-width:78px; text-align:center; text-decoration:none; }
+  .upd-dsha:hover { background:rgba(79,139,255,.24); color:#eaf2ff; }
+  .upd-dmsg { flex:1; min-width:0; }
+  .upd-dmsg b { font-size:12px; color:#dfe9f5; font-weight:600; display:block; line-height:1.35; word-break:break-word; }
+  .upd-dmeta { font-size:10.5px; color:#6b7b95; margin-top:2px; }
   .su-notice { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:rgba(255,209,102,.12); border:1px solid rgba(255,209,102,.45); font-size:12.5px; color:#e6ddc7; line-height:1.5; }
   .su-notice-txt b { color:#ffe08a; }
   .su-notice-txt a { color:#ffd166; font-weight:600; }
@@ -1012,6 +1026,11 @@
         <div class="upd-rail-card">
           <div id="su-rail"></div>
         </div>
+      </div>
+
+      <div class="upd-details" id="su-details" hidden>
+        <div class="upd-details-head"><b>&#128221; What will be installed</b><small id="su-detail-count"></small></div>
+        <div id="su-detail-list"></div>
       </div>
 
       <div class="btn-row" style="margin-top:8px">
@@ -2210,7 +2229,10 @@ function esc(v){ if (v == null) return ""; var t = String(v), o = ""; for (var i
 function aptPct(tail){ for (var i=tail.length-1;i>=0;i--){var str=tail[i];var k=str.indexOf("%");if(k>0){var num="";for(var j=k-1;j>=0;j--){var ch=str[j];if(ch>="0"&&ch<="9")num=ch+num;else break;}return parseInt(num,10)||0;}}return null; }
 function bar(f){ f=Math.max(0,Math.min(1,(f||0)));var n=28,fill=Math.round(f*n);return "["+BLD.repeat(fill)+BLK.repeat(n-fill)+"]"; }
 function termFail(mode,text){ if(mode==="su")SU={state:"error",error:text||"Update failed",commits_ahead:[],log_tail:[text||"Update failed"]};else APT={state:"error",error:text||"Install failed",upgradable_count:0,upgradable:[],log_tail:[text||"Install failed"]};updActive=mode;renderTerm(); }
-function renderTerm(){ renderUpd(); }
+function renderTerm(){
+  var r = updActive==="apt"?APT:(updActive==="su"?SU:{});
+  renderUpd(r); renderDetails(r);
+}
 
 function shortTime(d){ if(!d) return ""; try{var x=new Date(d);if(isNaN(x))return "";return String(x.getHours()).padStart(2,"0")+":"+String(x.getMinutes()).padStart(2,"0");}catch(e){return "";} }
 function shortDate(d){ if(!d) return ""; try{var x=new Date(d);if(isNaN(x))return (d||"").slice(0,10);var M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];return M[x.getMonth()]+" "+x.getDate();}catch(e){return (d||"").slice(0,10);} }
@@ -2240,15 +2262,19 @@ function renderChecklist(r){
   var pr=Array.isArray(r.progress)?r.progress:[0,0];
   var f=pr[1]>0?Math.min(1,(pr[0]||0)/pr[1]):0;
   var done=Math.floor(f*commits.length);
+  var inst=(r.installed_commit||"").trim();
   var out=[];
   for(var i=0;i<commits.length;i++){
-    var c=commits[i]; var sha=(c.sha||"").slice(0,8); var url=c.url||"#";
+    var c=commits[i]; var sha=(c.sha||"").slice(0,8); var full=c.full_sha||c.sha||""; var url=c.url||"#";
     var meta=(c.author||"").trim(); if(c.date) meta=meta?(meta+" / "+shortDate(c.date)):shortDate(c.date);
-    var cls="upd-row", icon="", sub='<div class="upd-meta">'+esc(meta)+'</div><span class="upd-sha">#'+sha+'</span>';
+    // mark the row that matches the build currently running on this device
+    var isCur = inst && (c.sha===inst || String(c.sha).startsWith(inst) || String(inst).startsWith(c.sha));
+    var curBadge = isCur ? ' <span class="upd-cur" title="Build currently running on this device">\u25CF current build</span>' : '';
+    var cls="upd-row", icon="", sub='<div class="upd-meta">'+esc(meta)+'</div><span class="upd-sha" title="'+esc(full)+'">#'+sha+'</span>';
     if(i<done){ cls+=" upd-done"; icon="\u2713"; }
     else if(i===done){ cls+=" upd-now"; icon="\u21bb"; sub+='<div class="upd-mini"><i style="width:'+Math.round(f*100)+'%"></i></div>'; }
     else { cls+=" upd-late"; }
-    out.push('<div class="'+cls+'"><span class="upd-ck">'+icon+'</span><div class="upd-rtxt"><div class="upd-m"><a href="'+url+'" target="_blank" rel="noopener">'+esc(c.message||"")+'</a></div>'+sub+'</div></div>');
+    out.push('<div class="'+cls+'"><span class="upd-ck">'+icon+'</span><div class="upd-rtxt"><div class="upd-m"><a href="'+url+'" target="_blank" rel="noopener">'+esc(c.message||"")+'</a>'+curBadge+'</div>'+sub+'</div></div>');
   }
   return out.join("");
 }
@@ -2276,8 +2302,8 @@ function renderRail(r){
   '</div>';
 }
 
-function renderUpd(){
-  var r = updActive==="apt"?APT:(updActive==="su"?SU:{});
+function renderUpd(r){
+  if(!r) r = updActive==="apt"?APT:(updActive==="su"?SU:{});
   var cl=$("#su-checklist"), rl=$("#su-rail"), cn=$("#su-count"), vl=$("#su-verline");
   if(cl) cl.innerHTML = renderChecklist(r);
   if(rl) rl.innerHTML = renderRail(r);
@@ -2303,6 +2329,29 @@ async function updPoll() {
   if (rb) rb.hidden = !needReboot;
   renderTerm();
   if (r.state === "running") { if (!updTimer) updTimer = setInterval(updPoll, 1500); } else stopUpdPoll();
+}
+
+// "What will be installed": list every pending commit with its full GitHub
+// id, message and author/date. Shown only for the Kiosk Software updater when
+// updates are available (not while checking/installing).
+function renderDetails(r){
+  var d="#su-details", l="#su-detail-list", c="#su-detail-count";
+  var D=$(d), L=$(l), C=$(c);
+  if(!D) return;
+  var commits=(r.commits_ahead||[]);
+  var st=(r.state||"");
+  // only meaningful for the GitHub self-update, and only when idle with updates
+  if(updActive!=="su" || !commits.length || st==="checking" || st==="running") { D.hidden=true; return; }
+  var out=[];
+  for(var i=0;i<commits.length;i++){
+    var cc=commits[i];
+    var full=cc.full_sha||cc.sha||"";
+    var meta=(cc.author||"").trim(); if(cc.date) meta=meta?(" \u00b7 "+shortDate(cc.date)):"";
+    out.push('<div class="upd-drow"><a class="upd-dsha" href="'+(cc.url||"#")+'" target="_blank" rel="noopener" title="'+esc(full)+'">'+esc((full||"").slice(0,12))+'</a><span class="upd-dmsg"><b>'+esc(cc.message||"")+'</b><span class="upd-dmeta">'+esc(meta)+'</span></span></div>');
+  }
+  L.innerHTML=out.join("");
+  C.textContent=commits.length+" commit(s)";
+  D.hidden=false;
 }
 
 async function startUpdate(kind) {
