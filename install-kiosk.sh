@@ -39,6 +39,9 @@ OVERLAY="$SCRIPT_DIR/rootfs"
 # to reuse an existing account.
 KIOSK_USER="${KIOSK_USER:-kiosk-auto}"
 KIOSK_HOSTNAME="${KIOSK_HOSTNAME:-}"
+# NOTE: keep this defaulted — the script runs under `set -u`, and an unset
+# KIOSK_GITHUB_TOKEN used to abort a fresh install at the token step (line ~619).
+KIOSK_GITHUB_TOKEN="${KIOSK_GITHUB_TOKEN:-}"
 
 # --- output helpers ---------------------------------------------------------
 if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
