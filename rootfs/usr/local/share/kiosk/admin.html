@@ -109,7 +109,6 @@
             color: var(--text); font-family: inherit; font-size: 12.5px; font-weight: 600; transition: all .18s ease;
             white-space: nowrap; }
   .fp-btn:hover { border-color: var(--primary); background: rgba(79,139,255,.08); }
-  .fp-ico { width: 17px; height: 17px; flex: none; stroke-width: 2; }
   .fp-name { font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .msg { min-height: 20px; margin-top: 10px; font-size: 13px; color: var(--muted); }
   .msg.ok { color: var(--success); }
@@ -245,8 +244,8 @@
 
   /* Processor widget */
   .cpu-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .cpu-ico { width: 32px; height: 32px; border-radius: 9px; background: rgba(79,139,255,.14); border: 1px solid rgba(79,139,255,.35);
-    display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 15px; flex: none; }
+  .cpu-ico { display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
+  .cpu-ico svg { width: 18px; height: 18px; }
   .cpu-tt { min-width: 0; }
   .cpu-tt b { font-family: var(--font-head); font-size: 15.5px; letter-spacing: -.01em; display: block; line-height: 1.2; font-weight: 700; }
   .cpu-tt small { color: var(--muted); font-size: 11px; line-height: 1.28; display: block; min-width: 0; }
@@ -343,8 +342,8 @@
   /* settings panel section headers — same icon-tile language as the dashboard panels */
   .panel .cpu-head { margin-bottom: 4px; }
   .sub-head { display: flex; align-items: center; gap: 9px; margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border); }
-  .sub-ico { width: 26px; height: 26px; border-radius: 8px; background: rgba(79,139,255,.12); border: 1px solid rgba(79,139,255,.3);
-    display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 13px; flex: none; }
+  .sub-ico { display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
+  .sub-ico svg { width: 16px; height: 16px; }
   .sub-head b { font-family: var(--font-head); font-size: 14.5px; letter-spacing: -.01em; font-weight: 700; }
 
   /* live indicator in the dashboard top bar */
@@ -404,8 +403,9 @@
   /* power widget */
   .pw-widget { padding: 16px 20px; }
   .pw-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-  .pw-logo { width: 34px; height: 34px; border-radius: 10px; background: rgba(79,139,255,.14); border: 1px solid rgba(79,139,255,.35);
-    display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 16px; flex: none; }
+  .pw-logo { width: 34px; height: 34px; border-radius: 10px; background: rgba(148,163,184,.08); border: 1px solid rgba(148,163,184,.2);
+    display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
+  .pw-logo svg { width: 20px; height: 20px; }
   .pw-head b { font-family: var(--font-head); font-size: 15.5px; letter-spacing: -.01em; font-weight: 700; }
   .pw-actions { margin-left: auto; display: flex; gap: 9px; align-items: center; }
   .icobtn { width: 34px; height: 34px; border-radius: 50%; background: var(--elevated); border: 1px solid var(--border);
@@ -429,8 +429,6 @@
     background: var(--card); border: 1px solid var(--border); color: var(--text); font-family: inherit; font-size: 13.5px; text-align: left; }
   .item-card:hover { border-color: rgba(79,139,255,.55); }
   .item-card.active { border-color: var(--primary); background: var(--elevated); box-shadow: inset 0 0 0 1px var(--primary), var(--shadow-sm); }
-  .item-icon { font-size: 20px; flex: none; }
-
   .panel { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px 22px; margin-bottom: 18px; box-shadow: var(--shadow-sm); position: relative; }
   /* aurora top-accent unifies settings panels with the dashboard cards */
   .card::before, .panel::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px;
@@ -563,7 +561,6 @@
     color:var(--muted); font-weight:600; margin-top:2px; }
   /* updater: per-section card headers (Kiosk Software / System Updates) */
   .upd-head { display:flex; align-items:center; gap:10px; margin:4px 0 8px; }
-  .upd-ico { font-size:18px; flex:none; }
   .upd-tt { display:flex; flex-direction:column; line-height:1; min-width:0; }
   .upd-tt b { font-family: var(--font-head); font-size:14px; color:#eef3fb; }
   .upd-tt small { font-size:9.5px; text-transform:uppercase; letter-spacing:.08em;
@@ -720,14 +717,14 @@
   <section id="view-dashboard" class="view active">
     <div class="dash-grid">
       <article class="card">
-        <div class="cpu-head"><span class="cpu-ico">&#9881;</span><div class="cpu-tt"><b>Services</b><small id="svc-sub">&mdash;</small></div>
+        <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/></svg></span><div class="cpu-tt"><b>Services</b><small id="svc-sub">&mdash;</small></div>
           <span class="tag ok" id="sys-tag" style="margin-left:auto"></span></div>
         <div id="svc-list"><p class="muted">loading…</p></div>
       </article>
 
       <article class="card pw-widget">
         <div class="pw-head">
-          <span class="pw-logo">&#9889;</span>
+          <span class="pw-logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v9"/><path d="M6.3 6a7.5 7.5 0 1 0 11.4 0"/></svg></span>
           <b>Kiosk</b>
           <span class="pw-actions">
             <button class="icobtn" title="Reboot system" aria-label="Reboot" onclick="power('reboot')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-3.2-6.6"/><path d="M20.5 2.5v5h-5"/></svg></button>
@@ -748,7 +745,7 @@
     <!-- btop-style 3-column graph grid -->
     <div class="bt-main">
       <article class="card">
-        <div class="cpu-head"><span class="cpu-ico">&#9638;</span><div class="cpu-tt"><b>Processor</b><small id="cpu-model">&mdash;</small></div>
+        <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="7" width="10" height="10" rx="1"/><path d="M9 1v4M15 1v4M9 19v4M15 19v4M1 9h4M1 15h4M18 9h4M18 15h4"/></svg></span><div class="cpu-tt"><b>Processor</b><small id="cpu-model">&mdash;</small></div>
           <span class="tag cpu" style="margin-left:auto"><span id="cpu-cores-tag"></span></span></div>
         <div class="cpu-overall">Overall Load:<b id="cpu-total2">&mdash;%</b><i><u id="cpu-bar-fill"></u></i></div>
         <canvas class="chart" id="cpu-chart" width="640" height="150"></canvas>
@@ -761,7 +758,7 @@
       </article>
 
       <article class="card">
-        <div class="cpu-head"><span class="cpu-ico">&#9684;</span><div class="cpu-tt"><b>Memory</b><small id="mem-sub">&mdash;</small></div></div>
+        <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6" width="14" height="12" rx="2"/><path d="M9 6v3M15 6v3M9 15v3M15 15v3"/></svg></span><div class="cpu-tt"><b>Memory</b><small id="mem-sub">&mdash;</small></div></div>
         <canvas class="chart" id="mem-chart" width="640" height="150"></canvas>
         <div class="panel-foot foot-1row">
           <span>used <b id="st-mem">—</b> of <span id="mem-text">—</span></span>
@@ -771,7 +768,7 @@
       </article>
 
       <article class="card">
-        <div class="cpu-head"><span class="cpu-ico">&#8645;</span><div class="cpu-tt"><b>Network</b><small id="net-sub">&mdash;</small></div>
+        <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.5a14 14 0 0 1 20 0"/><path d="M5.5 12a9 9 0 0 1 13 0"/><path d="M9 15.5a4 4 0 0 1 6 0"/><path d="M12 19h.01"/></svg></span><div class="cpu-tt"><b>Network</b><small id="net-sub">&mdash;</small></div>
           <span class="tag net" style="margin-left:auto" id="net-tag"></span></div>
         <canvas class="chart" id="net-chart" width="640" height="150"></canvas>
         <div class="panel-foot">
@@ -787,7 +784,7 @@
     <!-- bottom row: disk + processes + status + power -->
     <div class="bt-bottom">
       <article class="card">
-        <div class="cpu-head"><span class="cpu-ico">&#9635;</span><div class="cpu-tt"><b>Disk I/O</b><small id="dio-sub">&mdash;</small></div>
+        <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M8 5v2M16 5v2M8 17v2M16 17v2M9 12h6"/></svg></span><div class="cpu-tt"><b>Disk I/O</b><small id="dio-sub">&mdash;</small></div>
           <span class="tag dio" style="margin-left:auto" id="dio-tag"></span></div>
         <canvas class="chart" id="dio-chart" width="640" height="150"></canvas>
         <div class="panel-foot">
@@ -801,7 +798,7 @@
       </article>
 
       <article class="card">
-        <div class="cpu-head"><span class="cpu-ico">&#9776;</span><div class="cpu-tt"><b>Processes</b><small id="procs-sub">&mdash;</small></div>
+        <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3 6v.01M3 12v.01M3 18v.01"/></svg></span><div class="cpu-tt"><b>Processes</b><small id="procs-sub">&mdash;</small></div>
           <input type="text" class="proc-search" id="proc-search" placeholder="search…" autocomplete="off">
           <span class="tag procs" style="margin-left:8px" id="procs-tag"></span></div>
         <div class="proc-head"><span>PID</span><span>User</span><span>Name</span><span>CPU %</span><span>MEM %</span></div>
@@ -816,21 +813,21 @@
 
     <!-- kiosk browser -->
     <div class="panel" id="panel-kiosk">
-      <div class="cpu-head"><span class="cpu-ico">&#127760;</span><div class="cpu-tt"><b>Kiosk Browser</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/><path d="M3 9h18"/></svg></span><div class="cpu-tt"><b>Kiosk Browser</b></div></div>
       <p class="desc">The URL shown in fullscreen Chromium, plus one launch flag per line.</p>
       <div class="form-grid">
         <div><label>Website URL</label><input type="url" id="k-url" placeholder="https://example.com"></div>
         <div><label>Browser flags (one per line)</label><textarea id="k-flags" rows="4" spellcheck="false"></textarea></div>
       </div>
 
-      <div class="sub-head"><span class="sub-ico">&#8635;</span><b>Page Rotation</b></div>
+      <div class="sub-head"><span class="sub-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.8 1.05 6.3 2.7"/><path d="M21 3v5h-5"/></svg></span><b>Page Rotation</b></div>
       <p class="desc" style="margin-top:8px">List the pages to cycle through (one URL per line). The browser swaps to the next page every N seconds. Leave empty or set 0 seconds to show a single fixed page.</p>
       <div class="form-grid">
         <div><label>Pages (one URL per line)</label><textarea id="k-pages" rows="4" spellcheck="false" placeholder="https://example.com/page1&#10;https://example.com/page2"></textarea></div>
         <div><label>Swap every N seconds (0 = off)</label><input type="number" id="k-rotate-secs" min="0" max="86400" step="1"></div>
       </div>
 
-      <div class="sub-head"><span class="sub-ico">&#9200;</span><b>Idle Return to Home</b></div>
+      <div class="sub-head"><span class="sub-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5"/><path d="M5 9.5V19a1 1 0 0 0 1 1h3.5v-6h5v6H19a1 1 0 0 0 1-1V9.5"/></svg></span><b>Idle Return to Home</b></div>
       <p class="desc" style="margin-top:8px">After this many seconds with no touch, mouse or keyboard activity, the browser returns to the Website URL above. Set 0 to disable (page rotation keeps running). The launcher reloads the home page on a timer so it self-heals if the browser ever leaves it.</p>
       <div class="form-grid" style="margin-top:8px">
         <div style="grid-column:1 / -1"><label>Return to home after N seconds of inactivity (0 = off)</label><input type="number" id="k-idle-secs" min="0" max="86400" step="1"></div>
@@ -843,12 +840,12 @@
 
       <label style="margin-top:14px">Boot splash image (shown while the browser starts)</label>
       <div class="btn-row" style="margin-top:8px">
-        <span class="filepick"><input type="file" id="bi-file" accept="image/png,image/jpeg"><label for="bi-file" class="fp-btn"><svg class="fp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2Z"/><circle cx="12" cy="15" r="2"/></svg> Choose Image</label><span class="fp-name" id="bi-fname"></span></span>
+        <span class="filepick"><input type="file" id="bi-file" accept="image/png,image/jpeg"><label for="bi-file" class="fp-btn">Choose Image</label><span class="fp-name" id="bi-fname"></span></span>
         <button class="btn secondary" onclick="uploadBootImage()">Upload Boot Image</button>
       </div>
       <img id="bi-preview" class="shot-img" hidden alt="boot image preview">
 
-      <div class="sub-head"><span class="sub-ico">🎨</span><b>Hide Page Elements</b></div>
+      <div class="sub-head"><span class="sub-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4l9-9-4-4L4 16v4Z"/><path d="M13 5l4 4"/></svg></span><b>Hide Page Elements</b></div>
       <p class="desc" style="margin-top:8px">Inject custom CSS to hide parts of the loaded website — e.g. a top nav bar with “Sign in”. Applied to every page. Find selectors in your browser DevTools (inspect → copy selector) and end rules with <code>!important</code>.</p>
       <label style="margin-top:6px;display:flex;gap:8px;align-items:center">
         <input type="checkbox" id="k-page-css-enabled"> Enable custom CSS override
@@ -863,7 +860,7 @@
 
     <!-- display / monitors -->
     <div class="panel" id="panel-display" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128421;&#65039;</span><div class="cpu-tt"><b>Display &amp; Monitors</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M8 21h8"/><path d="M12 17v4"/></svg></span><div class="cpu-tt"><b>Display &amp; Monitors</b></div></div>
       <p class="desc">Per-monitor resolution, refresh rate, rotation and position. Apply pushes the layout live via xrandr.</p>
       <div class="form-grid" style="margin-bottom:14px">
         <div><label>UI scale factor</label><input type="number" id="d-scale" step="0.1" min="0.5" max="3"></div>
@@ -878,7 +875,7 @@
 
     <!-- power options -->
     <div class="panel" id="panel-power" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#9889;</span><div class="cpu-tt"><b>Power Options</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5a7.5 7.5 0 1 0 11 0"/><path d="M12 3v6"/></svg></span><div class="cpu-tt"><b>Power Options</b></div></div>
       <p class="desc">Turn the display on/off now, schedule daily off/on times (display sleeps; system stays up), an optional automatic reboot time, and a boot splash image.</p>
 
       <label style="margin-top:6px">Display power — right now</label>
@@ -912,7 +909,7 @@
 
     <!-- date & time -->
     <div class="panel" id="panel-time" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128336;</span><div class="cpu-tt"><b>Date &amp; Time</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 3"/></svg></span><div class="cpu-tt"><b>Date &amp; Time</b></div></div>
       <p class="desc">System timezone and NTP clock sync.</p>
       <div id="time-now" class="muted" style="margin-bottom:14px">loading…</div>
       <div class="form-grid">
@@ -927,7 +924,7 @@
 
     <!-- security -->
     <div class="panel" id="panel-security" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128274;</span><div class="cpu-tt"><b>Security</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v8H6Z"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg></span><div class="cpu-tt"><b>Security</b></div></div>
       <p class="desc">Change the admin password and control SSH access.</p>
       <label>SSH server</label>
       <div class="btn-row" style="margin-top:8px">
@@ -947,7 +944,7 @@
 
     <!-- network & wifi -->
     <div class="panel" id="panel-network" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128225;</span><div class="cpu-tt"><b>Network Connections</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.5a14 14 0 0 1 20 0"/><path d="M5.5 12a9 9 0 0 1 13 0"/><path d="M9 15.5a4 4 0 0 1 6 0"/><path d="M12 19h.01"/></svg></span><div class="cpu-tt"><b>Network Connections</b></div></div>
       <p class="desc">Wi-Fi and wired connections, managed by NetworkManager. Changes apply immediately.</p>
 
       <div class="device-name-box">
@@ -1008,7 +1005,7 @@
 
     <!-- printers -->
     <div class="panel" id="panel-printers" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128424;</span><div class="cpu-tt"><b>Network Printers</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a2 2 0 0 1-2-2V4h16v2a2 2 0 0 1-2 2H6Z"/><path d="M6 10v6h12v-6"/><path d="M6 10H4a2 2 0 0 0-2 2v4h4"/><path d="M12 15h.01"/></svg></span><div class="cpu-tt"><b>Network Printers</b></div></div>
       <p class="desc">CUPS-managed printers. URI formats: <code>smb://host/share</code>, <code>ipp://host:631/printers/Name</code>, <code>lpd://host</code>.</p>
       <div class="form-grid">
         <div><label>Name</label><input type="text" id="p-name" placeholder="Office Printer"></div>
@@ -1024,12 +1021,12 @@
 
     <!-- remote access -->
     <div class="panel" id="panel-remote" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128250;</span><div class="cpu-tt"><b>Remote Access</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5a1 1 0 0 1 1-1h4"/><path d="M16 4h1a1 1 0 0 1 1 1v4"/><path d="M20 15v1a1 1 0 0 1-1 1h-4"/><path d="M9 20H5a1 1 0 0 1-1-1v-4"/></svg></span><div class="cpu-tt"><b>Remote Access</b></div></div>
       <p class="desc">Live VNC viewer of the kiosk display (port 6080), plus on-demand screenshots.</p>
       <div class="btn-row" style="margin-top:4px">
         <button class="btn primary" onclick="ensureVnc()">Connect Live Viewer</button>
         <button class="btn secondary" onclick="takeShot()">Capture Screenshot</button>
-        <button class="btn secondary" data-home onclick="sendHome()">🏠 Send to Home</button>
+        <button class="btn secondary" data-home onclick="sendHome()">Send to Home</button>
       </div>
       <div class="vnc-link-row">
         <span class="muted" style="flex:none">Direct link:</span>
@@ -1050,7 +1047,7 @@
 
     <!-- terminal -->
     <div class="panel" id="panel-terminal" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#9000;</span><div class="cpu-tt"><b>Terminal</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 8l-4 4 4 4"/><path d="M16 8l4 4-4 4"/></svg></span><div class="cpu-tt"><b>Terminal</b></div></div>
       <p class="desc">Root bash over WebSocket. Click the pane, then type — Enter sends.</p>
       <div id="t-msg" class="msg"></div>
       <div id="term-out" tabindex="0" spellcheck="false">$ </div>
@@ -1058,7 +1055,7 @@
 
     <!-- software updates (GitHub self-update) -->
     <div class="panel" id="panel-updates-software" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128260;</span><div class="cpu-tt"><b>Software Updates</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v12"/><path d="M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M6 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M12 9v6"/></svg></span><div class="cpu-tt"><b>Software Updates</b></div></div>
 
         <!-- compact GitHub connection row (merged into the card) -->
         <div class="su-conn-inline" id="su-conn">
@@ -1077,7 +1074,7 @@
 
         <div class="upd-actions">
           <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">Check</button>
-          <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
+          <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">Update from GitHub</button>
         </div>
 
         <div class="upd-ver" id="su-verline">installed <b>&mdash;</b> &middot; latest <b>&mdash;</b></div>
@@ -1131,30 +1128,30 @@
 
     <!-- system updates (APT) -->
     <div class="panel" id="panel-updates-system" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128190;</span><div class="cpu-tt"><b>System Updates</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v11H3Z"/><path d="M8 21h8"/><path d="M12 16v5"/></svg></span><div class="cpu-tt"><b>System Updates</b></div></div>
       <p class="desc">Update system packages from the Debian / Raspberry Pi repos. Independent of the kiosk software update; your config is untouched.</p>
         <div class="upd-actions">
           <div class="upd-group">
             <span class="upd-gt"><b>System Packages</b><small>APT packages</small></span>
-            <button class="btn secondary" onclick="startUpdate('check')">&#128260; Check for Updates</button>
-            <button class="btn danger" onclick="startUpdate('install')">&#11014;&#65039; Install All Updates</button>
+            <button class="btn secondary" onclick="startUpdate('check')">Check for Updates</button>
+            <button class="btn danger" onclick="startUpdate('install')">Install All Updates</button>
           </div>
         </div>
         <div class="upd-progress" id="apt-progress" hidden></div>
         <div id="apt-checklist" class="pkg-list"><p class="upd-empty">Press &ldquo;Check for Updates&rdquo; to scan Debian / Raspberry Pi packages.</p></div>
 
       <div class="btn-row" style="margin-top:8px">
-        <button class="btn secondary" id="u-reboot-btn" hidden onclick="power('reboot')">&#8635; Reboot Now &mdash; finish applying updates</button>
+        <button class="btn secondary" id="u-reboot-btn" hidden onclick="power('reboot')">Reboot Now &mdash; finish applying updates</button>
       </div>
     </div>
 
     <!-- backup -->
     <div class="panel" id="panel-backup" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128190;</span><div class="cpu-tt"><b>Config Backup</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6c0-1 2.5-2 8-2s8 1 8 2v12c0 1-2.5 2-8 2s-8-1-8-2Z"/><path d="M4 6c0 1 2.5 2 8 2s8-1 8-2"/><path d="M4 12c0 1 2.5 2 8 2s8-1 8-2"/></svg></span><div class="cpu-tt"><b>Config Backup</b></div></div>
       <p class="desc">Download the full kiosk configuration, or restore a previously saved one.</p>
       <div class="btn-row" style="margin-top:4px">
         <button class="btn primary" onclick="downloadConfig()">Download Config</button>
-        <span class="filepick"><input type="file" id="cfg-file" accept=".json,application/json"><label for="cfg-file" class="fp-btn"><svg class="fp-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h7l4 4v14H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v4h4"/></svg> Choose File</label><span class="fp-name" id="cfg-fname"></span></span>
+        <span class="filepick"><input type="file" id="cfg-file" accept=".json,application/json"><label for="cfg-file" class="fp-btn">Choose File</label><span class="fp-name" id="cfg-fname"></span></span>
         <button class="btn secondary" onclick="uploadConfig()">Restore Config</button>
       </div>
       <div id="bk-msg" class="msg"></div>
@@ -1162,7 +1159,7 @@
 
     <!-- logs -->
     <div class="panel" id="panel-logs" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#128220;</span><div class="cpu-tt"><b>Service Logs</b></div></div>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5h6a2 2 0 0 1 2 2v13H7V7a2 2 0 0 1 2-2Z"/><path d="M8 12h8"/><path d="M8 16h6"/></svg></span><div class="cpu-tt"><b>Service Logs</b></div></div>
       <p class="desc">Tail the journal for any kiosk service.</p>
       <div class="form-grid">
         <div><label>Unit</label>
