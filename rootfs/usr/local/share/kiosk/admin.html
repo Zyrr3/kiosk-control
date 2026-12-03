@@ -1230,7 +1230,7 @@ async function loadConfig() {
 }
 
 function stampVersion(){var v=(cfg&&cfg.system&&cfg.system.version)||"2.6.9";var c=(cfg&&cfg.commit)||"";var el=$("#ver-pill");if(el)el.textContent="v"+v+(c?"-"+c:"");}
-function setTabTitle(){var h=(lastHost||(cfg&&cfg.system&&cfg.system.hostname))||"";document.title=h?(h+" \u00b7 Kiosk Control"):"Kiosk Control";
+function setTabTitle(){var h=(lastHost||(cfg&&cfg.system&&cfg.system.hostname))||"";document.title=h?(h+" \u00b7 Kiosk Control"):"Kiosk Control";}
 
 function showApp() {
   $("#login-view").hidden = true;
