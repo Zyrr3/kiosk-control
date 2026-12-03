@@ -927,9 +927,21 @@ def selfupdate_apply():
         # Restart the admin panel first, then the scheduler daemon so it loads
         # any new code. The scheduler re-reads config.json every tick, so schedule
         # changes take effect within ~15s even without a restart.
+        my_pid = os.getpid()
         subprocess.call(["systemctl", "restart", "kiosk-admin"])
         subprocess.call(["systemctl", "restart", "kiosk-scheduler"])
-        _su_line("=== update complete ===")
+        # Always move the UI out of the "running" state so it never hangs at
+        # 100%. If this process is still alive, systemd did not restart it (e.g.
+        # a manual/non-systemd launch): files are written to disk and take effect
+        # on the next start or page reload. On real hardware systemd kills and
+        # relaunches us here, so this branch only matters when we survive.
+        try:
+            os.kill(my_pid, 0)
+            _SELFUPDATE.update(state="done", current=None, stage=None)
+            _su_line("=== update complete — applied to disk; not restarted by systemd, reload the page to load new code ===")
+        except OSError:
+            _SELFUPDATE.update(state="done", current=None, stage=None)
+            _su_line("=== update complete — services restarted ===")
     except Exception as e:  # noqa: BLE001
         _su_line(f"ERROR \u2014 previous versions retained: {e!r}")
         for _, dest in SU_FILES:
