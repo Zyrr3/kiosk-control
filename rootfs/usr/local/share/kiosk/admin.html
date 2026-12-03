@@ -1097,10 +1097,7 @@
           <div id="su-checklist"></div>
         </div>
 
-        <div class="upd-details" id="su-details" hidden>
-          <div class="upd-details-head"><b>&#128221; What will be installed</b><small id="su-detail-count"></small></div>
-          <div id="su-detail-list"></div>
-        </div>
+
 
         <!-- automatic GitHub self-update -->
         <div class="su-auto" id="su-auto">
@@ -2408,7 +2405,7 @@ function termFail(mode,text){ if(mode==="su")SU={state:"error",error:text||"Upda
 function renderTerm(){
   if(updActive==="apt"){ renderAptList(APT); renderUpdProgress("apt"); return; }
   var r = updActive==="su"?SU:{};
-  renderUpd(r); renderDetails(r); renderUpdProgress("su");
+  renderUpd(r); renderUpdProgress("su");
 }
 
 // A shared, always-visible progress bar for the updater. Shows an animated
@@ -2575,29 +2572,6 @@ async function updPoll() {
   if (rb) rb.hidden = !needReboot;
   renderTerm();
   if (r.state === "running") { if (!updTimer) updTimer = setInterval(updPoll, 1500); } else stopUpdPoll();
-}
-
-// "What will be installed": list every pending commit with its full GitHub
-// id, message and author/date. Shown only for the Kiosk Software updater when
-// updates are available (not while checking/installing).
-function renderDetails(r){
-  var d="#su-details", l="#su-detail-list", c="#su-detail-count";
-  var D=$(d), L=$(l), C=$(c);
-  if(!D) return;
-  var commits=(r.commits_ahead||[]);
-  var st=(r.state||"");
-  // only meaningful for the GitHub self-update, and only when idle with updates
-  if(updActive!=="su" || !commits.length || st==="checking" || st==="running") { D.hidden=true; return; }
-  var out=[];
-  for(var i=0;i<commits.length;i++){
-    var cc=commits[i];
-    var full=cc.full_sha||cc.sha||"";
-    var meta=(cc.author||"").trim(); if(cc.date) meta=meta?(" \u00b7 "+shortDate(cc.date)):"";
-    out.push('<div class="upd-drow"><a class="upd-dsha" href="'+(cc.url||"#")+'" target="_blank" rel="noopener" title="'+esc(full)+'">'+esc((full||"").slice(0,12))+'</a><span class="upd-dmsg"><b>'+esc(cc.message||"")+'</b><span class="upd-dmeta">'+esc(meta)+'</span></span></div>');
-  }
-  L.innerHTML=out.join("");
-  C.textContent=commits.length+" commit(s)";
-  D.hidden=false;
 }
 
 async function startUpdate(kind) {
