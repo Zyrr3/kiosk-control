@@ -515,6 +515,16 @@
   #panel-updates-software .upd-compact { padding: 10px 12px 12px; }
   #panel-updates-system .pkg-list { padding: 8px 10px; }
 
+  /* updater: compact GitHub connection row merged into the card */
+  #panel-updates-software .su-conn-inline { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:10px 12px; margin:0 0 10px; }
+  #panel-updates-software .su-conn-inline .su-conn-row { gap:10px; }
+  #panel-updates-software .su-conn-inline .su-dot { box-shadow: 0 0 0 3px rgba(120,130,150,.15); }
+  #panel-updates-software .su-short { margin:6px 0 0; font-size:11.5px; color:var(--muted); }
+  /* updater: tighter version line + list spacing */
+  #panel-updates-software .upd-ver { margin:2px 0 8px; font-size:12px; color:var(--muted); }
+  #panel-updates-software .upd-ver b { color:#eef3fb; font-size:12.5px; }
+  #panel-updates-software .upd-details { margin:6px 0 0; }
+
   /* updater: single themed terminal window (cli look, in-app theme) */
   .upd-actions { display:flex; gap:10px; flex-wrap:wrap; margin:2px 0 12px; }
   .upd-group { display:flex; align-items:center; gap:10px; background: rgba(79,139,255,.05);
@@ -1028,83 +1038,80 @@
     <!-- software updates (GitHub self-update) -->
     <div class="panel" id="panel-updates-software" hidden>
       <div class="cpu-head"><span class="cpu-ico">&#128260;</span><div class="cpu-tt"><b>Software Updates</b></div></div>
-      <p class="desc">Update the kiosk web panel, About page and launcher from your GitHub repo. Each commit is an incremental update you can review or apply.</p>
 
-      <div class="card su-conn" id="su-conn">
-        <div class="su-conn-row">
-          <span class="su-dot" id="su-token-dot"></span>
-          <div><b>GitHub connection</b><small id="su-token-status">Checking…</small></div>
-          <span class="su-conn-field">
-            <input type="password" id="su-token" placeholder="ghp_… or github_pat_… — leave blank to clear" autocomplete="off" spellcheck="false">
-            <button class="btn secondary" id="su-token-save" onclick="saveSuToken()">Save</button>
-            <button class="btn secondary" onclick="clearSuToken()">Clear</button>
-          </span>
-        </div>
-        <p class="su-hint">A free GitHub token lets the updater check for updates without hitting the anonymous rate limit (60/hour), which otherwise makes “Check for Updates” silently report “up to date”. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Create a token &rarr;</a></p>
-      </div>
-
-            <!-- Kiosk Software (GitHub self-update) -->
       <div class="card upd-card">
-        <div class="upd-head"><span class="upd-ico">&#128260;</span><div class="upd-tt"><b>Kiosk Software</b><small>from GitHub &middot; self-update</small></div><span class="state-badge idle" id="u-badge">idle</span></div>
-        <p class="desc">Update the kiosk web panel, About page and launcher from your GitHub repo. Each commit is an incremental update you can review or apply.</p>
-        <div class="upd-actions">
-          <div class="upd-group">
-            <span class="upd-gt"><b>Kiosk Software</b><small>from GitHub</small></span>
-            <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">&#128260; Check for Updates</button>
-            <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
+        <div class="upd-head"><span class="upd-ico">&#128260;</span><div class="upd-tt"><b>Kiosk Software</b><small>self-update &middot; GitHub</small></div><span class="state-badge idle" id="u-badge">idle</span></div>
+
+        <!-- compact GitHub connection row (merged into the card) -->
+        <div class="su-conn-inline" id="su-conn">
+          <div class="su-conn-row">
+            <span class="su-dot" id="su-token-dot"></span>
+            <div><b>GitHub</b><small id="su-token-status">Checking…</small></div>
+            <span class="su-conn-field">
+              <input type="password" id="su-token" placeholder="ghp_… (optional)" autocomplete="off" spellcheck="false">
+              <button class="btn secondary" id="su-token-save" onclick="saveSuToken()">Save</button>
+              <button class="btn secondary" onclick="clearSuToken()">Clear</button>
+            </span>
           </div>
+          <p class="su-hint su-short">Optional — avoids the anonymous 60/hour rate limit. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Get a token&rarr;</a></p>
+        </div>
+
+        <div class="upd-actions">
+          <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">&#128260; Check for Updates</button>
+          <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
+        </div>
+
+        <div class="upd-ver" id="su-verline">installed <b>&mdash;</b> &middot; latest <b>&mdash;</b></div>
+
+        <div class="upd-compact">
+          <div class="upd-list-head"><b>Updates</b><span class="upd-count" id="su-count">0</span></div>
+          <div id="su-checklist"></div>
+        </div>
+
+        <div class="upd-details" id="su-details" hidden>
+          <div class="upd-details-head"><b>&#128221; What will be installed</b><small id="su-detail-count"></small></div>
+          <div id="su-detail-list"></div>
         </div>
 
         <!-- automatic GitHub self-update -->
         <div class="su-auto" id="su-auto">
-        <div class="su-auto-head">
-          <span class="su-auto-ico">&#128260;</span>
-          <div><b>Automatic updates</b><small>Kiosk Software &middot; from GitHub</small></div>
-          <span class="state-badge idle" id="su-auto-badge">off</span>
-        </div>
-        <label class="su-toggle">
-          <input type="checkbox" id="su-auto-enable" onchange="toggleAutoControls()"> Automatically check for updates
-        </label>
-        <div class="su-auto-row" id="su-auto-controls">
-          <label class="su-sel">
-            <span>Check every</span>
-            <select id="su-auto-interval">
-              <option value="15">15 minutes</option>
-              <option value="60">1 hour</option>
-              <option value="180">3 hours</option>
-              <option value="360">6 hours</option>
-              <option value="720">12 hours</option>
-              <option value="1440">24 hours</option>
-            </select>
-          </label>
+          <div class="su-auto-head">
+            <span class="su-auto-ico">&#128260;</span>
+            <div><b>Automatic updates</b><small>GitHub &middot; self-update</small></div>
+            <span class="state-badge idle" id="su-auto-badge">off</span>
+          </div>
           <label class="su-toggle">
-            <input type="checkbox" id="su-auto-install"> Auto-install when found
+            <input type="checkbox" id="su-auto-enable" onchange="toggleAutoControls()"> Automatically check for updates
           </label>
+          <div class="su-auto-row" id="su-auto-controls">
+            <label class="su-sel">
+              <span>Check every</span>
+              <select id="su-auto-interval">
+                <option value="15">15 minutes</option>
+                <option value="60">1 hour</option>
+                <option value="180">3 hours</option>
+                <option value="360">6 hours</option>
+                <option value="720">12 hours</option>
+                <option value="1440">24 hours</option>
+              </select>
+            </label>
+            <label class="su-toggle">
+              <input type="checkbox" id="su-auto-install"> Auto-install when found
+            </label>
+          </div>
+          <div class="btn-row" style="margin-top:8px">
+            <button class="btn primary" id="su-auto-save" onclick="saveAutoUpdate()">Save automatic updates</button>
+          </div>
+          <div id="su-auto-msg" class="msg"></div>
         </div>
-        <p class="su-hint">When enabled, the kiosk checks GitHub on the interval above and (if &ldquo;Auto-install&rdquo; is on) applies new commits automatically, then restarts. Leave auto-install off to review changes first with &ldquo;Check for Updates&rdquo;.</p>
-        <div class="btn-row" style="margin-top:8px">
-          <button class="btn primary" id="su-auto-save" onclick="saveAutoUpdate()">Save automatic updates</button>
-        </div>
-        <div id="su-auto-msg" class="msg"></div>
       </div>
 
-      <div id="su-msg" class="msg"></div>
       <div id="su-notice" class="su-notice" hidden>
-        <span class="su-notice-icon">&#9888;</span> <span class="su-notice-txt"><b>GitHub rate limit reached.</b> Anonymous checks are throttled to 60/hour, so results can be slow or stale. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Add a GitHub token</a> for unlimited checks.</span>
+        <span class="su-notice-icon">&#9888;</span> <span class="su-notice-txt"><b>GitHub rate limit reached.</b> Anonymous checks are throttled to 60/hour. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Add a GitHub token</a>.</span>
       </div>
 
       <div class="upd-progress" id="su-progress" hidden></div>
-
-      <div class="upd-compact">
-        <div class="upd-ver" id="su-verline">installed <b>&mdash;</b> &middot; GitHub latest <b>&mdash;</b></div>
-        <div class="upd-list-head"><b>Updates</b><span class="upd-count" id="su-count">0</span></div>
-        <div id="su-checklist"></div>
-      </div>
-
-      <div class="upd-details" id="su-details" hidden>
-        <div class="upd-details-head"><b>&#128221; What will be installed</b><small id="su-detail-count"></small></div>
-        <div id="su-detail-list"></div>
-      </div>
+      <div id="su-msg" class="msg"></div>
     </div>
 
     <!-- system updates (APT) -->
