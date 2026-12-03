@@ -165,7 +165,7 @@ def _drm_connectors():
     base = "/sys/class/drm"
     try:
         for entry in os.listdir(base):
-            if not re.match(r"^card\\d-[^\./]+$", entry):
+            if not re.match(r"^card\d-[^\./]+$", entry):
                 continue
             try:
                 with open(os.path.join(base, entry, "status")) as f:
