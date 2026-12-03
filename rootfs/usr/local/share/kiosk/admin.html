@@ -86,9 +86,12 @@
   .pill.on { color: var(--success); border-color: rgba(22,163,106,.4); background: var(--success-bg); }
   .pill.bad { color: var(--danger); border-color: rgba(255,123,129,.4); background: rgba(255,123,129,.08); }
   input[type=text], input[type=password], input[type=url], input[type=number], input[type=time],
-  select, textarea { width: 100%; padding: 9px 13px; border-radius: 12px; color: var(--text);
-    background: var(--bg); border: 1px solid var(--input-border); font-family: inherit; font-size: 13.5px; }
-  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,139,255,.18); }
+  select, textarea { width: 100%; padding: 10px 14px; border-radius: 16px; color: var(--text);
+    background: var(--bg); border: 1px solid var(--input-border);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04); font-family: inherit; font-size: 13.5px; }
+  input::placeholder, textarea::placeholder, select::placeholder { color: var(--muted); opacity: .7; }
+  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 0 0 3px rgba(79,139,255,.18); }
   label { display: block; color: var(--muted); font-size: 12.5px; margin-bottom: 5px; letter-spacing: .02em; font-weight: 600; }
   /* buttons — uniform outline pills (matches the live-view actions); smooth hover feedback */
   .btn { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--border); cursor: pointer;
@@ -132,9 +135,11 @@
     background: var(--grad); box-shadow: 0 8px 26px rgba(79,139,255,.45), 0 4px 14px rgba(34,211,238,.3); }
   .login-icon svg { width: 34px; height: 34px; fill: #fff; display: block; }
   .login-name { font-family: var(--font-head); font-size: 21px; color: var(--text); margin-bottom: 20px; letter-spacing: -.01em; font-weight: 700; }
-  .login-field { background: var(--elevated); border: 1px solid var(--input-border); border-radius: 12px; padding: 12px 16px;
-    color: var(--text); font-size: 14.5px; width: 100%; box-sizing: border-box; outline: none; margin-bottom: 12px; }
-  .login-field:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,139,255,.2); background: var(--card); }
+  .login-field { background: var(--elevated); border: 1px solid var(--input-border); border-radius: 16px; padding: 12px 16px;
+    color: var(--text); font-size: 14.5px; width: 100%; box-sizing: border-box; outline: none; margin-bottom: 12px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
+  .login-field::placeholder { color: var(--muted); opacity: .7; }
+  .login-field:focus { border-color: var(--primary); box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 0 0 3px rgba(79,139,255,.2); background: var(--card); }
   .login-btn { width: 100%; padding: 13px; border-radius: 12px; border: 0; cursor: pointer; font-family: var(--font-head);
     font-size: 14.5px; letter-spacing: .06em; color: #fff; background: var(--grad); font-weight: 700;
     box-shadow: 0 4px 22px rgba(79,139,255,.5); margin-top: 6px; }
@@ -520,25 +525,28 @@
   #panel-updates-software .su-conn-inline .su-conn-row { gap:12px; align-items:center; }
   #panel-updates-software .su-conn-inline .su-dot { box-shadow: 0 0 0 3px rgba(120,130,150,.15); flex:none; }
   #panel-updates-software .su-short { margin:6px 0 0; font-size:11.5px; color:var(--muted); }
-  /* updater: GitHub token control — one compact grouped pill, no stretched gap */
+  /* updater: GitHub token control — single clean input box, ✓/✕ as trailing icons inside */
   #panel-updates-software .su-conn-inline .su-conn-row > div { flex: 0 0 auto; }
-  #panel-updates-software .su-conn-inline .su-conn-field {
-    display:inline-flex; align-items:center; gap:6px;
-    background: var(--bg); border:1px solid var(--border);
-    border-radius: 10px; padding: 5px 7px;
-  }
+  #panel-updates-software .su-conn-inline .su-conn-field { position: relative; display:inline-flex; align-items:center; }
   #panel-updates-software .su-conn-inline .su-conn-field input[type=password] {
-    width: 150px; min-width: 0; max-width: 180px;
-    padding: 6px 10px; border-radius: 8px;
-    background: transparent; border: none; color: var(--text); font-size: 12.5px;
+    width: 230px; min-width: 0; max-width: 260px;
+    padding: 10px 46px 10px 14px; border-radius: 16px; color: var(--text); font-size: 13.5px;
+    background: var(--bg); border: 1px solid var(--input-border);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
   }
   #panel-updates-software .su-conn-inline .su-conn-field input[type=password]:focus {
-    box-shadow: 0 0 0 3px rgba(79,139,255,.18);
+    outline: none; border-color: var(--primary);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.04), 0 0 0 3px rgba(79,139,255,.18);
   }
   #panel-updates-software .su-conn-inline .su-conn-field .btn {
-    padding: 6px 10px; font-size: 13px; white-space: nowrap; border-radius: 8px;
-    min-width: 32px; justify-content: center;
+    position: absolute; top: 50%; transform: translateY(-50%);
+    border: none; background: transparent; box-shadow: none; color: var(--muted);
+    padding: 6px 8px; border-radius: 10px; min-width: 0; height: 30px;
+    font-size: 15px; line-height: 1;
   }
+  #panel-updates-software .su-conn-inline .su-conn-field .btn:hover { color: var(--text); background: rgba(255,255,255,.06); }
+  #panel-updates-software .su-conn-inline .su-conn-field .su-clear-btn { right: 40px; }
+  #panel-updates-software .su-conn-inline .su-conn-field .su-save-btn { right: 12px; }
   /* updater: tighter version line + list spacing */
   #panel-updates-software .upd-ver { margin:2px 0 8px; font-size:12px; color:var(--muted); }
   #panel-updates-software .upd-ver b { color:#eef3fb; font-size:12.5px; }
@@ -1036,7 +1044,7 @@
       </div>
       <label style="margin-top:14px">View password <span class="muted" id="vnc-mode"></span></label>
       <div class="btn-row" style="margin-top:6px">
-        <input type="password" id="vnc-pw" placeholder="set a password to gate the view (blank = open)" style="flex:1;min-width:0;background:#05070b;border:1px solid var(--border);border-radius:8px;padding:7px 10px;color:#cfe3ff">
+        <input type="password" id="vnc-pw" placeholder="set a password to gate the view (blank = open)" style="flex:1;min-width:0">
         <button class="btn primary" onclick="setVncPassword()">Save</button>
         <button class="btn secondary" onclick="clearVncPassword()">Clear</button>
       </div>
@@ -1068,8 +1076,8 @@
             <div><b>GitHub</b><small id="su-token-status">Checking…</small></div>
             <span class="su-conn-field" title="Optional GitHub token to raise your API rate limit">
               <input type="password" id="su-token" placeholder="ghp_… (optional)" autocomplete="off" spellcheck="false" aria-label="GitHub access token">
-              <button class="btn secondary" id="su-token-save" onclick="saveSuToken()" title="Save token" aria-label="Save token">&#10003;</button>
-              <button class="btn secondary" onclick="clearSuToken()" title="Clear token" aria-label="Clear token">&#10005;</button>
+              <button class="btn secondary su-save-btn" id="su-token-save" onclick="saveSuToken()" title="Save token" aria-label="Save token">&#10003;</button>
+              <button class="btn secondary su-clear-btn" onclick="clearSuToken()" title="Clear token" aria-label="Clear token">&#10005;</button>
             </span>
           </div>
           <p class="su-hint su-short">Optional — avoids the anonymous 60/hour rate limit. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Get a token&rarr;</a></p>
