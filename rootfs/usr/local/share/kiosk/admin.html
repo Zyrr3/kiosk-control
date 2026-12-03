@@ -615,7 +615,7 @@
   <header class="topbar">
     <div class="brand-row">
       <a class="brand" href="/about" target="_blank" rel="noopener noreferrer" title="About Kiosk Control"><b>KIOSK</b> CONTROL</a>
-      <a id="ver-pill" class="ver-pill" href="https://github.com/Zyrr3/kiosk-control/releases" target="_blank" rel="noopener noreferrer" title="Releases on GitHub">v2.6.2</a>
+      <a id="ver-pill" class="ver-pill" href="https://github.com/Zyrr3/kiosk-control/releases" target="_blank" rel="noopener noreferrer" title="Releases on GitHub">v2.6.8</a>
     </div>
     <nav id="topnav">
       <button data-view="dashboard" class="active"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6Z"/></svg>Dashboard</button>
@@ -1121,7 +1121,7 @@ async function loadConfig() {
   loadSchedule();
 }
 
-function stampVersion(){var v=(cfg&&cfg.system&&cfg.system.version)||"2.6.2";var c=(cfg&&cfg.commit)||"";var el=$("#ver-pill");if(el)el.textContent="v"+v+(c?"-"+c:"");}
+function stampVersion(){var v=(cfg&&cfg.system&&cfg.system.version)||"2.6.8";var c=(cfg&&cfg.commit)||"";var el=$("#ver-pill");if(el)el.textContent="v"+v+(c?"-"+c:"");}
 
 function showApp() {
   $("#login-view").hidden = true;
@@ -2289,7 +2289,25 @@ function renderRail(r){
   } else {
     var commits=r.commits_ahead||[]; var st=r.state||"idle";
     if(st==="checking"){ label="Checking"; status="Contacting GitHub&hellip;"; }
-    else if(st==="running"){ var pr=Array.isArray(r.progress)?r.progress:[0,0]; pct=pr[1]>0?Math.round((pr[0]||0)/pr[1]*100):0; label="Installing"; status="Downloading update "+Math.min((pr[0]||0),commits.length)+" of "+commits.length; note="Don&rsquo;t switch off your kiosk."; }
+    else if(st==="running"){
+      var pr=Array.isArray(r.progress)?r.progress:[0,0];
+      var tf=pr[1]||0, df=pr[0]||0;
+      pct = tf>0 ? Math.round(df/tf*100) : 0;
+      label="Installing";
+      if(commits.length){
+        // map per-file download progress onto the commit list (approx: which
+        // of the N commits we are currently applying)
+        var idx = tf? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : 0;
+        var c=commits[idx]||{};
+        var sha=(c.sha||"").slice(0,8);
+        var subj=((c.message||"").split("\n")[0]||"").trim();
+        status="Commit "+(idx+1)+" of "+commits.length+" &middot; #"+sha;
+        if(subj) status+=' &mdash; '+esc(subj);
+      } else {
+        status="Downloading files&hellip;";
+      }
+      note="Don&rsquo;t switch off your kiosk.";
+    }
     else if(st==="error"){ label="Failed"; status=esc(r.error||"Update failed"); }
     else { if(commits.length){label=commits.length+" available"; status=commits.length+" update(s) ready to install";} else {label="Up to date"; status="You are on the latest version";} }
   }

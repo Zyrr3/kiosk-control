@@ -105,7 +105,7 @@ PBKDF2_ITERATIONS = 100_000
 TOKEN_TTL = 8 * 3600
 # default product version when config.json has no system.version (kept in sync
 # with the value api_status reports, so self-update detection stays consistent)
-_DEFAULT_VERSION = "2.6.5"
+_DEFAULT_VERSION = "2.6.8"
 
 def _sessions_path():
     return "/etc/kiosk/sessions.json"
