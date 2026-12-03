@@ -937,10 +937,15 @@ def selfupdate_apply():
         # relaunches us here, so this branch only matters when we survive.
         try:
             os.kill(my_pid, 0)
-            _SELFUPDATE.update(state="done", current=None, stage=None)
+            # Drop the stale ahead/changelog cache so status recomputes from the
+            # fresh marker (installed == HEAD -> no commits ahead). Otherwise the
+            # just-installed commit keeps showing as pending "will be installed".
+            _SELFUPDATE.update(state="done", current=None, stage=None,
+                               commits_ahead=None, changelog=None)
             _su_line("=== update complete — applied to disk; not restarted by systemd, reload the page to load new code ===")
         except OSError:
-            _SELFUPDATE.update(state="done", current=None, stage=None)
+            _SELFUPDATE.update(state="done", current=None, stage=None,
+                               commits_ahead=None, changelog=None)
             _su_line("=== update complete — services restarted ===")
     except Exception as e:  # noqa: BLE001
         _su_line(f"ERROR \u2014 previous versions retained: {e!r}")
