@@ -575,6 +575,7 @@ def github_commits(limit=12):
                        or GITHUB_API.replace("api.github.com/repos/", "github.com/") + "/commit/" + str(c.get("sha", "")),
                 "message": ((cm.get("message") or "").splitlines() or [""])[0].strip(),
                 "date": (au.get("date") or ""),
+                "author": ((au.get("name") or "").strip() or None),
             })
         _GH_CACHE["commits"] = out   # cache success only
         _gh_ok()

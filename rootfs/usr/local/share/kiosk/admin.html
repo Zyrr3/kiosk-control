@@ -527,6 +527,7 @@
   .upd-row.upd-done .upd-m, .upd-row.upd-done .upd-m a { color:#8fa4bd; }
   .upd-row.upd-late .upd-m a { color:#9fb2cc; }
   .upd-sha { font-family:Consolas,"Cascadia Mono",monospace; font-size:10.5px; color:#5c6b81; margin-top:3px; display:block; }
+  .upd-meta { font-size:11px; color:#6b7b95; margin:0 0 3px; }
   .upd-mini { height:4px; background:#17213a; border-radius:999px; overflow:hidden; margin-top:5px; }
   .upd-mini > i { display:block; height:100%; background:linear-gradient(90deg,#4f8bff,#7cc4ff); }
   /* progress rail */
@@ -2201,6 +2202,7 @@ function termFail(mode,text){ if(mode==="su")SU={state:"error",error:text||"Upda
 function renderTerm(){ renderUpd(); }
 
 function shortTime(d){ if(!d) return ""; try{var x=new Date(d);if(isNaN(x))return "";return String(x.getHours()).padStart(2,"0")+":"+String(x.getMinutes()).padStart(2,"0");}catch(e){return "";} }
+function shortDate(d){ if(!d) return ""; try{var x=new Date(d);if(isNaN(x))return (d||"").slice(0,10);var M=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];return M[x.getMonth()]+" "+x.getDate();}catch(e){return (d||"").slice(0,10);} }
 
 function renderChecklist(r){
   if(updActive==="apt"){
@@ -2229,7 +2231,8 @@ function renderChecklist(r){
   var out=[];
   for(var i=0;i<commits.length;i++){
     var c=commits[i]; var sha=(c.sha||"").slice(0,8); var url=c.url||"#";
-    var cls="upd-row", icon="", sub='<span class="upd-sha">#'+sha+'</span>';
+    var meta=(c.author||"").trim(); if(c.date) meta=meta?(meta+" / "+shortDate(c.date)):shortDate(c.date);
+    var cls="upd-row", icon="", sub='<div class="upd-meta">'+esc(meta)+'</div><span class="upd-sha">#'+sha+'</span>';
     if(i<done){ cls+=" upd-done"; icon="\u2713"; }
     else if(i===done){ cls+=" upd-now"; icon="\u21bb"; sub+='<div class="upd-mini"><i style="width:'+Math.round(f*100)+'%"></i></div>'; }
     else { cls+=" upd-late"; }
@@ -2330,6 +2333,7 @@ async function suPoll() {
     }
   }
   if (busy) { if (!suTimer) suTimer = setInterval(suPoll, 1500); } else stopSuPoll();
+  return SU;
 }
 
 // Map the real per-file download progress onto one checklist row per commit.
@@ -2352,7 +2356,13 @@ async function startSelfUpdate(kind) {
     const r = await api(path, { method: "POST" });
     if (!r.ok) return msg($("#su-msg"), r.error);
     msg($("#su-msg"), kind === "check" ? "Checking GitHub\u2026" : "Updating from GitHub \u2014 this can take a minute.", true);
-    suPoll();
+    const done = await suPoll();
+    if (kind === "check" && done) {
+      const n = (done.commits_ahead || []).length;
+      if (done.state === "unreachable") msg($("#su-msg"), "GitHub unreachable right now", false);
+      else if (n > 0) msg($("#su-msg"), n + " update(s) available", true);
+      else msg($("#su-msg"), "Up to date \u2014 on " + (done.installed_version || "?"), true);
+    }
   } catch (e) { msg($("#su-msg"), e.message); }
 }
 
