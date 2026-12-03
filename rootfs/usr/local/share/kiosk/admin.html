@@ -1073,7 +1073,7 @@
         </div>
 
         <div class="upd-actions">
-          <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">&#128260; Check for Updates</button>
+          <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">Check</button>
           <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
         </div>
 
@@ -2594,7 +2594,11 @@ async function suPoll() {
   renderTerm();
   var cbtn = $("#su-check-btn"), ubtn = $("#su-update-btn");
   var busy = r.state === "running" || r.state === "checking";
-  if (cbtn) cbtn.disabled = busy;
+  if (cbtn) {
+    if (cbtn.dataset.orig == null) cbtn.dataset.orig = cbtn.innerHTML;
+    cbtn.disabled = busy;
+    cbtn.innerHTML = r.state === "checking" ? "Checking\u2026" : cbtn.dataset.orig;
+  }
   if (ubtn) {
     if (ubtn.dataset.orig == null) ubtn.dataset.orig = ubtn.innerHTML;
     if (busy) { ubtn.disabled = true; }
