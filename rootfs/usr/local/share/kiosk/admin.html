@@ -561,7 +561,6 @@
   .upd-gt small { font-size:9px; text-transform:uppercase; letter-spacing:.1em;
     color:var(--muted); font-weight:600; margin-top:2px; }
   /* updater: per-section card headers (Kiosk Software / System Updates) */
-  .upd-card { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
   .upd-head { display:flex; align-items:center; gap:10px; margin:4px 0 8px; }
   .upd-ico { font-size:18px; flex:none; }
   .upd-tt { display:flex; flex-direction:column; line-height:1; min-width:0; }
@@ -1136,8 +1135,7 @@
       <div class="cpu-head"><span class="cpu-ico">&#128190;</span><div class="cpu-tt"><b>System Updates</b></div></div>
       <p class="desc">Update system packages from the Debian / Raspberry Pi repos. Independent of the kiosk software update; your config is untouched.</p>
 
-      <div class="card upd-card">
-        <div class="upd-head"><span class="upd-ico">&#128190;</span><div class="upd-tt"><b>System Packages</b><small>APT &middot; OS level</small></div><span class="state-badge idle" id="apt-badge">idle</span></div>
+      <div class="upd-head"><span class="upd-ico">&#128190;</span><div class="upd-tt"><b>System Packages</b><small>APT &middot; OS level</small></div><span class="state-badge idle" id="apt-badge">idle</span></div>
         <p class="desc">Update system packages from the Debian / Raspberry Pi repos. Your kiosk config is untouched.</p>
         <div class="upd-actions">
           <div class="upd-group">
@@ -1148,7 +1146,6 @@
         </div>
         <div class="upd-progress" id="apt-progress" hidden></div>
         <div id="apt-checklist" class="pkg-list"><p class="upd-empty">Press &ldquo;Check for Updates&rdquo; to scan Debian / Raspberry Pi packages.</p></div>
-      </div>
 
       <div class="btn-row" style="margin-top:8px">
         <button class="btn secondary" id="u-reboot-btn" hidden onclick="power('reboot')">&#8635; Reboot Now &mdash; finish applying updates</button>
