@@ -569,6 +569,12 @@
   .upd-tt small { font-size:9.5px; text-transform:uppercase; letter-spacing:.08em;
     color:var(--muted); font-weight:600; margin-top:2px; }
   .upd-head .state-badge { margin-left:auto; flex:none; }
+  /* Check button: pulsing glow ring while actively checking GitHub */
+  .btn.is-checking { animation: su-btn-pulse 1.2s ease-in-out infinite; }
+  @keyframes su-btn-pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(79,139,255,.45); }
+    50% { box-shadow: 0 0 0 8px rgba(79,139,255,0); }
+  }
 
   /* updater: Option B layout - checklist on left, progress rail on right */
   .upd-split { display:grid; grid-template-columns:minmax(280px,.9fr) minmax(240px,1.1fr); gap:14px; margin-top:12px; align-items:start; }
@@ -1055,7 +1061,7 @@
       <div class="cpu-head"><span class="cpu-ico">&#128260;</span><div class="cpu-tt"><b>Software Updates</b></div></div>
 
       <div class="card upd-card">
-        <div class="upd-head"><span class="upd-ico">&#128260;</span><div class="upd-tt"><b>Kiosk Software</b><small>self-update &middot; GitHub</small></div><span class="state-badge idle" id="u-badge">idle</span></div>
+        <div class="upd-head"><span class="upd-ico">&#128260;</span><div class="upd-tt"><b>Kiosk Software</b><small>self-update &middot; GitHub</small></div></div>
 
         <!-- compact GitHub connection row (merged into the card) -->
         <div class="su-conn-inline" id="su-conn">
@@ -2597,6 +2603,7 @@ async function suPoll() {
   if (cbtn) {
     if (cbtn.dataset.orig == null) cbtn.dataset.orig = cbtn.innerHTML;
     cbtn.disabled = busy;
+    cbtn.classList.toggle("is-checking", r.state === "checking");
     cbtn.innerHTML = r.state === "checking" ? "Checking\u2026" : cbtn.dataset.orig;
   }
   if (ubtn) {
