@@ -815,11 +815,18 @@ def selfupdate_apply():
             _SELFUPDATE.update(state="error", current="update")
         return
     release_avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed_version or "0")
-    if installed_commit == latest_commit and not release_avail:
+    # Self-heal: even when the commit marker already equals HEAD, restore files
+    # if they have drifted from GitHub (partial update / corruption / manual
+    # edit). Otherwise this early-return would leave a stale body in place and
+    # the drift reported by selfupdate_check() could never be applied.
+    drift = content_drift()
+    if installed_commit == latest_commit and not release_avail and not drift:
         _su_line("already on the latest commit (%s) -- nothing to update" % latest_commit)
         with _SELFUPDATE["lock"]:
             _SELFUPDATE.update(state="done", current="update", stage=None)
         return
+    if drift:
+        _su_line("content drift detected -- restoring files from GitHub")
     ts = int(time.time())
     tmpdir = f"/tmp/kiosk-su-{ts}"
     try:

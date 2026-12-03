@@ -506,6 +506,15 @@
   .upd-compact .upd-list-head { margin:8px 0 6px; }
   .upd-compact #su-checklist { max-height:320px; overflow:auto; }
 
+  /* updater: tighten both update panels so content sits higher and reads compact */
+  #panel-updates-software, #panel-updates-system { padding-top: 12px; padding-bottom: 12px; }
+  #panel-updates-software .desc, #panel-updates-system .desc { margin: 0 0 8px; }
+  #panel-updates-software .upd-actions, #panel-updates-system .upd-actions { margin: 0 0 8px; }
+  #panel-updates-software .upd-progress, #panel-updates-system .upd-progress { margin: 4px 0 8px; }
+  #panel-updates-software .su-auto { margin-bottom: 8px; }
+  #panel-updates-software .upd-compact { padding: 10px 12px 12px; }
+  #panel-updates-system .pkg-list { padding: 8px 10px; }
+
   /* updater: single themed terminal window (cli look, in-app theme) */
   .upd-actions { display:flex; gap:10px; flex-wrap:wrap; margin:2px 0 12px; }
   .upd-group { display:flex; align-items:center; gap:10px; background: rgba(79,139,255,.05);
@@ -1114,7 +1123,7 @@
           </div>
         </div>
         <div class="upd-progress" id="apt-progress" hidden></div>
-        <div id="apt-checklist" class="pkg-list"></div>
+        <div id="apt-checklist" class="pkg-list"><p class="upd-empty">Press &ldquo;Check for Updates&rdquo; to scan Debian / Raspberry Pi packages.</p></div>
       </div>
 
       <div class="btn-row" style="margin-top:8px">
