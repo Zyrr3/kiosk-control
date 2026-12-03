@@ -503,6 +503,15 @@
   .upd-gt b { font-family: var(--font-head); font-size:13.5px; color:#dfe9f5; }
   .upd-gt small { font-size:9px; text-transform:uppercase; letter-spacing:.1em;
     color:var(--muted); font-weight:600; margin-top:2px; }
+  /* updater: per-section card headers (Kiosk Software / System Updates) */
+  .upd-card { border-top-left-radius: var(--radius); border-top-right-radius: var(--radius); }
+  .upd-head { display:flex; align-items:center; gap:10px; margin:4px 0 8px; }
+  .upd-ico { font-size:18px; flex:none; }
+  .upd-tt { display:flex; flex-direction:column; line-height:1; min-width:0; }
+  .upd-tt b { font-family: var(--font-head); font-size:14px; color:#eef3fb; }
+  .upd-tt small { font-size:9.5px; text-transform:uppercase; letter-spacing:.08em;
+    color:var(--muted); font-weight:600; margin-top:2px; }
+  .upd-head .state-badge { margin-left:auto; flex:none; }
 
   /* updater: Option B layout - checklist on left, progress rail on right */
   .upd-split { display:grid; grid-template-columns:minmax(280px,.9fr) minmax(240px,1.1fr); gap:14px; margin-top:12px; align-items:start; }
@@ -997,8 +1006,7 @@
 
     <!-- updates -->
     <div class="panel" id="panel-updates" hidden>
-      <div class="cpu-head"><span class="cpu-ico">&#11014;&#65039;</span><div class="cpu-tt"><b>Updates</b></div>
-        <span class="state-badge idle" id="u-badge">idle</span></div>
+      <div class="cpu-head"><span class="cpu-ico">&#11014;&#65039;</span><div class="cpu-tt"><b>Updates</b></div></div>
       <p class="desc">Update the kiosk software from GitHub, or apply system (APT) package updates. Installs can take several minutes.</p>
 
       <div class="card su-conn" id="su-conn">
@@ -1014,21 +1022,20 @@
         <p class="su-hint">A free GitHub token lets the updater check for updates without hitting the anonymous rate limit (60/hour), which otherwise makes “Check for Updates” silently report “up to date”. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Create a token &rarr;</a></p>
       </div>
 
-            <div class="upd-actions">
-        <div class="upd-group">
-          <span class="upd-gt"><b>Kiosk Software</b><small>from GitHub</small></span>
-          <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">&#128260; Check for Updates</button>
-          <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
+            <!-- Kiosk Software (GitHub self-update) -->
+      <div class="card upd-card">
+        <div class="upd-head"><span class="upd-ico">&#128260;</span><div class="upd-tt"><b>Kiosk Software</b><small>from GitHub &middot; self-update</small></div><span class="state-badge idle" id="u-badge">idle</span></div>
+        <p class="desc">Update the kiosk web panel, About page and launcher from your GitHub repo. Each commit is an incremental update you can review or apply.</p>
+        <div class="upd-actions">
+          <div class="upd-group">
+            <span class="upd-gt"><b>Kiosk Software</b><small>from GitHub</small></span>
+            <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">&#128260; Check for Updates</button>
+            <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">&#11014;&#65039; Update from GitHub</button>
+          </div>
         </div>
-        <div class="upd-group">
-          <span class="upd-gt"><b>System Updates</b><small>APT packages</small></span>
-          <button class="btn secondary" onclick="startUpdate('check')">&#128260; Check for Updates</button>
-          <button class="btn danger" onclick="startUpdate('install')">&#11014;&#65039; Install All Updates</button>
-        </div>
-      </div>
 
-      <!-- automatic GitHub self-update -->
-      <div class="card su-auto" id="su-auto">
+        <!-- automatic GitHub self-update -->
+        <div class="su-auto" id="su-auto">
         <div class="su-auto-head">
           <span class="su-auto-ico">&#128260;</span>
           <div><b>Automatic updates</b><small>Kiosk Software &middot; from GitHub</small></div>
@@ -1080,6 +1087,21 @@
         <div class="upd-details-head"><b>&#128221; What will be installed</b><small id="su-detail-count"></small></div>
         <div id="su-detail-list"></div>
       </div>
+    </div>
+
+    <!-- System Updates (APT) -->
+    <div class="card upd-card">
+      <div class="upd-head"><span class="upd-ico">&#128190;</span><div class="upd-tt"><b>System Updates</b><small>APT packages &middot; OS level</small></div><span class="state-badge idle" id="apt-badge">idle</span></div>
+      <p class="desc">Update system packages from the Debian / Raspberry Pi repos. Independent of the kiosk software update; your config is untouched.</p>
+      <div class="upd-actions">
+        <div class="upd-group">
+          <span class="upd-gt"><b>System Updates</b><small>APT packages</small></span>
+          <button class="btn secondary" onclick="startUpdate('check')">&#128260; Check for Updates</button>
+          <button class="btn danger" onclick="startUpdate('install')">&#11014;&#65039; Install All Updates</button>
+        </div>
+      </div>
+      <div id="apt-checklist" class="pkg-list"></div>
+    </div>
 
       <div class="btn-row" style="margin-top:8px">
         <button class="btn secondary" id="u-reboot-btn" hidden onclick="power('reboot')">&#8635; Reboot Now &mdash; finish applying updates</button>
@@ -2323,7 +2345,8 @@ function aptPct(tail){ for (var i=tail.length-1;i>=0;i--){var str=tail[i];var k=
 function bar(f){ f=Math.max(0,Math.min(1,(f||0)));var n=28,fill=Math.round(f*n);return "["+BLD.repeat(fill)+BLK.repeat(n-fill)+"]"; }
 function termFail(mode,text){ if(mode==="su")SU={state:"error",error:text||"Update failed",commits_ahead:[],log_tail:[text||"Update failed"]};else APT={state:"error",error:text||"Install failed",upgradable_count:0,upgradable:[],log_tail:[text||"Install failed"]};updActive=mode;renderTerm(); }
 function renderTerm(){
-  var r = updActive==="apt"?APT:(updActive==="su"?SU:{});
+  if(updActive==="apt"){ renderAptList(APT); return; }
+  var r = updActive==="su"?SU:{};
   renderUpd(r); renderDetails(r);
 }
 
@@ -2370,6 +2393,21 @@ function renderChecklist(r){
     out.push('<div class="'+cls+'"><span class="upd-ck">'+icon+'</span><div class="upd-rtxt"><div class="upd-m"><a href="'+url+'" target="_blank" rel="noopener">'+esc(c.message||"")+'</a>'+curBadge+'</div>'+sub+'</div></div>');
   }
   return out.join("");
+}
+
+function renderAptList(r){
+  var el=$("#apt-checklist"); if(!el) return;
+  var st=(r&&r.state)||"idle";
+  if(st==="checking"){ el.innerHTML='<p class="upd-empty">Scanning for upgradable packages&hellip;</p>'; return; }
+  if(st==="running"){ var p=aptPct((r&&r.log_tail)||[]); el.innerHTML='<p class="upd-empty">'+(p==null?"Resolving packages&hellip;":"Installing updates &mdash; "+p+"%")+'</p>'; return; }
+  if(st==="error"){ el.innerHTML='<p class="upd-empty upd-err">&#10007; Install failed &mdash; '+esc((r&&r.error)||"see log below")+'</p>'; return; }
+  var c=(r&&r.upgradable_count)||0, up=(r&&r.upgradable)||[];
+  if(c>0){
+    var out=[], cap=80;
+    for(var i=0;i<up.length && i<cap;i++){ out.push('<span class="pkg-chip">'+esc(up[i])+'</span>'); }
+    if(up.length>cap) out.push('<span class="pkg-chip more">+'+(up.length-cap)+" more</span>");
+    el.innerHTML=out.join("");
+  } else { el.innerHTML='<p class="upd-empty">&#10003; System is current &mdash; no upgradable packages</p>'; }
 }
 
 function renderRail(r){
@@ -2433,7 +2471,7 @@ async function updPoll() {
   try { r = await api("/api/updates/status"); } catch (e) { return; }
   APT = r;
   var label = r.state === "running" ? (r.current || "working") : (r.state || "idle");
-  var badge = $("#u-badge");
+  var badge = $("#apt-badge");
   if (badge) { badge.textContent = label; badge.className = "state-badge " + r.state; }
   var needReboot = !!r.reboot_required && r.state !== "running";
   var rb = $("#u-reboot-btn");
@@ -2468,6 +2506,7 @@ function renderDetails(r){
 async function startUpdate(kind) {
   var path = kind === "check" ? "/api/updates/check" : "/api/updates/install";
   updActive = "apt";
+  APT = { state: kind==="check"?"checking":"running", log_tail:[], upgradable_count:0, upgradable:[], error:null };
   try {
     var r = await api(path, { method: "POST" });
     if (!r.ok) { termFail("apt", r.error || "Install failed"); return; }
