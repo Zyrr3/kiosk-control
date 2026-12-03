@@ -1230,6 +1230,7 @@ async function loadConfig() {
 }
 
 function stampVersion(){var v=(cfg&&cfg.system&&cfg.system.version)||"2.6.9";var c=(cfg&&cfg.commit)||"";var el=$("#ver-pill");if(el)el.textContent="v"+v+(c?"-"+c:"");}
+function setTabTitle(){var h=(lastHost||(cfg&&cfg.system&&cfg.system.hostname))||"";document.title=h?(h+" \u00b7 Kiosk Control"):"Kiosk Control";
 
 function showApp() {
   $("#login-view").hidden = true;
@@ -1238,6 +1239,7 @@ function showApp() {
   loadStatus();
   loadProcs();
   stampVersion();
+  setTabTitle();
   startClock();
   startStatusPoll();
   loadTime();
@@ -2018,6 +2020,8 @@ async function loadStatus() {
   if (s.os_pretty) { const eo = $("#pw-os"); if (eo) eo.textContent = s.os_pretty; }
   // remember live hostname for the Network device-rename field
   lastHost = s.hostname || null;
+  // reflect the kiosk's hostname in the browser tab (e.g. "kiosk-01 \u00b7 Kiosk Control")
+  setTabTitle();
 
   // per-core history for the btop-style CPU chart
   if (Array.isArray(m.cpu?.cores)) {
