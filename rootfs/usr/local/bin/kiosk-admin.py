@@ -2134,6 +2134,11 @@ class Handler(BaseHTTPRequestHandler):
         elif section == "schedule":
             for key in ("display_off_times", "display_on_times"):
                 v = merged.get(key)
+                if v is None:
+                    # Allow saving one schedule list without the other; the
+                    # scheduler already treats a missing list as empty (no events).
+                    merged[key] = []
+                    continue
                 if not isinstance(v, list) or len(v) > 24:
                     return self._json(400,
                                       {"error": f"{key} must be a list of times"})
