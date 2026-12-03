@@ -539,6 +539,10 @@
   .upd-rstat { font-size:12.5px; color:#b9c6d8; line-height:1.5; }
   .upd-rstat b { color:#dfe9f5; }
   .upd-rfoot { margin-top:12px; font-size:11px; color:var(--muted); }
+  .su-notice { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:rgba(255,209,102,.12); border:1px solid rgba(255,209,102,.45); font-size:12.5px; color:#e6ddc7; line-height:1.5; }
+  .su-notice-txt b { color:#ffe08a; }
+  .su-notice-txt a { color:#ffd166; font-weight:600; }
+  #su-notice[hidden] { display: none; }
   table.tbl { width: 100%; border-collapse: collapse; margin-top: 14px; }
   table.tbl th, table.tbl td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--border); font-size: 13.5px; }
   table.tbl th { color: var(--muted); font-weight: 500; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; }
@@ -995,6 +999,9 @@
       </div>
 
       <div id="su-msg" class="msg"></div>
+      <div id="su-notice" class="su-notice" hidden>
+        <span class="su-notice-icon">&#9888;</span> <span class="su-notice-txt"><b>GitHub rate limit reached.</b> Anonymous checks are throttled to 60/hour, so results can be slow or stale. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Add a GitHub token</a> for unlimited checks.</span>
+      </div>
 
       <div class="upd-split">
         <div class="upd-list-card">
@@ -2219,6 +2226,7 @@ function renderChecklist(r){
   }
   var st=r.state||"idle";
   if(st==="checking") return '<p class="upd-empty">Checking GitHub&hellip;</p>';
+  if (r.rate_limited || r.state === "unreachable") return '<p class="upd-empty">&#9888; <span style="color:#ffd166">GitHub check rate limit reached</span> &mdash; results may be slow or stale. Add a token to raise the limit. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Add a token</a></p>';
   var commits=r.commits_ahead||[];
   if(st==="error") return '<p class="upd-empty upd-err">&#10007; Update failed &mdash; '+esc(r.error||"see log below")+'</p>';
   if(!commits.length){
@@ -2315,6 +2323,9 @@ async function suPoll() {
   try { r = await api("/api/selfupdate/status"); }
   catch (e) { setTimeout(suPoll, 1500); return; }
   SU = r;
+  var notice = $("#su-notice");
+  if (notice) notice.hidden = !(r.rate_limited === true);
+  if (r.rate_limited === true) msg($("#su-msg"), "GitHub rate limit reached - checks may be slow or stale. Add a token for higher limits.", false);
   var label = (r.state === "running" || r.state === "checking") ? (r.current || "working") : (r.state || "idle");
   var badge = $("#u-badge");
   if (badge) { badge.textContent = label; badge.className = "state-badge " + r.state; }

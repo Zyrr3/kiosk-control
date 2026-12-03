@@ -228,6 +228,18 @@ def _gh_recently_failed(window=180):
     (success refreshes the 2-min cache and calls _gh_ok())."""
     return _GH_ERR["t"] > 0 and (time.time() - _GH_ERR["t"]) < window
 
+_GH_RATELIMIT = {"t": 0.0}
+
+def _gh_ratelimit():
+    """Timestamp the latest GitHub HTTP 403/429 rate-limit response, tracked
+    separately from generic network failures so the UI can show a specific
+    'rate limit' notice (and suggest adding a token)."""
+    _GH_RATELIMIT["t"] = time.time()
+
+def _gh_recently_ratelimited(window=180):
+    """True for `window` seconds after a GitHub 403/429 rate-limit response."""
+    return _GH_RATELIMIT["t"] > 0 and (time.time() - _GH_RATELIMIT["t"]) < window
+
 def _gh_token():
     """Optional GitHub token so API/raw requests can exceed the unauthenticated
     60/hr rate limit (which otherwise causes silent 'no updates'). Read from env
@@ -254,6 +266,30 @@ def _gh_headers(extra=None):
     return h
 
 
+def _is_rate_limit(exc):
+    """Best-effort: is this HTTPError a GitHub rate-limit (403/429) rather than
+    some other error? Checks status, the X-Rate-Remaining header, and body text."""
+    code = getattr(exc, "code", None)
+    if code == 429:
+        return True
+    if code != 403:
+        return False
+    try:
+        hdrs = getattr(exc, "headers", None) or {}
+        rem = hdrs.get("X-Rate-Remaining")
+        if rem is not None and str(rem).strip() == "0":
+            return True
+        body = b""
+        try:
+            body = exc.read() or b""
+        except Exception:
+            pass
+        low = body.decode("utf-8", "replace").lower()
+        return "rate limit" in low or "secondary rate" in low
+    except Exception:
+        return False
+
+
 def _gh_oneshot(req, timeout=10, retries=4):
     """urllib.request.urlopen with retry+backoff on transient GitHub failures
     (rate-limit 403/429, or a 5xx). Same interface as urlopen; a final failure
@@ -266,6 +302,8 @@ def _gh_oneshot(req, timeout=10, retries=4):
         except urllib.error.HTTPError as e:
             if e.code in (403, 429, 500, 502, 503, 504) and attempt < retries - 1:
                 last = e
+                if e.code in (403, 429) and _is_rate_limit(e):
+                    _gh_ratelimit()
                 time.sleep(1.5 * (attempt + 1))
                 continue
             raise
@@ -658,15 +696,20 @@ def selfupdate_check():
     else:
         changelog = body or ""
     unreachable = _gh_recently_failed()
+    rate_limited = _gh_recently_ratelimited()
     with _SELFUPDATE["lock"]:
         _SELFUPDATE.update(installed_version=installed,
                            latest_version=latest,
                            installed_commit=installed_commit,
                            commits_ahead=ahead[:12],
                            changelog=changelog,
-                           state="done", current=None, stage=None)
+                           state="done", current=None, stage=None,
+            notice=(rate_limited or unreachable) and (
+                "GitHub check rate limit hit (anonymous 60/hour) - checks may be slow or stale. Add a token to raise the limit."
+                if rate_limited else "GitHub not reachable right now"),
+            rate_limited=rate_limited)
     head = github_head()
-    if unreachable:
+    if rate_limited or unreachable:
         _SELFUPDATE["state"] = "unreachable"
         verdict = "UNREACHABLE \u2014 GitHub not reachable right now"
     elif commit_avail:
@@ -678,7 +721,8 @@ def selfupdate_check():
     _su_line("installed %s (%s)  HEAD %s  ->  %s" % (
         installed or "?", installed_commit or "unknown", head or "unknown", verdict))
     return {"installed": installed, "latest": latest,
-            "available": avail, "unreachable": unreachable}
+            "available": avail, "unreachable": unreachable,
+            "rate_limited": rate_limited}
 
 
 def selfupdate_apply():
@@ -2760,6 +2804,8 @@ class Handler(BaseHTTPRequestHandler):
             "stage": stage,
             "progress": progress,
             "log_tail": tail,
+            "rate_limited": bool(_SELFUPDATE.get("rate_limited")),
+            "notice": _SELFUPDATE.get("notice"),
         })
 
     def api_selfupdate_commits(self):
