@@ -2627,7 +2627,11 @@ async function startSelfUpdate(kind) {
     if (!done) return;
     if (kind === "check") {
       const n = (done.commits_ahead || []).length;
+      // A 'drift' row means local files differ from GitHub even though the
+      // commit marker already matches HEAD -- surface it explicitly.
+      const isDrift = !!done.content_drift && done.commits_ahead && done.commits_ahead[0] && done.commits_ahead[0].sha === "drift";
       if (done.state === "unreachable") msg($("#su-msg"), "GitHub unreachable right now", false);
+      else if (isDrift) msg($("#su-msg"), "Local kiosk files are out of sync with GitHub \u2014 run Update to restore them.", true);
       else if (n > 0) msg($("#su-msg"), n + " update(s) available", true);
       else msg($("#su-msg"), "Up to date \u2014 on " + (done.installed_version || "?"), true);
     } else {

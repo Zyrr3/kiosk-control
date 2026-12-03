@@ -210,7 +210,7 @@ _SELFUPDATE = {
 GH_TTL = 900  # seconds (15 min)
 
 _GH_CACHE = {"tag": None, "body": None, "commits": None, "ts": 0.0,
-             "head": None, "head_ts": 0.0}
+             "head": None, "head_ts": 0.0, "raw": {}}
 # Timestamp of the most recent GitHub fetch failure (see _gh helpers below).
 # Stored in a dict so the helper functions can mutate it without `global`.
 # Failures are never cached, so this stays fresh only while checks keep failing
@@ -678,6 +678,48 @@ def commits_ahead(installed_sha, limit=50):
     return ahead[:limit]
 
 
+def gh_raw_fingerprint(rel_path):
+    """Byte size of a repo file as served from GitHub raw, cached per HEAD so
+    repeated GUI status polls make only one real fetch per new commit (raw
+    githubusercontent.com has its own generous anonymous budget). Returns None
+    when unreachable -- callers must treat None as 'unknown', never 'in sync'."""
+    head = _GH_CACHE.get("head") or github_head()
+    cache = _GH_CACHE.setdefault("raw", {})
+    entry = cache.get(rel_path)
+    if entry and entry[1] == head:
+        return entry[0]
+    try:
+        req = urllib.request.Request(
+            f"{GITHUB_RAW_BASE}/{rel_path}", headers=_gh_headers())
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            size = int(resp.headers.get("Content-Length") or 0)
+        cache[rel_path] = (size, head)
+        return size
+    except Exception:  # noqa: BLE001 - offline / rate-limit -> unknown
+        return None
+
+
+def content_drift():
+    """Destinations whose on-disk size no longer matches GitHub. Used to heal a
+    device whose commit marker already equals HEAD but whose files drifted (a
+    partial self-update, a manual edit, or corruption): the normal commit check
+    would report 'up to date' and never restore them."""
+    drifted = []
+    for rel, dest in SU_FILES:
+        if not os.path.isfile(dest):
+            continue
+        try:
+            local_size = os.path.getsize(dest)
+        except OSError:
+            continue
+        gh_size = gh_raw_fingerprint(rel)
+        if gh_size is None:
+            continue  # offline -> skip, never a false positive
+        if local_size != gh_size:
+            drifted.append(dest)
+    return drifted
+
+
 def selfupdate_check():
     installed = selfupdate_installed_version()
     installed_commit = device_commit_hash()
@@ -693,6 +735,21 @@ def selfupdate_check():
     ahead = commits_ahead(installed_commit)
     commit_avail = bool(ahead)
     release_avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
+    # Self-heal: if the commit marker already equals HEAD but on-disk files
+    # differ from GitHub (a partial self-update, a manual edit, or corruption),
+    # a normal check would report 'up to date' and never restore them. Surface
+    # it as an update so the user can run it and get back to a known-good build.
+    drift = content_drift()
+    if drift and not (commit_avail or release_avail):
+        ahead = [{
+            "sha": "drift",
+            "full_sha": "content-drift",
+            "message": "Local kiosk files are out of sync with GitHub \u2014 run Update to restore them",
+            "url": "#",
+            "author": "kiosk",
+            "date": time.strftime("%Y-%m-%d"),
+        }]
+        commit_avail = True
     avail = commit_avail or release_avail
     # changelog: list the pending commits (each is an incremental update);
     # fall back to the release body when there are no commits ahead.
@@ -711,6 +768,7 @@ def selfupdate_check():
                            installed_commit=installed_commit,
                            commits_ahead=ahead[:12],
                            changelog=changelog,
+                           content_drift=drift or [],
                            state="done", current=None, stage=None,
             notice=(rate_limited or unreachable) and (
                 "GitHub check rate limit hit (anonymous 60/hour) - checks may be slow or stale. Add a token to raise the limit."
