@@ -1150,18 +1150,30 @@ def printer_list():
     """
     rc, out = run(["lpstat", "-p"])
     printers = []
+    # CUPS prints e.g. "Printer Fraktsedel is idle.  enabled since ..." or
+    # "Printer HP disabled since ...". The status word and the enabled flag can
+    # sit in different positions (the \"is\" is sometimes absent), so scan for
+    # keywords instead of fixed indices. Match capital \"Printer\" tolerantly.
+    STATE_WORDS = ("idle", "printing", "busy", "processing", "unavailable")
     for line in out.splitlines():
-        if not line.startswith("printer "):
-            continue
-        parts = line.split()
-        if len(parts) < 3:
+        parts = [p.rstrip(".") for p in line.split()]
+        if len(parts) < 2 or parts[0].lower() != "printer":
             continue
         name = parts[1]
-        state = parts[2].rstrip(".")          # idle / printing / disabled
+        state = "unknown"
+        for w in STATE_WORDS:
+            if w in parts:
+                state = w
+                break
+        enabled = "enabled" in parts
+        # online = accepting jobs and not reporting itself unavailable
+        online = bool(enabled and state != "unavailable")
         reason_m = re.search(r"\(([^)]*)\)", line)
         printers.append({
             "name": name,
             "state": state,
+            "enabled": enabled,
+            "online": online,
             "reason": reason_m.group(1).strip() if reason_m else "",
         })
     return {"raw": out.strip(), "printers": printers}

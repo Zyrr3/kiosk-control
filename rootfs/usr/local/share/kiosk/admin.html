@@ -1723,10 +1723,14 @@ termOutEl().addEventListener("keydown", e => {
 const escHtml = s => String(s).replace(/[&<>\"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function printerStatusCell(st) {
-  if (!st || !st.state) return '<span class="pill">unknown</span>';
-  const bad = /disabled|offline|error/i.test(st.state);
-  const label = st.reason ? `${st.state} — ${st.reason}` : st.state;
-  return `<span class="pill ${bad ? "bad" : "on"}" title="${escHtml(label)}">${escHtml(st.state)}</span>` +
+  if (!st || (st.state === undefined && st.online === undefined)) return '<span class="pill">unknown</span>';
+  // Prefer the backend's explicit online flag; fall back to parsing state for old payloads.
+  const online = (st.online !== undefined) ? st.online : !/disabled|offline|error/i.test(st.state || "");
+  const stateTxt = st.state || (online ? "idle" : "offline");
+  const label = st.reason ? `${stateTxt} — ${st.reason}` : stateTxt;
+  const badge = online ? (stateTxt === "idle" ? "online" : `${stateTxt} · online`) : "offline";
+  return `<span class="pill ${online ? "on" : "bad"}" title="${escHtml(label)}">${escHtml(badge)}</span>` +
+    (st.state && st.state !== "unknown" && st.state !== stateTxt ? ` <span style="color:var(--muted);font-size:12px">${escHtml(st.state)}</span>` : "") +
     (st.reason ? ` <span style="color:var(--muted);font-size:12px">${escHtml(st.reason)}</span>` : "");
 }
 
