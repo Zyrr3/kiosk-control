@@ -1083,7 +1083,6 @@
               </span>
             </span>
           </div>
-          <p class="su-hint su-short">Optional — avoids the anonymous 60/hour rate limit. <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener">Get a token&rarr;</a></p>
         </div>
 
         <div class="upd-actions">
@@ -2698,9 +2697,9 @@ async function loadSuToken() {
     const has = !!(r && r.has_token);
     const dot = $("#su-token-dot"), st = $("#su-token-status");
     if (dot) dot.className = "su-dot " + (has ? "on" : "off");
-    if (st) st.textContent = has
+    if (st) st.innerHTML = has
       ? "Token configured \u2014 checks use it"
-      : "No token \u2014 using anonymous access (rate-limited to 60/hour)";
+      : "No token \u2014 using anonymous access (rate-limited to 60/hour). <a href=\"https://github.com/settings/tokens?type=beta\" target=\"_blank\" rel=\"noopener\">Get a token&rarr;</a>";
   } catch (e) {}
 }
 async function saveSuToken() {
