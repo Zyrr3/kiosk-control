@@ -108,7 +108,7 @@
       KIOSK Control turns a Raspberry Pi into a single-purpose display. On boot it signs in automatically, opens Chromium fullscreen over a lightweight Openbox desktop, and runs a password-protected web panel for monitoring and optional noVNC screen sharing — with nothing else reachable on the screen. It is built to run unattended, all day, on a display you point at a wall.
     </p>
     <div class="version-row">
-      <span class="pill" id="abt-version">Version 2.6.8</span>
+      <span class="pill" id="abt-version">Version 2.6.9</span>
       <span class="meta">Made by <b>Daniel Bergstedt</b></span>
     </div>
   </section>
@@ -130,6 +130,7 @@
   <section class="card">
     <div class="sec-head"><span class="ico">&#128229;</span><h2>Changelog &mdash; current release</h2><span class="tag">what's new</span></div>
     <ul class="changelog" id="abt-changelog">
+      <li><span class="tag-new">v2.6.9</span><span class="body">Automatic updates: a new control on the Updates tab lets the kiosk check GitHub for new commits on a selectable interval and, optionally, install them by itself — then restart. Leave auto-install off to review changes first with “Check for Updates”. Checks never overlap a manual update in progress.</span></li>
       <li><span class="tag-new">v2.6.8</span><span class="body">Updater install view: the Updates tab now shows which commit is being applied — the progress rail displays "Commit X of Y &middot; &lt;sha&gt;" plus the commit subject as files download, so you can see live progress and exactly what is installing.</span></li>
       <li><span class="tag-new">v2.6.4</span><span class="body">Updater reliability: a new “GitHub connection” control on the Updates tab lets you save a free GitHub token so checking for updates no longer hits the anonymous 60/hour rate limit (which previously made “Check for Updates” silently report “up to date”). Status polling is cached longer, and version numbers are aligned across the panel.</span></li>
       <li><span class="tag-new">v2.6.2</span><span class="body">Updates tab redesigned: the Kiosk Software self-update is now a checklist wizard (one row per pending commit with Pending/Downloading/Verifying/Installed states and live mini progress bars); System Updates sits in its own clean card.</span></li>
@@ -151,12 +152,12 @@
   </section>
 </main>
 <footer>
-  &COPY; <span id="abt-year"></span> <b>Daniel Bergstedt</b> &middot; KIOSK Control <span id="abt-foot-ver">2.6.8</span> &middot; Licensed under GNU GPL v3
+  &COPY; <span id="abt-year"></span> <b>Daniel Bergstedt</b> &middot; KIOSK Control <span id="abt-foot-ver">2.6.9</span> &middot; Licensed under GNU GPL v3
 </footer>
 </div>
 <script>
   (function () {
-    var v = "2.6.8";
+    var v = "2.6.9";
     // If the network wasn't up when /about rendered server-side, fill in the
     // IPv4 + admin link once it is (retry after a short delay).
     function fillKioskIp() {

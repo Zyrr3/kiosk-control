@@ -105,7 +105,7 @@ PBKDF2_ITERATIONS = 100_000
 TOKEN_TTL = 8 * 3600
 # default product version when config.json has no system.version (kept in sync
 # with the value api_status reports, so self-update detection stays consistent)
-_DEFAULT_VERSION = "2.6.8"
+_DEFAULT_VERSION = "2.6.9"
 
 def _sessions_path():
     return "/etc/kiosk/sessions.json"
@@ -1933,7 +1933,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self._read_json_body()
         section = body.get("section")
         value = body.get("value")
-        if section not in ("kiosk", "display", "system", "schedule"):
+        if section not in ("kiosk", "display", "system", "schedule", "updates"):
             return self._json(400, {"error": "unknown section"})
         if not isinstance(value, dict):
             return self._json(400, {"error": "value must be an object"})
@@ -2056,6 +2056,18 @@ class Handler(BaseHTTPRequestHandler):
             if rb not in (None, "") and \
                not re.match(r"^([01]\d|2[0-3]):([0-5]\d)$", str(rb)):
                 return self._json(400, {"error": "invalid auto_reboot_time"})
+        elif section == "updates":
+            if not isinstance(merged.get("auto_update"), bool):
+                return self._json(400, {"error": "updates.auto_update must be true/false"})
+            if not isinstance(merged.get("auto_install"), bool):
+                return self._json(400, {"error": "updates.auto_install must be true/false"})
+            try:
+                iv = int(merged.get("interval_minutes", 0) or 0)
+            except (TypeError, ValueError):
+                return self._json(400, {"error": "updates.interval_minutes must be a whole number"})
+            if not (1 <= iv <= 1440):
+                return self._json(400, {"error": "updates.interval_minutes must be 1..1440"})
+            merged["interval_minutes"] = iv
 
         old_host = None
         if section == "system":
@@ -2977,7 +2989,7 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError):
             return self._json(400, {"error": "invalid JSON"})
         allowed = {"kiosk", "display", "system", "auth", "printers",
-                   "schedule"}
+                   "schedule", "updates"}
         if not isinstance(data, dict) or not set(data) <= allowed:
             return self._json(
                 400,
@@ -3254,12 +3266,74 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(200, {"ok": True})
 
 
+# ---------------------------------------------------------------------------
+# GitHub auto-update scheduler (Kiosk Software section of the Updates tab).
+# A background thread reads config.json fresh each tick and can optionally apply
+# new commits automatically. It reuses selfupdate_check()/selfupdate_apply()
+# under the existing _SELFUPDATE lock, so it never overlaps a manual update in
+# progress and needs no HTTP/auth round-trips of its own.
+# ---------------------------------------------------------------------------
+_AUTO_INTERVAL_MIN = 15     # clamped lower bound for interval_minutes (min)
+_AUTO_INTERVAL_MAX = 1440   # clamped upper bound (24h) in minutes
+_AUTO_TICK_SECONDS = 60     # poll cadence so interval changes take effect fast
+
+def _autoupdate_tick():
+    """One scheduler tick: check for new commits, optionally install them.
+    Reads config fresh every tick so edits to the Updates tab take effect within
+    ~1 s. Skips entirely when auto_update is off or a self-update is already
+    running (manual or automated). Never raises -- a failed check/apply must not
+    kill the daemon thread."""
+    try:
+        cfg = load_config()
+    except Exception as e:  # noqa: BLE001
+        log(f"autoupdate: config read failed: {e!r}")
+        return
+    upd = cfg.get("updates") or {}
+    if not upd.get("auto_update"):
+        return
+    auto_install = bool(upd.get("auto_install"))
+    # never run two self-updates at once (a manual check/update may be running)
+    with _SELFUPDATE["lock"]:
+        busy = _SELFUPDATE["state"] == "running"
+    if busy:
+        return
+    try:
+        res = selfupdate_check()
+    except Exception as e:  # noqa: BLE001
+        log(f"autoupdate: check failed: {e!r}")
+        return
+    if not (isinstance(res, dict) and res.get("available") and auto_install):
+        return
+    with _SELFUPDATE["lock"]:
+        busy = _SELFUPDATE["state"] == "running"
+    if busy:
+        return
+    try:
+        selfupdate_apply()
+    except Exception as e:  # noqa: BLE001
+        log(f"autoupdate: apply failed: {e!r}")
+
+def _autoupdate_loop():
+    """Background loop. Sleeps between ticks so a changed interval_minutes takes
+    effect within ~1 s instead of waiting up to the old interval."""
+    while True:
+        time.sleep(_AUTO_TICK_SECONDS)
+        try:
+            _autoupdate_tick()
+        except Exception as e:  # noqa: BLE001
+            log(f"autoupdate: loop error: {e!r}")
+
 def main():
     if not os.path.isfile(CONFIG_PATH):
         print(f"missing {CONFIG_PATH}", file=sys.stderr)
         sys.exit(1)
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     log(f"listening on 0.0.0.0:{PORT}")
+    # Start the GitHub auto-update loop in the background. It is inert until the
+    # Updates tab enables `auto_update`, so it adds no overhead when unused.
+    threading.Thread(target=_autoupdate_loop, name="kiosk-autoupdate",
+                     daemon=True).start()
+    log("auto-update scheduler started")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
