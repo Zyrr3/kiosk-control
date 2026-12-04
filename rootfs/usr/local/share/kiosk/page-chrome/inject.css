@@ -1,0 +1,42 @@
+/* Kiosk Control — page chrome remover (Chromium content-script CSS).
+ * Injected at document_start into every mymocore.com kiosk page, before the
+ * page's own styles run, so configured !important rules win. Applies to the
+ * top-level document AND all iframes, and survives client-side navigation
+ * because the <style> element stays in <head>. Scoped to *.mymocore.com only
+ * so the admin GUI (127.0.0.1:8080) is never affected. */
+
+/* 1) Top navigation / sign-in bar (server-rendered Bootstrap navbar) */
+main-navbar,
+.main-navbar,
+nav.main-navbar,
+.navbar.navbar-dark,
+nav.navbar.bg-dark,
+.navbar-fixed-top,
+.site-header,
+.app-bar,
+.app__header,
+.topbar {
+  display: none !important;
+}
+
+/* Reclaim the space the bar occupied (fixed / sticky bars push content down) */
+body {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+/* 2) Arrival Board "Terminal: FRGBG" heading block */
+.col.d-flex.flex-grow-1.justify-content-center.align-items-center {
+  display: none !important;
+}
+h5.mb-0:has(i.fas.fa-truck),
+h5.mb-0:has(.fa-truck) {
+  display: none !important;
+}
+
+/* 3) Arrival Board "+ New Check-in" button (top-right) */
+a.btn-sm.btn-outline-primary.float-right,
+a[href*="CheckIn"].btn:has(i.fas.fa-plus),
+a[href*="Checkin"].btn:has(i.fas.fa-plus) {
+  display: none !important;
+}

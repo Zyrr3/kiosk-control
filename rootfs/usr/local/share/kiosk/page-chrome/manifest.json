@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Kiosk Page Chrome Remover",
+  "version": "1.0.0",
+  "description": "Hides third-party page chrome (top nav bar, section headings, action buttons) on kiosk pages so only the app content shows fullscreen.",
+  "host_permissions": ["https://*.mymocore.com/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://*.mymocore.com/*"],
+      "run_at": "document_start",
+      "css": ["inject.css"]
+    }
+  ]
+}

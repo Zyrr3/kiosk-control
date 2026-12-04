@@ -15,7 +15,7 @@ CHROMIUM_BASE_FLAGS=(
   --disable-session-crashed-bubble --disable-infobars --hide-scrollbars
   --disable-gpu --enable-low-end-device-mode --disable-dev-shm-usage
   --disable-background-networking --disable-component-update --disable-breakpad
-  --disable-logging --log-level=3 --disable-pings --disable-extensions
+  --disable-logging --log-level=3 --disable-pings
   --disable-default-apps --disable-sync-preferences --disable-renderer-backgrounding
   --disable-background-timer-throttling --disable-features=Translate,MediaRouter
   # Localhost-only debugging endpoint so idle mode can read Chromium's real URL
@@ -38,6 +38,13 @@ export CHROMIUM_USER_DATA_DIR
 # Append --user-data-dir to the baseline so run_chromium() and the generated idle
 # wrapper both launch Chromium against the same profile (single source of truth).
 CHROMIUM_BASE_FLAGS+=(--user-data-dir="$CHROMIUM_USER_DATA_DIR")
+# Page-chrome remover extension: hides third-party nav bars / headings /
+# action buttons on kiosk pages. Loaded only when the extension dir exists
+# (deployed via self-update) so a missing/broken dir never breaks launch.
+PAGE_CHROME_DIR="/usr/local/share/kiosk/page-chrome"
+if [ -d "$PAGE_CHROME_DIR" ]; then
+  CHROMIUM_BASE_FLAGS+=(--load-extension="$PAGE_CHROME_DIR")
+fi
 export KIOSK_CHROMIUM_BASE_FLAGS="$(printf '%s\n' "${CHROMIUM_BASE_FLAGS[@]}")"
 # Chromium executable path — single source of truth shared by run_chromium() and
 # the generated idle wrapper (which otherwise only had the flags, no binary).

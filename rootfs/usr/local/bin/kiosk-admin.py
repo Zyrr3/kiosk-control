@@ -189,6 +189,16 @@ SU_FILES = [
     # its home URL after idle_timeout seconds of no input. Deploy it via update so
     # the feature reaches running devices without a full reinstall.
     ("rootfs/usr/local/bin/kiosk-idle.py", "/usr/local/bin/kiosk-idle.py"),
+    # kiosk-launch.sh controls the Chromium launch flags. Ship it via self-update
+    # so flag changes (e.g. loading the page-chrome extension) reach running
+    # devices without a full reinstall.
+    ("rootfs/usr/local/bin/kiosk-launch.sh", "/usr/local/bin/kiosk-launch.sh"),
+    # Page-chrome remover: a minimal unpacked Chromium extension whose content
+    # script injects !important CSS at document_start to hide third-party nav
+    # bars / headings / action buttons on kiosk pages. --user-stylesheet-file is
+    # ignored by this Chromium build, so the extension is the reliable mechanism.
+    ("rootfs/usr/local/share/kiosk/page-chrome/manifest.json", "/usr/local/share/kiosk/page-chrome/manifest.json"),
+    ("rootfs/usr/local/share/kiosk/page-chrome/inject.css", "/usr/local/share/kiosk/page-chrome/inject.css"),
 ]
 
 _SELFUPDATE = {
@@ -860,6 +870,12 @@ def selfupdate_apply():
                 _su_line(f"  skipping empty/small ({len(data)} B)")
                 continue
             newp = dest + ".new"
+            # Create parent dirs so nested SU_FILES paths (e.g. an extension
+            # folder) deploy cleanly even if the directory does not exist yet.
+            try:
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+            except OSError:
+                pass
             with open(newp, "wb") as f:
                 f.write(data)
                 f.flush()
