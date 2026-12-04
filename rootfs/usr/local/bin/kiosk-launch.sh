@@ -35,6 +35,10 @@ export CHROMIUM_USER_DATA_DIR
 # wrapper both launch Chromium against the same profile (single source of truth).
 CHROMIUM_BASE_FLAGS+=(--user-data-dir="$CHROMIUM_USER_DATA_DIR")
 export KIOSK_CHROMIUM_BASE_FLAGS="$(printf '%s\n' "${CHROMIUM_BASE_FLAGS[@]}")"
+# Chromium executable path — single source of truth shared by run_chromium() and
+# the generated idle wrapper (which otherwise only had the flags, no binary).
+CHROMIUM_BIN="/usr/bin/chromium"
+export KIOSK_CHROMIUM_BIN="$CHROMIUM_BIN"
 
 eval "$(python3 - "$CONFIG" <<'PYEOF'
 import json, shlex, sys
@@ -121,7 +125,10 @@ if _idle < 0:
     _idle = 0
 _home = url
 _idle_wrapper = "/usr/local/share/kiosk/idle-home-launch.sh"
-_launch = " ".join(shlex.quote(a) for a in (_base + [x for x in (k.get("browser_flags") or [])]))
+# Prepend the Chromium executable — _base only holds flags, so without this the
+# generated idle wrapper ran `exec <flags>` with no binary and never launched.
+_chromium_bin = os.environ.get("KIOSK_CHROMIUM_BIN", "/usr/bin/chromium")
+_launch = " ".join([shlex.quote(_chromium_bin)] + [shlex.quote(a) for a in (_base + [x for x in (k.get("browser_flags") or [])])])
 if css_enabled:
     _launch += " " + shlex.quote("--user-stylesheet-file=" + css_path)
 _xauth = _os.environ.get("XAUTHORITY") or _os.path.expanduser("~/.Xauthority")
