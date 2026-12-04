@@ -718,15 +718,19 @@ def content_drift():
     would report 'up to date' and never restore them."""
     drifted = []
     for rel, dest in SU_FILES:
+        gh_size = gh_raw_fingerprint(rel)
+        if gh_size is None:
+            continue  # offline -> skip, never a false positive
         if not os.path.isfile(dest):
+            # A file that exists on GitHub but is missing locally (a partial
+            # self-update, manual deletion, or corruption) must be restored.
+            # Flag it so self-update restores it instead of bailing 'nothing to update'.
+            drifted.append(dest)
             continue
         try:
             local_size = os.path.getsize(dest)
         except OSError:
             continue
-        gh_size = gh_raw_fingerprint(rel)
-        if gh_size is None:
-            continue  # offline -> skip, never a false positive
         if local_size != gh_size:
             drifted.append(dest)
     return drifted
