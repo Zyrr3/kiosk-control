@@ -17,7 +17,9 @@
     "resolution": "1920x1080",
     "refresh_rate": 60,
     "rotation": 0,
-    "scale": 1.0
+    "scale": 1.0,
+    "cursor_autohide": true,
+    "cursor_idle_seconds": 30
   },
   "printers": [],
   "system": {

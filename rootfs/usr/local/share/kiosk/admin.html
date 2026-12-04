@@ -865,6 +865,9 @@
       <div class="form-grid" style="margin-bottom:14px">
         <div><label>UI scale factor</label><input type="number" id="d-scale" step="0.1" min="0.5" max="3"></div>
       </div>
+      <div class="sub-head"><span class="sub-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l6.2 14.3 2.6-3.2 3.7 1.8L5 3Z"/></svg></span><b>Cursor</b></div>
+      <label style="margin-top:10px;display:flex;gap:8px;align-items:center"><input type="checkbox" id="d-cursor-auto" checked> Auto-hide cursor after inactivity</label>
+      <div class="form-grid" style="margin-top:8px"><div><label>Hide after N seconds of no movement (0 = never)</label><input type="number" id="d-cursor-secs" min="0" max="86400" step="1"></div></div>
       <div id="out-list"><p class="muted">loading displays…</p></div>
       <div class="btn-row">
         <button class="btn secondary" onclick="loadOutputs()">Refresh Displays</button>
@@ -1223,6 +1226,8 @@ async function loadConfig() {
   $("#k-page-css-enabled").checked = cfg.kiosk?.page_css_enabled !== false;
   $("#k-page-css").value = cfg.kiosk?.page_css || "";
   $("#d-scale").value = cfg.display?.scale ?? 1.0;
+  $("#d-cursor-auto").checked = cfg.display?.cursor_autohide !== false;
+  $("#d-cursor-secs").value = typeof cfg.display?.cursor_idle_seconds === "number" ? Math.round(cfg.display.cursor_idle_seconds) : 30;
   loadOutputs();
   renderPrinters();
   loadSchedule();
@@ -1804,7 +1809,7 @@ function renderOutputs(configured) {
 
 async function saveDisplay() {
   if (!outputsInfo) return msg($("#d-msg"), "No display info loaded — refresh the page first.");
-  const value = { scale: parseFloat($("#d-scale").value) };
+  const value = { scale: parseFloat($("#d-scale").value), cursor_autohide: $("#d-cursor-auto").checked, cursor_idle_seconds: parseInt($("#d-cursor-secs").value || "0", 10) };
   value.outputs = {};
   for (const [name, info] of Object.entries(outputsInfo)) {
     if (!info.connected) continue;

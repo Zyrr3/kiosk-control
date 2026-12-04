@@ -167,6 +167,16 @@ for name, o in outs.items():
 
 print("LEGACY=%d" % legacy)
 print("XRANDR_PARTS=(%s)" % " ".join(parts))
+# --- cursor auto-hide (unclutter): configurable via display.cursor_* --------
+_autohide = bool(d.get("cursor_autohide", True))
+try:
+    _cis = int(float(d.get("cursor_idle_seconds", 30) or 0))
+except (TypeError, ValueError):
+    _cis = 30
+if _cis < 0:
+    _cis = 0
+print("CURSOR_AUTOHIDE=%d" % (1 if _autohide else 0))
+print("CURSOR_IDLE_SECONDS=%d" % _cis)
 PYEOF
 )"
 
@@ -193,12 +203,13 @@ elif [ ${#XRANDR_PARTS[@]} -gt 0 ]; then
 fi
 
 # --- auto-hide the mouse pointer after idle -------------------------------
-# unclutter ships with the kiosk stack. Hide the cursor after 30s of no
-# movement so the display stays clean; it reappears on motion. -fork runs it
-# in the background; pkill first avoids stacking duplicates on relaunch.
-if command -v unclutter >/dev/null 2>&1; then
+# unclutter ships with the kiosk stack. Hide the cursor after CURSOR_IDLE_SECONDS
+# of no movement (configurable via display.cursor_idle_seconds; 0 = never hide).
+# Reappears on motion. -fork runs it in the background; pkill first avoids
+# stacking duplicates on relaunch. Default stays ON at 30s for existing installs.
+if [ "${CURSOR_AUTOHIDE:-1}" = "1" ] && command -v unclutter >/dev/null 2>&1; then
     pkill -x unclutter 2>/dev/null || true
-    unclutter -idle 30 -jitter 5 -fork >/dev/null 2>&1 &
+    unclutter -idle "${CURSOR_IDLE_SECONDS:-30}" -jitter 5 -fork >/dev/null 2>&1 &
 fi
 
 # --- wait for the admin panel so the splash page loads immediately ---------

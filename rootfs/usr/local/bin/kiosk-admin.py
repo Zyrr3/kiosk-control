@@ -2127,6 +2127,17 @@ class Handler(BaseHTTPRequestHandler):
                 if rot not in (0, 90, 180, 270):
                     return self._json(400,
                                       {"error": "rotation must be 0/90/180/270"})
+            # cursor auto-hide: 0 disables it (cursor stays visible); otherwise
+            # seconds of no movement before the pointer hides. Default 30s.
+            if "cursor_autohide" in merged and not isinstance(merged["cursor_autohide"], bool):
+                return self._json(400, {"error": "display.cursor_autohide must be true/false"})
+            try:
+                _cis = int(float(merged.get("cursor_idle_seconds", 30) or 0))
+            except (TypeError, ValueError):
+                return self._json(400, {"error": "display.cursor_idle_seconds must be a whole number"})
+            if not (0 <= _cis <= 86400):
+                return self._json(400, {"error": "cursor_idle_seconds must be 0..86400"})
+            merged["cursor_idle_seconds"] = _cis
         elif section == "system":
             host = str(merged.get("hostname", ""))
             if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", host):
