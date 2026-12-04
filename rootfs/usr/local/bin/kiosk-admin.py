@@ -976,6 +976,39 @@ def save_config(cfg):
         f.write("\n")
     os.replace(tmp, CONFIG_PATH)
 
+# Where Chromium applies the page-override stylesheet (mirrors kiosk-launch.sh).
+PAGE_CSS_PATH = "/usr/local/share/kiosk/custom.css"
+
+
+def _write_page_css(cfg=None):
+    """Sync config's kiosk.page_css into the Chromium user-stylesheet file.
+
+    The admin runs as root, so this always succeeds even though the autologin
+    users cannot write /usr/local/share/kiosk/. kiosk-launch.sh only regenerates
+    this file on a browser relaunch (and can miss it), so we keep it in sync here
+    whenever config changes or the admin restarts the browser. Best-effort: a CSS
+    sync failure must never break a config save or a restart.
+    """
+    try:
+        if cfg is None:
+            try:
+                cfg = load_config()
+            except Exception:  # noqa: BLE001
+                return False
+        k = cfg.get("kiosk") or {}
+        page_css = str(k.get("page_css") or "").strip()
+        if not (k.get("page_css_enabled", False) and page_css):
+            return False
+        os.makedirs(os.path.dirname(PAGE_CSS_PATH), exist_ok=True)
+        tmp = PAGE_CSS_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(page_css)
+        os.replace(tmp, PAGE_CSS_PATH)
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f"page-css sync skipped: {e!r}")
+        return False
+
 
 # Keys that must never be serialized into a downloaded config export. The GitHub
 # self-update token lives in /etc/kiosk/github_token (never in config.json), but
@@ -2180,6 +2213,11 @@ class Handler(BaseHTTPRequestHandler):
             old_host = (cfg.get("system") or {}).get("hostname")
         cfg[section] = merged
         save_config(cfg)
+        if section == "kiosk":
+            # Keep the Chromium stylesheet in sync immediately (root write), so a
+            # page_css change takes effect on the next browser launch without
+            # relying on kiosk-launch.sh regenerating it during relaunch.
+            _write_page_css(cfg)
 
         detail = {}
         if section == "display":
@@ -2500,6 +2538,10 @@ class Handler(BaseHTTPRequestHandler):
         })
 
     def api_kiosk_restart(self):
+        # Refresh the Chromium user-stylesheet as root before killing the browser so
+        # any page_css change is guaranteed applied on the relaunch (autologin users
+        # can't write /usr/local/share/kiosk/ and kiosk-launch.sh can miss it).
+        _write_page_css()
         # kill chromium; the lightdm session loop relaunches it with new config
         rc, out = run(["pkill", "-f", "chromium.*--kiosk"])
         time.sleep(1)
