@@ -234,14 +234,15 @@ fi
 # --- auto-hide the mouse pointer after idle -------------------------------
 # unclutter ships with the kiosk stack. Hide the cursor after CURSOR_IDLE_SECONDS
 # of no movement (configurable via display.cursor_idle_seconds; 0 = never hide).
-# Reappears on motion. -fork runs it in the background; pkill first avoids
-# stacking duplicates on relaunch. Default stays ON at 30s for existing installs.
+# Reappears on motion. Shell & backgrounds it; pkill first avoids stacking
+# duplicates on relaunch. Default stays ON at 30s for existing installs.
 # idle=0 means never hide — skip unclutter entirely (cursor stays visible).
 _cis="${CURSOR_IDLE_SECONDS:-30}"
 if [ "${CURSOR_AUTOHIDE:-1}" = "1" ] && [ "$_cis" -gt 0 ] 2>/dev/null \
    && command -v unclutter >/dev/null 2>&1; then
     pkill -x unclutter 2>/dev/null || true
-    unclutter -idle "${CURSOR_IDLE_SECONDS:-30}" -jitter 5 -fork >/dev/null 2>&1 &
+    # NOTE: this unclutter build has no -fork flag — the trailing & backgrounds it.
+    unclutter -idle "${CURSOR_IDLE_SECONDS:-30}" -jitter 5 >/dev/null 2>&1 &
 fi
 
 # --- wait for the admin panel so the splash page loads immediately ---------

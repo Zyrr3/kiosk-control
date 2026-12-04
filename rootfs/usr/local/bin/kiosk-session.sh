@@ -55,10 +55,10 @@ EOF
     return 1
 }
 
-# hide the mouse pointer after 30 s of inactivity (reappears on movement)
-if command -v unclutter >/dev/null 2>&1 && ! pgrep -x unclutter >/dev/null 2>&1; then
-    unclutter -idle 30 >/dev/null 2>&1 &
-fi
+# Cursor auto-hide is managed by kiosk-launch.sh (it reads the
+# display.cursor_autohide / cursor_idle_seconds config), so it is intentionally
+# NOT started here — starting it here would ignore that config and fight the
+# instance kiosk-launch.sh keeps.
 
 # keep the screen awake — a kiosk must not blank or suspend on its own.
 # Re-assert no-blanking every 60 s, but NEVER wake a display that is
