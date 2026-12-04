@@ -502,9 +502,14 @@ install_file usr/local/share/kiosk/splash.png
 install_file usr/local/share/kiosk/fonts/inter.woff2
 install_file usr/local/share/kiosk/fonts/inter-tight.woff2
 # Build marker: short git hash of THIS build so the admin panel can show
-# v{version}-{hash} (e.g. v2.6.4-e3fa212). __KIOSK_BUILD_HASH__ is substituted
-# at package-build time with `git rev-parse --short HEAD`.
-printf '%s\n' "__KIOSK_BUILD_HASH__" > /usr/local/share/kiosk/COMMIT
+# v{version}-{hash} (e.g. v2.6.4-e3fa212). When run from a git checkout we
+# compute it live; fall back to the placeholder only outside a repo.
+if [ -d "$SCRIPT_DIR/.git" ] && command -v git >/dev/null 2>&1; then
+    BUILD_HASH="$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo __KIOSK_BUILD_HASH__)"
+else
+    BUILD_HASH="__KIOSK_BUILD_HASH__"
+fi
+printf '%s\n' "$BUILD_HASH" > /usr/local/share/kiosk/COMMIT
 install_file usr/share/xsessions/kiosk.desktop
 
 if [ "$ALREADY_INSTALLED" = 1 ]; then
