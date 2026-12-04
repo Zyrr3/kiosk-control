@@ -502,14 +502,33 @@ install_file usr/local/share/kiosk/splash.png
 install_file usr/local/share/kiosk/fonts/inter.woff2
 install_file usr/local/share/kiosk/fonts/inter-tight.woff2
 # Build marker: short git hash of THIS build so the admin panel can show
-# v{version}-{hash} (e.g. v2.6.4-e3fa212). When run from a git checkout we
-# compute it live; fall back to the placeholder only outside a repo.
-if [ -d "$SCRIPT_DIR/.git" ] && command -v git >/dev/null 2>&1; then
-    BUILD_HASH="$(git -C "$SCRIPT_DIR" rev-parse --short HEAD 2>/dev/null || echo __KIOSK_BUILD_HASH__)"
-else
-    BUILD_HASH="__KIOSK_BUILD_HASH__"
+# v{version}-{hash} (e.g. v2.6.4-e3fa212) and the updater can tell whether local
+# files match GitHub. Resolution order:
+#   1) a valid short-hash shipped in the overlay (baked at zip-build time),
+#   2) an existing valid short-hash already on the device (idempotent update),
+#   3) KIOSK_BUILD_HASH env, else git (env var / SCRIPT_DIR / any parent dir),
+#   4) the placeholder fallback only if none of the above yield a hash.
+COMMIT_DST="/usr/local/share/kiosk/COMMIT"
+build_hash=""
+is_short_hash() { printf '%s' "$1" | grep -qE '^[0-9a-f]{7}$'; }
+# (1) overlay-shipped value, e.g. from the distribution zip
+oc=""; [ -f "$OVERLAY/usr/local/share/kiosk/COMMIT" ] && oc="$(tr -d '[:space:]' < "$OVERLAY/usr/local/share/kiosk/COMMIT")"
+is_short_hash "$oc" && build_hash="$oc"
+# (2) existing on-device value
+if [ -z "$build_hash" ] && [ -f "$COMMIT_DST" ]; then
+    dc="$(tr -d '[:space:]' < "$COMMIT_DST")"; is_short_hash "$dc" && build_hash="$dc"
 fi
-printf '%s\n' "$BUILD_HASH" > /usr/local/share/kiosk/COMMIT
+# (3) env / git detection (walk up parents so an extracted copy near a repo works)
+if [ -z "$build_hash" ]; then
+    if [ -n "${KIOSK_BUILD_HASH:-}" ]; then build_hash="${KIOSK_BUILD_HASH}"
+    elif command -v git >/dev/null 2>&1; then
+        d="$SCRIPT_DIR"; while [ "$d" != "/" ]; do [ -e "$d/.git" ] && break; d="$(dirname "$d")"; done
+        if [ -e "$d/.git" ]; then build_hash="$(git -C "$d" rev-parse --short HEAD 2>/dev/null || echo)"; fi
+    fi
+fi
+# (4) fallback
+[ -n "$build_hash" ] || build_hash="__KIOSK_BUILD_HASH__"
+printf '%s\n' "$build_hash" > "$COMMIT_DST"
 install_file usr/share/xsessions/kiosk.desktop
 
 if [ "$ALREADY_INSTALLED" = 1 ]; then
