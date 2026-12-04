@@ -18,6 +18,12 @@ CHROMIUM_BASE_FLAGS=(
   --disable-logging --log-level=3 --disable-pings --disable-extensions
   --disable-default-apps --disable-sync-preferences --disable-renderer-backgrounding
   --disable-background-timer-throttling --disable-features=Translate,MediaRouter
+  # Use the plain-text "basic" password store instead of GNOME keyring / Secret
+  # Service. The kiosk autologin account has a LOCKED password (usermod -p '*'),
+  # so its Default Keyring can never be unlocked; Chromium's Secret Service
+  # request would otherwise show an impossible-to-clear unlock modal that blocks
+  # the whole session. --password-store=basic stops Chromium from touching it.
+  --password-store=basic
 )
 export KIOSK_CHROMIUM_BASE_FLAGS="$(printf '%s\n' "${CHROMIUM_BASE_FLAGS[@]}")"
 
