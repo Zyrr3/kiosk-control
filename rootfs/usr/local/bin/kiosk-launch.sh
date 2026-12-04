@@ -18,6 +18,10 @@ CHROMIUM_BASE_FLAGS=(
   --disable-logging --log-level=3 --disable-pings --disable-extensions
   --disable-default-apps --disable-sync-preferences --disable-renderer-backgrounding
   --disable-background-timer-throttling --disable-features=Translate,MediaRouter
+  # Localhost-only debugging endpoint so idle mode can read Chromium's real URL
+  # and only return home when it's actually on a different page (not reload a
+  # page already on home). Binds to 127.0.0.1 — never reachable off the device.
+  --remote-debugging-port=9222
   # Use the plain-text "basic" password store instead of GNOME keyring / Secret
   # Service. The kiosk autologin account has a LOCKED password (usermod -p '*'),
   # so its Default Keyring can never be unlocked; Chromium's Secret Service
@@ -39,6 +43,9 @@ export KIOSK_CHROMIUM_BASE_FLAGS="$(printf '%s\n' "${CHROMIUM_BASE_FLAGS[@]}")"
 # the generated idle wrapper (which otherwise only had the flags, no binary).
 CHROMIUM_BIN="/usr/bin/chromium"
 export KIOSK_CHROMIUM_BIN="$CHROMIUM_BIN"
+# Port Chromium listens on for the local debugging endpoint (see above). Kept in
+# sync with --remote-debugging-port so idle mode queries the right port.
+export KIOSK_CHROMIUM_DEBUG_PORT="9222"
 
 eval "$(python3 - "$CONFIG" <<'PYEOF'
 import json, shlex, sys

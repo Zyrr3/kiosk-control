@@ -23,6 +23,7 @@ import shlex
 import subprocess
 import sys
 import time
+import urllib.request
 
 CONFIG = "/etc/kiosk/config.json"
 
@@ -101,6 +102,44 @@ def _write_pid(path, pid):
         f.write(str(pid))
 
 
+def _normalize_url(url):
+    """Normalise a URL so trivial differences (// vs /, trailing slash) don't
+    count as 'a different page' — we only care if they navigated somewhere new."""
+    try:
+        from urllib.parse import urlparse
+        u = urlparse(url or "")
+        path = (u.path or "/")
+        while "//" in path:
+            path = path.replace("//", "/")
+        return "%s://%s%s" % (u.scheme, u.netloc, path.rstrip("/") or "/")
+    except Exception:
+        return url
+
+
+def current_page_url(port=None, timeout=1.0):
+    """Return Chromium's currently loaded page URL via the local debugging
+    endpoint (http://127.0.0.1:<port>/json), or None if it can't be determined
+    (endpoint down / page still loading). Binds to 127.0.0.1 only — never
+    reachable off the device."""
+    if port is None:
+        try:
+            port = int(os.environ.get("KIOSK_CHROMIUM_DEBUG_PORT", "9222"))
+        except ValueError:
+            port = 9222
+    import json
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:%d/json" % port, timeout=timeout) as r:
+            tabs = json.load(r)
+    except Exception:
+        return None
+    for t in tabs:
+        if isinstance(t, dict) and t.get("type") == "page":
+            u = t.get("url", "")
+            if u and not u.startswith(("about:blank", "chrome://", "view-source:", "devtools:")):
+                return u
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description="Return kiosk to home after inactivity")
     ap.add_argument("--idle", type=int, required=True, help="seconds of no input before returning home")
@@ -142,20 +181,23 @@ def main():
             last_rehome = now
             continue
 
-        # Return home after inactivity, but at most once per `idle` window so a
-        # healthy home page isn't reloaded in a tight loop.
+        # Return home after inactivity — but only if Chromium isn't already on
+        # the home page. Ask the debugging endpoint for the real URL so we don't
+        # reload a page that's already home (which otherwise flickers every `idle`).
         if idle_secs >= idle and (now - last_rehome) >= idle:
-            try:
-                proc.terminate()
-                for _ in range(10):
-                    if proc.poll() is not None:
-                        break
-                    time.sleep(0.5)
-                if proc.poll() is None:
-                    proc.kill()
-            except Exception:  # noqa: BLE001
-                pass
-            proc = launch_home()
+            url = current_page_url()
+            if url is not None and _normalize_url(url) != _normalize_url(home):
+                try:
+                    proc.terminate()
+                    for _ in range(10):
+                        if proc.poll() is not None:
+                            break
+                        time.sleep(0.5)
+                    if proc.poll() is None:
+                        proc.kill()
+                except Exception:  # noqa: BLE001
+                    pass
+                proc = launch_home()
             last_rehome = now
 
 
