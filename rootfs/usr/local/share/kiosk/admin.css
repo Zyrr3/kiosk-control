@@ -199,8 +199,8 @@
   .tag.bad { border-color: rgba(229,72,77,.5); background: rgba(229,72,77,.16); color: #ffc4c7; }
 
   /* service rows — H layout: icon badge + name/subtitle + status dot */
-  .svc-row { display: flex; align-items: center; gap: 12px; padding: 8px 16px;
-             border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  .svc-row { display: flex; align-items: center; gap: 10px; padding: 5px 14px;
+             border-bottom: 1px solid var(--border); font-size: 13px; }
   .svc-row:last-child { border-bottom: 0; }
   /* iface-row keeps its own legacy layout (unchanged) */
   .iface-row { display: flex; align-items: center; gap: 9px; padding: 6.5px 0;
@@ -208,12 +208,12 @@
   .iface-row:last-child { border-bottom: 0; }
   .iface-row span:nth-child(2), .iface-row strong { flex: 1; min-width: 0; overflow: hidden;
               text-overflow: ellipsis; white-space: nowrap; }
-  .svc-ico { width: 30px; height: 30px; border-radius: 8px; flex: none; display: grid;
-             place-items: center; font-size: 15px; background: var(--elevated); }
+  .svc-ico { width: 24px; height: 24px; border-radius: 7px; flex: none; display: grid;
+             place-items: center; font-size: 12px; background: var(--elevated); }
   .svc-ico.on { color: var(--success); }
   .svc-ico.start { color: var(--warn); }
   .svc-ico.off { color: var(--danger); }
-  .svc-meta { display: flex; gap: 8px; align-items: baseline; flex: 1; min-width: 0; min-height: 30px; }
+  .svc-meta { display: flex; gap: 6px; align-items: baseline; flex: 1; min-width: 0; min-height: 22px; }
   .svc-name { font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* separator between service name and its status word (ssh · Running) */
   .svc-sep { flex: none; color: var(--muted); font-size: 12px; line-height: 1; user-select: none; padding-top: 1px; opacity: .7; }
@@ -227,7 +227,7 @@
   .dot.start { background: var(--warn); }
   /* section divider between service groups */
   .svc-group-head { font-size: 10px; letter-spacing: .12em; text-transform: uppercase;
-                    color: var(--muted); font-weight: 700; margin: 9px 0 5px; padding: 0 16px; }
+                    color: var(--muted); font-weight: 700; margin: 7px 0 3px; padding: 0 14px; }
 
   /* btop-style process table — value with a proportional bar behind it */
   .proc-head, .proc-row { display: grid; grid-template-columns: 52px 78px minmax(0,1fr) 96px 96px; gap: 10px; align-items: center; font-size: 12.5px; }
@@ -320,10 +320,10 @@
   #view-dashboard.active { display: flex; flex-direction: column; gap: 14px;
     height: calc(100vh - 60px); overflow-y: auto; }
   #view-dashboard .bt-topbar { margin-bottom: 0; }
-  #view-dashboard .dash-grid { flex: 1 0 auto; min-height: 0; margin-top: 0; }
-  #view-dashboard .bt-main { flex: 1.4 0 auto; min-height: 0; margin-top: 0; grid-template-rows: auto; } /* taller Processor/Memory/Network row */
+  #view-dashboard .dash-grid { flex: 0 0 auto; height: 232px; min-height: 0; margin-top: 0; }
+  #view-dashboard .bt-main { flex: 1 0 auto; min-height: 0; margin-top: 0; grid-template-rows: auto; } /* Processor/Memory/Network row */
   #view-dashboard .bt-bottom { flex: 1 0 auto; min-height: 0; margin-top: 0; }   /* content-sized rows that grow to fill */
-  #view-dashboard .svc-row { padding: 8px 16px; font-size: 13.5px; line-height: 1.1; gap: 12px; }
+  #view-dashboard .svc-row { padding: 5px 14px; font-size: 13px; line-height: 1.1; gap: 10px; }
   /* the global form-label rule adds margin-bottom to every <label> — kill it in rows */
   #view-dashboard .svc-row label.switch, #view-dashboard .iface-row label.switch { margin: 0; }
   #view-dashboard .cpu-head { margin-bottom: 4px; }
@@ -336,7 +336,7 @@
   #view-dashboard #svc-list .svc-row:hover { background: rgba(55,207,166,.08); }
   #view-dashboard .pw-widget { padding: 12px 16px; }
   #view-dashboard .pw-head { margin-bottom: 8px; }
-  #view-dashboard .pw-clock { font-size: 26px; }
+  #view-dashboard .pw-clock { font-size: 22px; }
   #view-dashboard .pw-date { margin-bottom: 7px; }
   #view-dashboard .core-tiles { margin-bottom: 6px; }
   #view-dashboard .ctile { padding: 4px 10px 5px; }
@@ -440,10 +440,10 @@
   .icobtn svg { width: 15px; height: 15px; display: block; stroke-width: 2.25; }
   .icobtn:hover { background: rgba(55,207,166,.16); border-color: rgba(55,207,166,.55); color: var(--text); transform: translateY(-1px); }
   .icobtn.danger:hover { background: rgba(229,72,77,.12); border-color: rgba(229,72,77,.55); color: var(--danger); }
-  .pw-clock { font-family: var(--font-head); font-size: 26px; line-height: 1.05; margin-bottom: 1px; letter-spacing: -.02em;
+  .pw-clock { font-family: var(--font-head); font-size: 22px; line-height: 1.05; margin-bottom: 1px; letter-spacing: -.02em;
               font-weight: 800; font-variant-numeric: tabular-nums; }
-  .pw-date { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
-  .pw-rows { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
+  .pw-date { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .pw-rows { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border); padding-top: 7px; }
   .pw-row { font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; display: flex; gap: 10px; align-items: baseline; min-width: 0; font-weight: 600; }
   .pw-row b { color: var(--text); font-family: var(--font-head); letter-spacing: -.01em; font-size: 12.5px; text-transform: none;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
