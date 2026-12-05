@@ -241,7 +241,7 @@ function loadAutoUpdate() {
     const sel = $("#su-auto-interval");
     // pick the smallest preset >= stored interval, else the largest
     if (sel) {
-      chosen = sel.options[sel.options.length - 1].value;
+      let chosen = sel.options[sel.options.length - 1].value;
       for (const o of Array.from(sel.options)) { if (parseInt(o.value, 10) >= iv) { chosen = o.value; break; } }
       sel.value = chosen;
     }
