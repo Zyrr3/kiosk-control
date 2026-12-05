@@ -330,10 +330,10 @@
   /* service rows — subtle hover highlight so the list reads as interactive */
   #view-dashboard #svc-list .svc-row { border-radius: 8px; transition: background .15s ease; }
   #view-dashboard #svc-list .svc-row:hover { background: rgba(55,207,166,.08); }
-  #view-dashboard .pw-widget { padding: 13px 18px; }
-  #view-dashboard .pw-head { margin-bottom: 10px; }
-  #view-dashboard .pw-clock { font-size: 34px; }
-  #view-dashboard .pw-date { margin-bottom: 10px; }
+  #view-dashboard .pw-widget { padding: 12px 16px; }
+  #view-dashboard .pw-head { margin-bottom: 8px; }
+  #view-dashboard .pw-clock { font-size: 26px; }
+  #view-dashboard .pw-date { margin-bottom: 7px; }
   #view-dashboard .core-tiles { margin-bottom: 6px; }
   #view-dashboard .ctile { padding: 4px 10px 5px; }
   #view-dashboard .du-row { margin-bottom: 3px; }
@@ -386,11 +386,11 @@
   .du-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--elevated); overflow: hidden; min-width: 60px; }
   .du-bar i { display: block; height: 100%; width: 0; border-radius: 4px; transition: width .6s ease;
               background: var(--sgrad); }
-  .du-bar.amber i { background: linear-gradient(90deg, #ff8a3d, #facc15); }
+  .du.bar.amber i { background: linear-gradient(90deg, #ff8a3d, #facc15); }
   /* segmented gradient meter — discrete candy-bar segments on the track */
   .du-bar.seg { background-image: repeating-linear-gradient(90deg, rgba(255,255,255,.07) 0 5px, transparent 5px 9px); }
-  .du-bar.seg i { background-image: linear-gradient(90deg, #37cfa6, #46e0a0); }
-  .du-bar.amber.seg i { background-image: linear-gradient(90deg, #ff8a3d, #facc15, #ff8a3d); }
+  .du.bar.seg i { background-image: linear-gradient(90deg, #37cfa6, #46e0a0); }
+  .du.bar.amber.seg i { background-image: linear-gradient(90deg, #ff8a3d, #facc15, #ff8a3d); }
 
   /* toggle switch */
   .switch { position: relative; width: 34px; height: 19px; flex: none; display: inline-block; }
@@ -427,25 +427,25 @@
   .mem-side, .disk-side { flex: 1; min-width: 150px; display: flex; flex-direction: column; gap: 8px; justify-content: center; }
 
   /* power widget */
-  .pw-widget { padding: 16px 20px; }
-  .pw-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
-  .pw-logo { width: 34px; height: 34px; border-radius: 10px; background: rgba(148,163,184,.08); border: 1px solid rgba(148,163,184,.2);
+  .pw-widget { padding: 12px 16px; }
+  .pw-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .pw-logo { width: 30px; height: 30px; border-radius: 9px; background: rgba(148,163,184,.08); border: 1px solid rgba(148,163,184,.2);
     display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
-  .pw-logo svg { width: 20px; height: 20px; }
-  .pw-head b { font-family: var(--font-head); font-size: 15.5px; letter-spacing: -.01em; font-weight: 700; }
-  .pw-actions { margin-left: auto; display: flex; gap: 9px; align-items: center; }
-  .icobtn { width: 34px; height: 34px; border-radius: 50%; background: var(--elevated); border: 1px solid var(--border);
-    color: var(--muted); font-size: 15px; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1; padding: 0;
+  .pw-logo svg { width: 17px; height: 17px; }
+  .pw-head b { font-family: var(--font-head); font-size: 14.5px; letter-spacing: -.01em; font-weight: 700; }
+  .pw-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .icobtn { width: 30px; height: 30px; border-radius: 50%; background: var(--elevated); border: 1px solid var(--border);
+    color: var(--muted); font-size: 14px; cursor: pointer; display: flex; align-items: center; justify-content: center; line-height: 1; padding: 0;
     transition: background .18s ease, border-color .18s ease, color .18s ease, transform .12s ease; }
-  .icobtn svg { width: 17px; height: 17px; display: block; stroke-width: 2.25; }
+  .icobtn svg { width: 15px; height: 15px; display: block; stroke-width: 2.25; }
   .icobtn:hover { background: rgba(55,207,166,.16); border-color: rgba(55,207,166,.55); color: var(--text); transform: translateY(-1px); }
   .icobtn.danger:hover { background: rgba(229,72,77,.12); border-color: rgba(229,72,77,.55); color: var(--danger); }
-  .pw-clock { font-family: var(--font-head); font-size: 38px; line-height: 1.05; margin-bottom: 2px; letter-spacing: -.02em;
+  .pw-clock { font-family: var(--font-head); font-size: 26px; line-height: 1.05; margin-bottom: 1px; letter-spacing: -.02em;
               font-weight: 800; font-variant-numeric: tabular-nums; }
-  .pw-date { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
-  .pw-rows { display: flex; flex-direction: column; gap: 9px; border-top: 1px solid var(--border); padding-top: 12px; }
-  .pw-row { font-size: 11.5px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; display: flex; gap: 12px; align-items: baseline; min-width: 0; font-weight: 600; }
-  .pw-row b { color: var(--text); font-family: var(--font-head); letter-spacing: -.01em; font-size: 13.5px; text-transform: none;
+  .pw-date { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+  .pw-rows { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--border); padding-top: 8px; }
+  .pw-row { font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; display: flex; gap: 10px; align-items: baseline; min-width: 0; font-weight: 600; }
+  .pw-row b { color: var(--text); font-family: var(--font-head); letter-spacing: -.01em; font-size: 12.5px; text-transform: none;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* ---------- settings view ---------- */
