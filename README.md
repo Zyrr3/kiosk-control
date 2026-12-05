@@ -1,9 +1,17 @@
-# Kiosk Control — Debian Kiosk Installer for Raspberry Pi
+# Kiosk Control
+### Turn any Debian machine into a dedicated fullscreen-browser kiosk
 
-Turn any **Debian 12 (bookworm)** system — a Raspberry Pi 3/4 (arm64) or an x86-64
-machine — into a dedicated kiosk that boots straight into a fullscreen Chromium
-browser showing one website, with no desktop or shell to escape to. This repo
-ships the installer and admin panel; it is not an operating system of its own.
+Kiosk Control installs a self-booting kiosk stack onto an **existing Debian**
+system — a Raspberry Pi 3/4 (arm64) or an x86-64 PC — and boots it straight into
+a fullscreen Chromium tab pointing at one website, with no desktop or shell to
+escape to. This repo ships the installer and admin panel; **it is not its own
+operating system.**
+
+> **Works on any recent Debian.** The installer auto-detects the release from
+> `/etc/os-release`, so it runs on **Debian 12 (bookworm)**, **Debian 13
+> (trixie)**, and newer — on **arm64** (Raspberry Pi) or **amd64** (x86-64 PC).
+> The QEMU test image is built from a fixed bookworm base purely for
+> reproducibility; the installer itself has no hardcoded codename.
 
 A password-protected web admin panel on port **8080** configures everything:
 kiosk URL, multi-monitor display settings (per-output resolution / rotation /
@@ -20,7 +28,7 @@ Updates, Backup, Logs).
 
 Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed.
 
-## Features
+## ✨ Features
 
 - **Autologin browser session** — LightDM autologins user `kiosk` into a
   session script that launches Chromium `--kiosk`. If the browser crashes it is
@@ -55,8 +63,8 @@ Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed
     view; (2) **System updates** — check/install APT packages with a live
     streamed apt log, upgradable-package list, and reboot-required indicator.
     A built-in *GitHub connection* control lets you save a free token so the
-    self-update checker never silently reports “up to date” after hitting
-    GitHub’s anonymous 60/hour rate limit.
+    self-update checker never silently reports "up to date" after hitting
+    GitHub's anonymous 60/hour rate limit.
   - *Screen* tab: **live remote view of the kiosk display** via noVNC
     (x11vnc + websockify on port 6080) plus an on-demand screenshot button.
   - *Terminal* tab: interactive root shell over a WebSocket (`/ws/terminal`,
@@ -71,15 +79,15 @@ Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed
 - **Recovery paths kept open** — SSH server enabled (`root`/`kiosk` accounts),
   tty2–tty6 consoles untouched, serial console on UART.
 
-## Layout
+## 📁 Layout
 
 ```
 Kiosk/
-├── install-kiosk.sh             # universal installer for existing Debian 12 systems (arm64 + amd64)
+├── install-kiosk.sh             # universal installer for existing Debian systems (arm64 + amd64)
 ├── uninstall-kiosk.sh           # clean removal (--remove-packages / --delete-user)
 ├── Makefile                     # build / image / run / test targets (WSL)
 ├── build/
-│   ├── build-rootfs.sh          # debootstrap arm64 + packages + kiosk setup
+│   ├── build-rootfs.sh          # debootstrap arm64 + packages + kiosk setup (bookworm base)
 │   ├── make-image.sh            # raw SD image: FAT32 boot part + ext4 rootfs
 │   └── qemu-run.sh              # QEMU raspi3b (TCG), serial console, port fwd
 ├── rootfs/                      # overlay copied into the guest at build time
@@ -94,16 +102,20 @@ Kiosk/
 └── out/                         # build artifacts: rootfs/, kiosk.img, logs
 ```
 
-## Prerequisites (host)
+## 🖥️ Supported systems
 
-Windows with **WSL2** + an Ubuntu-24.04 distro (`wsl -d Ubuntu-24.04`), and in
-that distro: `debootstrap qemu-system-aarch64 qemu-user-static binfmt-support
-dosfstools e2fsprogs rsync curl`. The build script fetches the Raspberry Pi
-boot files (kernel8.img, bootcode.bin, start.elf) from the official firmware
-repo when `/usr/lib/raspberrypi/firmware` is missing — Debian ships no such apt
-package.
+| Target | Arch | Where |
+|---|---|---|
+| Raspberry Pi 3/4 | arm64 | RPi OS or any Debian 12/13 image |
+| x86-64 PC | amd64 | any Debian 12/13 install |
+| QEMU test image | arm64 | `make run` — raspi3b TCG emulation, no hardware |
 
-## Build & run
+The installer reads `/etc/os-release` and adapts automatically. The only
+codename hard-coded anywhere is the **QEMU build base** (`build-rootfs.sh`,
+`bookworm`) — that keeps test images reproducible; it does **not** limit what
+the installer will run on.
+
+## 🏗️ Build & run
 
 ```bash
 make build     # debootstrap arm64 rootfs, install chromium/lightdm/cups/ssh  (~5-10 min)
@@ -118,12 +130,12 @@ and log in with the default password `kiosk`, then set your kiosk's page; the
 next boot launches that page instead. The demo page (`/demo`) is still available
 for testing.
 
-## Install onto an existing Debian system (RPi OS or x86-64)
+## 🚀 Install onto an existing Debian system (RPi OS or x86-64)
 
 Prefer a plain Debian install over our QEMU test image? `install-kiosk.sh` applies the
-exact same kiosk stack to any **Debian 12** installation — Raspberry Pi OS
-(arm64) or a regular x86-64 machine. Verified end-to-end on a fresh bookworm
-system.
+exact same kiosk stack to any **Debian** installation — Raspberry Pi OS (arm64)
+or a regular x86-64 machine. Verified end-to-end on fresh **bookworm** and
+**trixie** (Debian 12 & 13) systems.
 
 ```bash
 # copy this repo (or just install-kiosk.sh + the rootfs/ folder) to the target,
@@ -147,7 +159,7 @@ sudo ./uninstall-kiosk.sh --delete-user         # also delete the kiosk account
 After reboot (or `systemctl restart lightdm`) the machine goes straight into
 the fullscreen browser; admin panel at `http://<host>:8080`, password `kiosk`.
 
-## First-boot provisioning (`/boot/kiosk.conf`)
+## 🌱 First-boot provisioning (`/boot/kiosk.conf`)
 
 Before the first boot you can't reach the web UI (no network yet). Put a
 plain INI file named **`kiosk.conf`** on the FAT32 `/boot` partition — it is
@@ -179,7 +191,7 @@ On a real SD card: `sudo mount /dev/sdX1 /mnt && sudo cp kiosk.conf /mnt/ &&
 sudo umount /mnt`. On the QEMU image it lives at `/boot/kiosk.conf` inside the
 raw disk (the smoke test exercises exactly this path).
 
-## Test
+## 🧪 Test
 
 With QEMU running:
 
@@ -194,7 +206,7 @@ The smoke test adds a fake IPP printer (`192.0.2.1`), sends a CUPS test page
 expected for a prototype), then removes it again. It also runs a real
 background `apt-get update` and polls it to completion, so expect ~3–5 min.
 
-## Default credentials & recovery
+## 🔐 Default credentials & recovery
 
 | What | Value / command |
 |---|---|
@@ -203,7 +215,7 @@ background `apt-get update` and polls it to completion, so expect ~3–5 min.
 | Serial console | UART 115200 → QEMU: `telnet localhost 4555` |
 | Re-enter kiosk after tinkering | reboot, or restart the lightdm session |
 
-## Design notes & references
+## 📚 Design notes & references
 
 - Chromium `--kiosk` + process watchdog — pattern from **minimalKioskOS** and
   **pikiosk** (crash-recovery loop).
