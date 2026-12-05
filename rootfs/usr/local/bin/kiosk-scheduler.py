@@ -145,6 +145,10 @@ def xset(args):
     except Exception as e:  # noqa: BLE001
         return -1, str(e)
 
+# Kernel `enable` accepts several boolean spellings; kstrtobool (used by the
+# DRM connector store) does NOT accept "disable"/"enable", so we try the forms
+# that actually work, in order, and fall back only if every one is rejected.
+_DRM_VALUES = {"off": ("0", "false", "disable"), "on": ("1", "true", "enable")}
 _ROT_NAMES = {0: "normal", 90: "right", 180: "inverted", 270: "left"}
 
 
@@ -182,18 +186,25 @@ def _drm_connectors():
 
 def _drm_set(state):
     """Blank (disable) or restore (enable) every connected DRM connector.
-    Returns True if at least one connector was written successfully."""
+    Tries each accepted boolean spelling until the kernel accepts one, because
+    the sysfs `enable` store rejects strings like \"disable\"/\"enable\". Returns
+    True if at least one connector was written successfully."""
     ok = False
     for name in _drm_connectors():
         enable = f"/sys/class/drm/{name}/enable"
-        val = "disable" if state == "off" else "enable"
-        try:
-            with open(enable, "w") as f:
-                f.write(val)
-            log(f"drm {name}: wrote {val}")
-            ok = True
-        except OSError as e:
-            log(f"drm {name}: skip ({e!r})")
+        tried = []
+        for val in _DRM_VALUES.get(state, ()):
+            tried.append(val)
+            try:
+                with open(enable, "w") as f:
+                    f.write(val)
+                log(f"drm {name}: wrote '{val}' (blank={state})")
+                ok = True
+                break
+            except OSError as e:
+                log(f"drm {name}: '{val}' rejected ({e!r}), trying next")
+        if not ok:
+            log(f"drm {name}: none of {tried} accepted")
     return ok
 
 
