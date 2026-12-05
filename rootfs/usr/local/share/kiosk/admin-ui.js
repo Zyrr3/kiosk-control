@@ -1237,6 +1237,7 @@ function renderTerm(){
 // hidden at rest so it never clutters the idle state. Works for both the
 // Kiosk Software (GitHub) and System (APT) updaters.
 function renderUpdProgress(kind){
+  if(kind==="su") return;   // Software Updates uses the #su-hero (option B)
   var r = kind==="apt"?APT:SU;
   var el = $("#"+(kind==="apt"?"apt-progress":"su-progress"));
   if(!el) return;
@@ -1368,19 +1369,56 @@ function renderRail(r){
   '</div>';
 }
 
+function heroHtml(r){
+  var st=r.state||"idle";
+  var commits=(r.commits_ahead||[]);
+  var pr=Array.isArray(r.progress)?r.progress:[0,0];
+  var tf=pr[1]||0, df=pr[0]||0;
+  var pct = tf>0 ? Math.round(df/tf*100) : 0;
+  if(st==="checking"){
+    return '<div class="upd-hero-pct" id="su-hero-pct">&hellip;</div>'+
+      '<div class="upd-hero-sub" id="su-hero-sub">Checking GitHub&hellip;</div>'+
+      '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
+  }
+  if(st==="running"){
+    var idx = tf? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : 0;
+    var c=commits[idx]||{}; var sha=(c.sha||"").slice(0,8);
+    var subj=((c.message||"").split("\n")[0]||"").trim();
+    var sub='Installing &mdash; Commit '+(idx+1)+' of '+commits.length+' &middot; #'+sha;
+    if(subj) sub+=' &mdash; '+esc(subj);
+    return '<div class="upd-hero-pct" id="su-hero-pct">'+pct+'</div>'+
+      '<div class="upd-hero-sub" id="su-hero-sub">'+sub+'</div>'+
+      '<div class="upd-hero-bar"><i style="width:'+pct+'%"></i></div>';
+  }
+  if(st==="error"){
+    return '<div class="upd-hero-pct upd-hero-err" id="su-hero-pct">&#10007;</div>'+
+      '<div class="upd-hero-sub" id="su-hero-sub">Failed &mdash; '+esc(r.error||"see log below")+'</div>'+
+      '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
+  }
+  if(commits.length){
+    return '<div class="upd-hero-pct" id="su-hero-pct">'+commits.length+'</div>'+
+      '<div class="upd-hero-sub" id="su-hero-sub">Updates available &mdash; press “Update from GitHub” to install.</div>'+
+      '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
+  }
+  if(r.installed_version){
+    return '<div class="upd-hero-pct" id="su-hero-pct">&#10003;</div>'+
+      '<div class="upd-hero-sub" id="su-hero-sub">Already on '+esc(r.installed_version)+' &mdash; nothing to update.</div>'+
+      '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
+  }
+  return '<div class="upd-hero-pct" id="su-hero-pct">&mdash;</div>'+
+    '<div class="upd-hero-sub" id="su-hero-sub">Press &ldquo;Check for Updates&rdquo; to see available updates.</div>'+
+    '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
+}
+
 function renderUpd(r){
   if(!r) r = updActive==="apt"?APT:(updActive==="su"?SU:{});
-  var cl=$("#su-checklist"), rl=$("#su-rail"), cn=$("#su-count"), vl=$("#su-verline");
+  var cl=$("#su-checklist"), cn=$("#su-count");
   if(cl) cl.innerHTML = renderChecklist(r);
-  if(rl) rl.innerHTML = renderRail(r);
-  if(cn){
-    var total = updActive==="apt"? (APT.upgradable_count||0) : ((SU.commits_ahead||[]).length);
-    if(updActive==="su"&&SU.state==="running"){ var pr=Array.isArray(SU.progress)?SU.progress:[0,0]; cn.textContent=(pr[0]||0)+" / "+(total||0); }
+  if(updActive==="su"){
+    $("#su-hero").innerHTML = heroHtml(SU);
+    var total = (SU.commits_ahead||[]).length;
+    if(SU.state==="running"){ var pr=Array.isArray(SU.progress)?SU.progress:[0,0]; cn.textContent=(pr[0]||0)+" / "+(total||0); }
     else cn.textContent = total||0;
-  }
-  if(vl){
-    var iv = SU.installed_version||"\u2014", lv = SU.latest_version||"\u2014";
-    vl.innerHTML = "installed <b>"+esc(iv)+"</b> &middot; GitHub latest <b>"+esc(lv)+"</b>";
   }
 }
 async function updPoll() {

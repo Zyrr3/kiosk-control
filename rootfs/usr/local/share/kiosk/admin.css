@@ -634,6 +634,15 @@
   .upd-rfoot { margin-top:12px; font-size:11px; color:var(--muted); }
   /* current-build marker + full-sha tooltip in checklist */
   .upd-cur { font-size:10px; color:#ffd166; background:rgba(255,209,102,.14); border:1px solid rgba(255,209,102,.4); padding:1px 7px; border-radius:999px; margin-left:6px; white-space:nowrap; vertical-align:middle; }
+
+  /* Option B updater hero (Software Updates) */
+  #su-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 12px 14px;margin:6px 0 2px}
+  #su-hero-pct{font-family:var(--font-head);font-size:46px;font-weight:800;color:var(--primary);line-height:1;letter-spacing:-.03em}
+  .upd-hero-err{color:#ff6b6b !important}
+  #su-hero-sub{font-size:12.5px;color:var(--muted);margin-top:6px;min-height:1.4em}
+  #su-hero-bar{width:100%;height:9px;background:#13171c;border-radius:999px;overflow:hidden;margin-top:12px}
+  #su-hero-bar > i{display:block;height:100%;background:var(--grad);transition:width .35s ease}
+  #su-checklist{display:flex;flex-direction:column;gap:2px;margin:0 0 6px}
   .su-notice { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:rgba(255,209,102,.12); border:1px solid rgba(255,209,102,.45); font-size:12.5px; color:#e6ddc7; line-height:1.5; }
   .su-notice-txt b { color:#ffe08a; }
   .su-notice-txt a { color:#ffd166; font-weight:600; }

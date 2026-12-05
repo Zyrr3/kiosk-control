@@ -458,12 +458,14 @@
           <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">Update from GitHub</button>
         </div>
 
-        <div class="upd-ver" id="su-verline">installed <b>&mdash;</b> &middot; latest <b>&mdash;</b></div>
-
-        <div class="upd-compact">
-          <div class="upd-list-head"><b>Updates</b><span class="upd-count" id="su-count">0</span></div>
-          <div id="su-checklist"></div>
+        <div class="upd-hero" id="su-hero">
+          <div class="upd-hero-pct" id="su-hero-pct">&mdash;</div>
+          <div class="upd-hero-sub" id="su-hero-sub">Press &ldquo;Check for Updates&rdquo; to see available updates.</div>
+          <div class="upd-hero-bar"><i id="su-hero-bar" style="width:0%"></i></div>
         </div>
+
+        <div class="upd-list-head"><b>Updates</b><span class="upd-count" id="su-count">0</span></div>
+        <div id="su-checklist"></div>
 
         <!-- automatic GitHub self-update -->
         <div class="su-auto" id="su-auto">
