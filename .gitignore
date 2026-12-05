@@ -10,3 +10,6 @@ rootfs/usr/local/share/kiosk/COMMIT
 node_modules/
 package.json
 package-lock.json
+
+# dev-only verification artifacts
+.examples/
