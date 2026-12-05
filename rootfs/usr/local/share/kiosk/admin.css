@@ -212,9 +212,11 @@
   .svc-ico.on { color: var(--success); }
   .svc-ico.start { color: var(--warn); }
   .svc-ico.off { color: var(--danger); }
-  .svc-meta { flex: 1; min-width: 0; min-height: 30px; }
-  .svc-name { font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .svc-state { font-size: 10px; font-weight: 600; margin-top: 1px; }
+  .svc-meta { display: flex; gap: 8px; align-items: baseline; flex: 1; min-width: 0; min-height: 30px; }
+  .svc-name { font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  /* separator between service name and its status word (ssh · Running) */
+  .svc-sep { flex: none; color: var(--muted); font-size: 12px; line-height: 1; user-select: none; padding-top: 1px; opacity: .7; }
+  .svc-state { font-size: 10px; font-weight: 600; flex: none; }
   .svc-state.on { color: var(--success); }
   .svc-state.start { color: var(--warn); }
   .svc-state.off { color: var(--danger); }

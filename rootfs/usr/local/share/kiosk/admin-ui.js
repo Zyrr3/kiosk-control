@@ -978,7 +978,7 @@ async function loadStatus() {
         const stateWord = dot === "on" ? "Running" : dot === "start" ? "Starting" : "Stopped";
         html += `<div class="svc-row">` +
           `<span class="svc-ico ${dot}">${svcIcon(name)}</span>` +
-          `<div class="svc-meta"><span class="svc-name">${name}</span>` +
+          `<div class="svc-meta"><span class="svc-name">${name}</span><span class="svc-sep" aria-hidden="true">&middot;</span>` +
           `<span class="svc-state ${dot}">${stateWord}</span></div>` +
           `<span class="dot ${dot}"></span></div>`;
       }
