@@ -1303,21 +1303,19 @@ function renderSuRail(r){
   var tf=pr[1]||0, df=pr[0]||0;
   var pct = (st==="running" && tf>0) ? Math.round(df/tf*100) : 0;
   var idx = (st==="running" && tf>0) ? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : -1;
-  if(st==="running"){
-    return '<div class="su-rail">'+suRailHead()+
-      '<div class="su-big-body"><div class="su-big" id="su-rail-pct">'+pct+'</div>'+
-      '<div class="su-phase">INSTALLING &middot; COMMIT '+((idx>=0?idx+1:0))+' OF '+(commits.length||0)+'</div>'+
-      '<div class="su-rprog"><i style="width:'+pct+'%"></i></div>'+
-      '</div>' +
-      (r.log_tail&&r.log_tail.length?'<div class="su-log">'+suLogLines(r)+'</div>':'') +
-      suRailFooter(r) +
-    '</div>';
-  }
-  return '<div class="su-rail">'+suRailHead()+
-    '<div class="su-big-body"><div class="su-big su-count-big">'+(commits.length||0)+'</div><div class="su-phase">AVAILABLE</div></div>'+
-    '<div class="su-log"><div class="l-ok">'+ (commits.length||0)+' new build(s) ready to install</div></div>' +
-    suRailFooter(r) +
-  '</div>';
+  var big, phase;
+  if(st==="checking"){ big='&#8635;'; phase='CHECKING GITHUB&hellip;'; }
+  else if(st==="error"){ big='&#10007;'; phase='FAILED'; }
+  else if(st==="running"){ big=pct; phase='INSTALLING &middot; COMMIT '+((idx>=0?idx+1:0))+' OF '+(commits.length||0); }
+  else { big=(commits.length||0); phase=(commits.length?'AVAILABLE':'IDLE'); }
+  var body='<div class="su-big-body"><div class="su-big">'+big+'</div><div class="su-phase">'+phase+'</div>';
+  if(st==="running") body+='<div class="su-rprog"><i style="width:'+pct+'%"></i></div>';
+  body+='</div>';
+  var lines=suLogLines(r);
+  // Console stays visible during active states even before output lands.
+  if(!lines && (st==="checking"||st==="running")) lines='<div class="l-dim">Waiting for output&hellip;</div>';
+  var log=lines?'<div class="su-log">'+lines+'</div>':'';
+  return '<div class="su-rail">'+suRailHead()+body+log+suRailFooter(r)+'</div>';
 }
 function renderUpd(r){
   if(!r) r = updActive==="apt"?APT:(updActive==="su"?SU:{});
@@ -1327,24 +1325,19 @@ function renderUpd(r){
   var tf=pr[1]||0, df=pr[0]||0;
   var cidx = (st==="running" && tf>0) ? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : -1;
   var countText = (cidx>=0) ? ((cidx+1)+" / "+total) : String(total);
-  if(st==="checking"){
-    split.innerHTML='<div class="upd-full"><span class="upd-full-ico">&#8635;</span><div class="upd-full-txt"><b>Checking GitHub&hellip;</b><small>Contacting the repository&hellip;</small></div><div class="upd-full-bar"><i class="upd-full-anim"></i></div></div>';
-    return;
-  }
-  if(st==="error"){
-    split.innerHTML='<div class="upd-full upd-err-box"><span class="upd-full-x">&#10007;</span><div class="upd-full-txt"><b>Update failed</b><small>'+esc(r.error||"see log below")+'</small></div></div>';
-    return;
-  }
-  if(!total && !(r.available)){
-    var m = r.installed_version ? ('&#10003; Already on '+esc(r.installed_version)+' &mdash; up to date') : 'Press &ldquo;Check&rdquo; to see available updates';
-    split.innerHTML='<div class="upd-full upd-empty-box"><span class="upd-full-ico">&#10003;</span><div class="upd-full-txt"><b>'+m+'</b></div></div>';
-    return;
-  }
-  var left='<div class="upd-left"><div class="upd-list-head"><b>Commits</b><span class="upd-count" id="su-count">'+countText+'</span></div>'+renderChecklist(r)+'</div>';
+  // Always render the split grid so the terminal rail never disappears.
+  var leftHead='<div class="upd-list-head"><b>Commits</b><span class="upd-count" id="su-count">'+countText+'</span></div>';
+  var leftBody;
+  if(st==="checking"){ leftBody='<p class="upd-empty">Checking GitHub&hellip;</p>'; }
+  else if(!total && !(r.available)){
+    leftBody = r.installed_version
+      ? '<p class="upd-empty">&#10003; Already on '+esc(r.installed_version)+' &mdash; nothing to update</p>'
+      : '<p class="upd-empty">Press &ldquo;Check&rdquo; to see available updates.</p>';
+  } else { leftBody=renderChecklist(r); }
+  var left='<div class="upd-left">'+leftHead+leftBody+'</div>';
   var right='<div class="upd-rail-col" id="su-rail-col">'+renderSuRail(r)+'</div>';
-  split.innerHTML=left+right;
+  split.innerHTML='<div class="upd-grid">'+left+right+'</div>';
 }
-
 async function updPoll() {
   let r;
   try { r = await api("/api/updates/status"); } catch (e) { return; }
