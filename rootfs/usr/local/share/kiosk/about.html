@@ -12,9 +12,9 @@
     /* Dockhand-inspired charcoal palette */
     --bg: #1b1e22; --card: #26292f; --elevated: #2c3037;
     --text: #e3e7ed; --muted: #9aa1ab; --border: #363b42; --input-border: #3a3f47;
-    --primary: #3ba5fd; --accent-ii: #37cfa6; --danger: #f2655f; --success: #42d392; --warn: #f0b33d;
+    --primary: #37cfa6; --accent-ii: #37cfa6; --danger: #f2655f; --success: #42d392; --warn: #f0b33d;
     --success-bg: #123325; --warn-bg: #3a2f14;
-    --grad: linear-gradient(90deg, #3ba5fd 0%, #5db4ff 100%);
+    --grad: linear-gradient(90deg, #37cfa6 0%, #46e0a0 100%);
     --sgrad: linear-gradient(90deg, #37cfa6 0%, #46e0a0 100%);
     --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
     --font-head: "Inter Tight", "Inter", system-ui, sans-serif;
@@ -31,15 +31,15 @@
   .brand { display: inline-flex; align-items: center; gap: 14px; justify-content: center; }
   .brand .mark { font-family: var(--font-head); font-size: 30px; font-weight: 800; letter-spacing: .02em; line-height: 1;
     background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px rgba(79,139,255,.18); }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px rgba(55,207,166,.18); }
   .tagline { color: var(--muted); font-size: 13px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; margin-top: 12px; }
 
   main { display: flex; flex-direction: column; gap: 16px; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 22px 24px; box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 18px 44px -26px rgba(0,0,0,.7); }
-  .card.hero { border-color: rgba(79,139,255,.35); background: linear-gradient(180deg, rgba(79,139,255,.08), var(--card)); }
+  .card.hero { border-color: rgba(55,207,166,.35); background: linear-gradient(180deg, rgba(55,207,166,.08), var(--card)); }
   .sec-head { display: flex; align-items: center; gap: 11px; margin: 0 0 16px; }
   .sec-head .ico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 16px; flex: none;
-    background: var(--elevated); border: 1px solid var(--border); color: #7fb4ff; }
+    background: var(--elevated); border: 1px solid var(--border); color: #6fe0b8; }
   .sec-head .ico svg { width: 20px; height: 20px; }
   .sec-head h2 { font-family: var(--font-head); font-size: 15px; font-weight: 700; margin: 0; letter-spacing: .01em; }
   .sec-head .tag { margin-left: auto; font-size: 10px; letter-spacing: .1em; text-transform: uppercase; font-weight: 700; color: var(--muted);
@@ -51,13 +51,13 @@
   .ip-label { color: var(--muted); font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .1em; }
   .ip-value { font-family: var(--font-head); font-size: 34px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: -.01em; word-break: break-all; }
   .btn-admin { display: inline-flex; align-items: center; gap: 8px; padding: 11px 22px; border-radius: 999px; background: var(--grad); color: #06101f;
-    font-weight: 700; font-size: 15px; text-decoration: none; border: none; box-shadow: 0 10px 24px -10px rgba(79,139,255,.7); }
+    font-weight: 700; font-size: 15px; text-decoration: none; border: none; box-shadow: 0 10px 24px -10px rgba(55,207,166,.7); }
   .btn-admin:hover { filter: brightness(1.06); }
   .note { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
 
   .version-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); }
-  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px; background: rgba(79,139,255,.12);
-    border: 1px solid rgba(79,139,255,.4); color: #7fb4ff; font-weight: 700; font-size: 13.5px; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 7px 16px; border-radius: 999px; background: rgba(55,207,166,.12);
+    border: 1px solid rgba(55,207,166,.4); color: #6fe0b8; font-weight: 700; font-size: 13.5px; }
   .meta { color: var(--muted); font-size: 13.5px; }
   .meta b { color: var(--text); font-weight: 600; }
   code { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; background: var(--elevated); padding: 2px 7px; border-radius: 6px; border: 1px solid var(--border); color: #cfe3ff; }

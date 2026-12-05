@@ -12,9 +12,9 @@
     /* Dockhand-inspired charcoal palette */
     --bg: #1b1e22; --card: #26292f; --elevated: #2c3037;
     --text: #e3e7ed; --muted: #9aa1ab; --border: #363b42; --input-border: #3a3f47;
-    --primary: #3ba5fd; --accent-ii: #37cfa6; --danger: #f2655f; --success: #42d392; --warn: #f0b33d;
+    --primary: #37cfa6; --accent-ii: #37cfa6; --danger: #f2655f; --success: #42d392; --warn: #f0b33d;
     --success-bg: #123325; --warn-bg: #3a2f14;
-    --grad: linear-gradient(90deg, #3ba5fd 0%, #5db4ff 100%);
+    --grad: linear-gradient(90deg, #37cfa6 0%, #46e0a0 100%);
     --sgrad: linear-gradient(90deg, #37cfa6 0%, #46e0a0 100%);
     --font-body: "Inter", system-ui, "Segoe UI", sans-serif;
     --font-head: "Inter Tight", "Inter", system-ui, sans-serif;
@@ -51,7 +51,7 @@
   .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 7px 14px; border-radius: 999px;
     border: 1px solid var(--border); background: transparent; color: var(--text); font-size: 12.5px; font-weight: 600;
     font-family: inherit; cursor: pointer; text-decoration: none; transition: all .18s ease; }
-  .btn:hover { border-color: var(--primary); background: rgba(79,139,255,.08); }
+  .btn:hover { border-color: var(--primary); background: rgba(55,207,166,.08); }
 
   /* ---------- card grid ---------- */
   main { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; padding: 20px 28px; align-content: start; max-width: 1560px; width: 100%; margin: 0 auto; }
@@ -60,10 +60,10 @@
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 18px; padding: 18px 20px;
     box-shadow: 0 1px 2px rgba(0,0,0,.4), 0 18px 44px -26px rgba(0,0,0,.7);
     display: flex; flex-direction: column; min-height: 170px; transition: border-color .15s ease; }
-  .card:hover { border-color: rgba(79,139,255,.4); }
+  .card:hover { border-color: rgba(55,207,166,.4); }
   .sec-head { display: flex; align-items: center; gap: 11px; margin: 0 0 14px; }
   .sec-head .ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none;
-    background: var(--elevated); border: 1px solid var(--border); color: #7fb4ff; }
+    background: var(--elevated); border: 1px solid var(--border); color: #6fe0b8; }
   .sec-head .ico svg { width: 18px; height: 18px; }
   .sec-head h2 { font-size: 13px; font-weight: 700; letter-spacing: .01em; color: var(--text); }
 
