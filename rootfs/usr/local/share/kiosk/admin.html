@@ -534,6 +534,20 @@
   #panel-updates-software .su-auto { margin-bottom: 8px; }
   #panel-updates-software .upd-compact { padding: 10px 12px 12px; }
   #panel-updates-system .pkg-list { padding: 8px 10px; }
+  /* kiosk browser update control (top of System Updates panel) */
+  #panel-updates-system .browser-upd { display:flex; gap:12px; align-items:center; padding:12px 14px; margin:0 0 12px; border:1px solid var(--border); border-radius:12px; background:rgba(255,255,255,.02); }
+  #panel-updates-system .browser-upd .br-ico { width:42px; height:42px; flex:none; display:flex; align-items:center; justify-content:center; border-radius:10px; background:linear-gradient(135deg,var(--primary),#6beabf); color:#071014; }
+  #panel-updates-system .browser-upd .br-ico .nav-ico { width:23px; height:23px; stroke-width:2.2; }
+  #panel-updates-system .browser-upd .br-txt { flex:1 1 auto; min-width:0; }
+  #panel-updates-system .browser-upd .br-title { display:flex; gap:8px; align-items:baseline; }
+  #panel-updates-system .browser-upd .br-title b { font-size:14px; }
+  #panel-updates-system .browser-upd .br-title small { color:var(--muted); font-size:11.5px; }
+  #panel-updates-system .browser-upd .br-ver { margin-top:3px; font-size:12.5px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #panel-updates-system .browser-upd .br-ver b { color:var(--text); font-weight:600; }
+  #panel-updates-system .browser-upd .btn { flex:none; }
+  #panel-updates-system .browser-upd .br-log { margin:0 0 10px; max-height:150px; overflow:auto; background:#0b1016; border:1px solid var(--border); border-radius:10px; padding:8px 10px; font:11.5px/1.5 ui-monospace,"SF Mono",Menlo,Consolas,monospace; color:#9fb2c4; }
+  #panel-updates-system .browser-upd .br-log .l-ok { color:#6beabf; }
+  #panel-updates-system .browser-upd .br-log .l-err { color:#ff9d9d; }
 
   /* updater: compact GitHub connection row merged into the card */
   #panel-updates-software .su-conn-inline { padding: 6px 0 10px; }
@@ -1178,6 +1192,14 @@
     <div class="panel" id="panel-updates-system" hidden>
       <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v11H3Z"/><path d="M8 21h8"/><path d="M12 16v5"/></svg></span><div class="cpu-tt"><b>System Updates</b></div></div>
       <p class="desc">Update system packages from the Debian / Raspberry Pi repos. Independent of the kiosk software update; your config is untouched.</p>
+      <div class="browser-upd" id="br-card">
+        <span class="br-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/></svg></span>
+        <div class="br-txt">
+          <div class="br-title"><b>Kiosk Browser</b><small>Thorium &middot; auto-update</small></div>
+          <div class="br-ver" id="br-ver">Checking browser version&hellip;</div>
+        </div>
+        <button class="btn secondary" id="br-update-btn" onclick="updateBrowser()" disabled>Update</button>
+      </div>
         <div class="upd-actions">
           <div class="upd-group">
             <span class="upd-gt"><b>System Packages</b><small>APT packages</small></span>
@@ -1372,9 +1394,10 @@ function openPanel(name) {
   termDisconnect();
   stopUpdPoll();
   stopSuPoll();
+  stopBrPoll();
   if (name === "terminal") termConnect();
   else if (name === "updates-software") { suPoll(); loadSuToken(); }
-  else if (name === "updates-system") { updPoll(); }
+  else if (name === "updates-system") { updPoll(); loadBrowser(); if(!brTimer) brTimer=setInterval(loadBrowser,3000); }
   else if (name === "remote") { refreshVncMode(); ensureVnc(); }
   else if (name === "power") loadScheduleStatus();
   else if (name === "network") { loadNetwork(); syncHostnameField(); }
@@ -2433,6 +2456,11 @@ function stopUpdPoll() { if (updTimer) { clearInterval(updTimer); updTimer = nul
 
 // ---------- themed terminal updater UI ----------
 let SU = {}, APT = {}, updActive = null;   // 'su' | 'apt' | null
+// Kiosk browser (Thorium) update state — polled from /api/updates/browser and
+// rendered as a compact control inside the System Updates panel.
+let BR = {state:"idle", installed:null, latest:null, available:false, pct:0, phase:"", log_tail:[]};
+let brTimer = null;
+function stopBrPoll(){ if(brTimer){ clearInterval(brTimer); brTimer=null; } }
 var BLD = "█", BLK = "░";          // progress-bar glyphs
 
 function esc(v){ if (v == null) return ""; var t = String(v), o = ""; for (var i=0;i<t.length;i++){var c=t[i]; o += c==="&"?"&amp;":c==="<"?"&lt;":c===">"?"&gt;":c==='"'?"&quot;":c;} return o; }
@@ -2621,6 +2649,70 @@ async function startUpdate(kind) {
     renderTerm();
     updPoll();
   } catch (e) { termFail("apt", e.message); }
+}
+
+// ---------- kiosk browser update (Thorium) in the System Updates panel ----------
+async function loadBrowser(){
+  try { let r = await api("/api/updates/browser"); if(r && typeof r === "object") BR = r; } catch(e){}
+  renderBrowser();
+}
+function renderBrowser(){
+  var ver = $("#br-ver"), btn = $("#br-update-btn"), log = $("#br-log");
+  if(ver){
+    var inst = (BR&&BR.installed)||null, lat = (BR&&BR.latest)||null;
+    if(BR.state==="running"){ ver.innerHTML = '<b>Updating browser&hellip;</b> '+esc((BR.phase||"")); }
+    else if(inst && lat){
+      ver.innerHTML = 'Thorium <b>'+esc(inst)+'</b>';
+      if(BR.available && lat !== inst) ver.innerHTML += ' &nbsp;<span style="color:#ffd166">&rarr; '+esc(lat)+' available</span>';
+      else if(!BR.available && lat === inst) ver.innerHTML += ' <span style="color:#7fe6a0">up to date</span>';
+    }
+    else if(inst){ ver.innerHTML = 'Thorium <b>'+esc(inst)+'</b>'; }
+    else if(lat){ ver.innerHTML = 'Running Chromium &mdash; Thorium <b>'+esc(lat)+' available</b>'; }
+    else { ver.innerHTML = (BR.state==="checking"?"Checking browser version&hellip;":"Kiosk browser"); }
+  }
+  if(btn){
+    if(BR.state==="running"){ btn.disabled=true; btn.textContent="Installing…"; btn.className="btn secondary"; }
+    else if(BR.available){ btn.disabled=false; btn.textContent="Update browser"; btn.className="btn primary"; }
+    else { btn.disabled=true; btn.textContent=(BR.installed?"Up to date":"Check"); btn.className="btn secondary"; }
+  }
+  renderBrowserProgress();
+  renderBrowserLog(log);
+}
+function renderBrowserProgress(){
+  var el = $("#br-progress"); if(!el) return;
+  var st=(BR&&BR.state)||"idle", pct=(BR&&BR.pct)||0;
+  if(st==="running"){
+    el.hidden=false;
+    if(pct>0){ el.innerHTML='<div class="upd-pb-track"><div class="upd-pb-fill" style="width:'+pct+'%"></div></div><div class="upd-pb-label">'+esc((BR.phase||"Updating browser…"))+' — '+pct+'%</div>'; }
+    else { el.innerHTML='<div class="upd-pb-track"><div class="upd-pb-fill upd-pb-anim"></div></div><div class="upd-pb-label">'+esc((BR.phase||"Updating browser…"))+'</div>'; }
+    return;
+  }
+  el.hidden=true;
+}
+function renderBrowserLog(el){
+  if(!el) el = $("#br-log"); if(!el) return;
+  var tail=(BR&&BR.log_tail)||[];
+  var atBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) < 24;
+  if(!tail.length && BR.state==="idle"){ el.innerHTML='<p class="upd-empty">Press “Update browser” to check for a new version.</p>'; return; }
+  var out=[];
+  for(var i=tail.length-1;i>=0;i--){
+    var t=String(tail[i]), cls="l-info";
+    if(/updated|available|Installing from/.test(t)) cls="l-ok";
+    else if(/error|failed|Could not|exited/i.test(t)) cls="l-err";
+    out.push('<div class="'+cls+'">'+esc(t)+'</div>');
+  }
+  el.innerHTML=out.join("");
+  if(BR.state==="running" && atBottom){ el.scrollTop = el.scrollHeight; }
+}
+async function updateBrowser(){
+  var btn=$("#br-update-btn"); if(btn){ btn.disabled=true; btn.textContent="Checking…"; }
+  BR.state="checking"; BR.log_tail=[]; renderBrowser();
+  try {
+    var r = await api("/api/updates/browser", {method:"POST"});
+    if(!r || !r.ok){ BR.state="error"; BR.log_tail.push((r&&r.error)||"Update failed"); renderBrowser(); return; }
+    BR.state="running";
+    if(!brTimer) brTimer=setInterval(loadBrowser, 2500);
+  } catch(e){ BR.state="error"; BR.log_tail.push(e.message||String(e)); renderBrowser(); }
 }
 
 // ---------- github self-update (checklist wizard) ----------

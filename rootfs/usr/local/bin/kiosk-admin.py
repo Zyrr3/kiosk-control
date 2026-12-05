@@ -162,6 +162,35 @@ _UPDATES = {
 }
 
 # ---------------------------------------------------------------------------
+# Kiosk browser update (Thorium). arm64 devices install Thorium as a standalone
+# .deb from GitHub releases (the dl.thorium.rocks apt mirror is amd64-only), so
+# `apt-get upgrade` never touches it. This gives the browser its own check +
+# install path that streams progress into the Updates tab, reusing the same
+# background-streaming pattern as the APT updater. Resolves the latest arm64 .deb
+# from gz83/thorium -- the repo that actually publishes arm64 builds -- so the
+# installer and updater stay on the same source. Offline-safe: no update when
+# GitHub is unreachable or Thorium isn't installed.
+# ---------------------------------------------------------------------------
+THORIUM_REPO = "https://api.github.com/repos/gz83/thorium"
+
+_BROWSER_UPD = {
+    "state": "idle",           # idle | running | done | error
+    "current": None,           # "install"
+    "installed": None,         # e.g. "158.0.8127.41" or None (Chromium only)
+    "latest": None,            # latest known version string or None
+    "available": False,        # a newer Thorium release exists than installed
+    "pct": 0,                  # 0-100 progress during an install
+    "phase": "",               # human phase text ("Downloading"/"Installing")
+    "log": deque(maxlen=500),
+    "lock": threading.Lock(),
+}
+
+# Cache for the latest Thorium release (version + arm64 .deb URL). Kept under the
+# same GH_TTL as github_latest() so repeated status polls don't burn GitHub's
+# unauthenticated rate limit.
+_THORIUM_CACHE = {"ver": None, "url": None, "name": None, "ts": 0.0}
+
+# ---------------------------------------------------------------------------
 # GitHub self-update (Kiosk Software section of the Updates tab) -- pulls the
 # latest release from the public repo, verifies + backs up + atomically swaps
 # each file, syntax-checks the new kiosk-admin.py, then restarts this service.
@@ -525,6 +554,195 @@ def upgradable_packages(force=False):
         _UPDATES["up_ts"] = now
         _UPDATES["up_list"] = pkgs[:50]
     return pkgs[:50]
+
+
+def _browser_line(line):
+    with _BROWSER_UPD["lock"]:
+        _BROWSER_UPD["log"].append(str(line))
+
+
+def _set_browser_pct(pct, phase=None):
+    with _BROWSER_UPD["lock"]:
+        _BROWSER_UPD["pct"] = max(0, min(100, int(pct or 0)))
+        if phase is not None:
+            _BROWSER_UPD["phase"] = phase
+
+
+def _thorium_ver_key(v):
+    """'M158.0.8127.41' / '158.0.8127.41+deb1' -> (158, 0, 8127, 41)."""
+    m = re.search(r"(\d+(?:\.\d+)*)", str(v or ""))
+    if not m:
+        return (0,)
+    return tuple(int(x) for x in m.group(1).split("."))
+
+
+def thorium_installed_version():
+    """Installed Thorium version from dpkg (package name thorium-browser), or
+    None when Thorium isn't installed (Chromium-only devices)."""
+    rc, out = run(["dpkg-query", "-W", "-f", "${Version}", "thorium-browser"])
+    if rc != 0 or not out.strip():
+        return None
+    return out.strip()
+
+
+def thorium_latest():
+    """Latest Thorium release as (version, deb_url, deb_name), cached ~15 min.
+    version is the M-number without the leading 'M' (e.g. '158.0.8127.41').
+    Returns (None, None, None) when GitHub is unreachable or no arm64 .deb is
+    published -- never raises."""
+    now = time.time()
+    # Reuse the shared GitHub failure marker so a transient outage doesn't get
+    # refetched on every status poll (and stays consistent with selfupdate).
+    if _gh_recently_failed() or (_THORIUM_CACHE["ts"] and now - _THORIUM_CACHE["ts"] < GH_TTL):
+        return _THORIUM_CACHE["ver"], _THORIUM_CACHE["url"], _THORIUM_CACHE["name"]
+    try:
+        req = urllib.request.Request(
+            THORIUM_REPO + "/releases/latest", headers=_gh_headers())
+        d = json.load(_gh_oneshot(req))
+        tag = str(d.get("tag_name") or "").lstrip("Mm")  # M158... -> 158...
+        ver, url, name = None, None, None
+        for a in (d.get("assets") or []):
+            n = a.get("name") or ""
+            # plain arm64 .deb: thorium-browser_<ver>_arm64.deb
+            if (n.startswith("thorium-browser_") and n.endswith("_arm64.deb")
+                    and "_AVX" not in n and "_SSE" not in n):
+                ver, url, name = tag, a.get("browser_download_url"), n
+                break
+        _gh_ok()
+        _THORIUM_CACHE.update(ver=ver, url=url, name=name, ts=now)  # cache success only
+    except Exception as e:  # noqa: BLE001
+        _gh_fail()
+        _browser_line("thorium check failed: %r" % (e,))
+    return _THORIUM_CACHE["ver"], _THORIUM_CACHE["url"], _THORIUM_CACHE["name"]
+
+
+def browser_check():
+    """Check whether a newer Thorium release exists than is installed. Populates
+    the shared state and returns {available, installed, latest}. Safe to call on
+    every status poll (GitHub result is cached)."""
+    inst = thorium_installed_version()
+    ver, url, name = thorium_latest()
+    avail = bool(inst and ver and _thorium_ver_key(ver) > _thorium_ver_key(inst))
+    with _BROWSER_UPD["lock"]:
+        _BROWSER_UPD.update(installed=inst, latest=ver, available=avail)
+    return {"available": avail, "installed": inst, "latest": ver}
+
+
+def _dl_progress(url, dest):
+    """Download url -> dest in chunks, reporting progress into the browser log.
+    Returns True when a non-empty file landed."""
+    try:
+        req = urllib.request.Request(url, headers={
+            "User-Agent": "kiosk-admin",
+            "Referer": "https://github.com/",
+        })
+        total = 0
+        with urllib.request.urlopen(req, timeout=30) as r:
+            cl = r.headers.get("Content-Length")
+            if cl and cl.isdigit():
+                total = int(cl)
+            downloaded = 0
+            prev = -1
+            with open(dest, "wb") as f:
+                while True:
+                    chunk = r.read(1 << 16)
+                    if not chunk:
+                        break
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    if total:
+                        pct = int(downloaded / total * 100)
+                        if pct - prev >= 2:
+                            _set_browser_pct(pct, "Downloading Thorium\u2026")
+                            prev = pct
+        return os.path.getsize(dest) > 0
+    except Exception as e:  # noqa: BLE001
+        _browser_line("download error: %r" % (e,))
+        return False
+
+
+def _stream_apt(cmd):
+    """Run an apt command in the foreground, streaming output to the browser log
+    and deriving a percentage from any 'NN%' apt prints. Returns the exit code."""
+    _browser_line("$ " + " ".join(cmd))
+    rc = -1
+    try:
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, text=True, bufsize=1)
+        for line in p.stdout:
+            l = line.rstrip("\n")
+            _browser_line(l)
+            m = re.search(r"(\d{1,3})\s*%", l)
+            if m:
+                _set_browser_pct(int(m.group(1)), "Installing Thorium\u2026")
+        rc = p.wait()
+    except Exception as e:  # noqa: BLE001
+        _browser_line("error: %r" % (e,))
+    return rc
+
+
+def browser_install():
+    """Download + install the latest arm64 Thorium .deb and restart the kiosk
+    browser so the new binary is used. Reuses apt for the install (deps resolve
+    from repos) and streams progress into the Updates tab. Never raises."""
+    # Force a real check: bypass the cache and any recent-failure marker so an
+    # explicit user 'Update' always tries, even right after a transient blip.
+    _THORIUM_CACHE["ts"] = 0
+    _GH_ERR["t"] = 0
+    with _BROWSER_UPD["lock"]:
+        _BROWSER_UPD.update(state="running", current="install", pct=0, phase="Checking")
+    try:
+        inst = thorium_installed_version()
+        ver, url, name = thorium_latest()
+        with _BROWSER_UPD["lock"]:
+            _BROWSER_UPD["installed"] = inst
+            _BROWSER_UPD["latest"] = ver
+        if not inst:
+            _browser_line("Thorium is not installed on this device (Chromium is in use). Nothing to update.")
+            with _BROWSER_UPD["lock"]:
+                _BROWSER_UPD.update(state="done", current=None, phase="")
+            return
+        if not ver or not url:
+            _browser_line("Could not reach GitHub to check for a new Thorium version.")
+            with _BROWSER_UPD["lock"]:
+                _BROWSER_UPD.update(state="done", current=None, phase="")
+            return
+        if _thorium_ver_key(ver) <= _thorium_ver_key(inst):
+            _browser_line("Thorium is up to date (%s)." % inst)
+            with _BROWSER_UPD["lock"]:
+                _BROWSER_UPD.update(state="done", current=None, phase="")
+            return
+        _browser_line("New Thorium version available: %s  ->  %s" % (inst, ver))
+        _browser_line("Installing from %s" % name)
+        tmp = "/tmp/thorium-arm64-latest.deb"
+        if not _dl_progress(url, tmp):
+            _browser_line("Download failed -- Thorium was not updated.")
+            with _BROWSER_UPD["lock"]:
+                _BROWSER_UPD.update(state="error", current=None, phase="", pct=0)
+            return
+        rc = _stream_apt([
+            "env", "DEBIAN_FRONTEND=noninteractive",
+            "apt-get", "install", "-y", tmp,
+        ])
+        newv = thorium_installed_version()
+        if rc == 0 and newv:
+            _browser_line("Thorium updated %s -> %s" % (inst, newv))
+            _browser_line("Restarting kiosk browser to apply the update \u2026")
+            # Kill only the --kiosk browser; the LightDM session loop relaunches
+            # it with the freshly installed binary. Match thorium too, not just
+            # chromium (Thromium's process name is 'thorium').
+            run(["pkill", "-f", "(chromium|thorium).*--kiosk"])
+            with _BROWSER_UPD["lock"]:
+                _BROWSER_UPD.update(state="done", current=None, phase="", pct=100)
+        else:
+            _browser_line("Install exited %d -- Thorium may not have updated." % rc)
+            with _BROWSER_UPD["lock"]:
+                _BROWSER_UPD.update(state="error" if rc != 0 else "done",
+                                    current=None, phase="", pct=0)
+    except Exception as e:  # noqa: BLE001
+        _browser_line("error: %r" % (e,))
+        with _BROWSER_UPD["lock"]:
+            _BROWSER_UPD.update(state="error", current=None, phase="", pct=0)
 
 
 def _su_line(line):
@@ -1818,6 +2036,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_outputs()
             elif path == "/api/updates/status":
                 self.api_updates_status()
+            elif path == "/api/updates/browser":
+                self.api_browser_status()
             elif path == "/api/selfupdate/status":
                 self.api_selfupdate_status()
             elif path == "/api/selfupdate/commits":
@@ -1953,6 +2173,8 @@ class Handler(BaseHTTPRequestHandler):
                      "bash", "-c",
                      "export DEBIAN_FRONTEND=noninteractive;"
                      " apt-get upgrade -y"])
+            if path == "/api/updates/browser":
+                return self._start_browser_install()
             if path == "/api/selfupdate/check":
                 return self._start_selfupdate("check")
             if path == "/api/selfupdate/update":
@@ -2567,8 +2789,10 @@ class Handler(BaseHTTPRequestHandler):
         # any page_css change is guaranteed applied on the relaunch (autologin users
         # can't write /usr/local/share/kiosk/ and kiosk-launch.sh can miss it).
         _write_page_css()
-        # kill chromium; the lightdm session loop relaunches it with new config
-        rc, out = run(["pkill", "-f", "chromium.*--kiosk"])
+        # kill the --kiosk browser (chromium OR thorium); the lightdm session
+        # loop relaunches it with the new config. Match thorium too -- Thromium's
+        # process name is 'thorium', so a chromium-only pattern misses it.
+        rc, out = run(["pkill", "-f", "(chromium|thorium).*--kiosk"])
         time.sleep(1)
         return self._json(200, {"ok": True,
                                 "browser_running_after": browser_running()})
@@ -2964,6 +3188,34 @@ class Handler(BaseHTTPRequestHandler):
             "upgradable": upgradable[:50],
             "reboot_required": os.path.exists("/var/run/reboot-required"),
         })
+
+    def api_browser_status(self):
+        res = {"available": False, "installed": None, "latest": None}
+        try:
+            res = browser_check()
+        except Exception:  # noqa: BLE001
+            pass
+        with _BROWSER_UPD["lock"]:
+            st = _BROWSER_UPD["state"]
+            cur = _BROWSER_UPD["current"]
+            tail = list(_BROWSER_UPD["log"])[-150:]
+            pct = _BROWSER_UPD.get("pct", 0)
+            phase = _BROWSER_UPD.get("phase", "")
+        return self._json(200, {"state": st, "current": cur,
+                               "available": res["available"],
+                               "installed": res["installed"],
+                               "latest": res["latest"],
+                               "pct": pct, "phase": phase,
+                               "log_tail": tail})
+
+    def _start_browser_install(self):
+        with _BROWSER_UPD["lock"]:
+            if _BROWSER_UPD["state"] == "running":
+                return self._json(409,
+                                  {"error": "a browser update is already running"})
+        threading.Thread(target=browser_install, daemon=True).start()
+        log("browser: started install")
+        return self._json(200, {"ok": True, "state": "running"})
 
     # ---------- github self-update ----------
 
