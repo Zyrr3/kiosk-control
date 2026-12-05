@@ -9,6 +9,8 @@ lives in /etc/kiosk/config.json (single source of truth).
 Endpoints:
   GET    /                     admin UI (admin.html)
   GET    /demo                 demo kiosk page used for testing
+  GET    /admin.css            admin panel stylesheet (external asset)
+  GET    /admin-ui.js          admin panel JavaScript (external asset)
   POST   /api/login            {"password": "..."}          -> session cookie
   POST   /api/logout           invalidate session
   GET    /api/config           current configuration
@@ -203,6 +205,11 @@ GITHUB_RAW_BASE = "https://raw.githubusercontent.com/Zyrr3/kiosk-control/main"
 # listed so user settings survive an update.
 SU_FILES = [
     ("rootfs/usr/local/share/kiosk/admin.html", "/usr/local/share/kiosk/admin.html"),
+    # admin.css + admin-ui.js are the extracted stylesheet and JavaScript that
+    # admin.html loads via <link>/<script src>. Ship them via self-update so UI
+    # changes reach running devices without a full reinstall.
+    ("rootfs/usr/local/share/kiosk/admin.css", "/usr/local/share/kiosk/admin.css"),
+    ("rootfs/usr/local/share/kiosk/admin-ui.js", "/usr/local/share/kiosk/admin-ui.js"),
     ("rootfs/usr/local/share/kiosk/about.html", "/usr/local/share/kiosk/about.html"),
     ("rootfs/usr/local/share/kiosk/demo.html", "/usr/local/share/kiosk/demo.html"),
     ("rootfs/usr/local/share/kiosk/boot-image.png", "/usr/local/share/kiosk/boot-image.png"),
@@ -2015,6 +2022,10 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_about()
         elif path == "/boot-image":  # public — used by the splash page
             self.serve_boot_image()
+        elif path == "/admin.css":   # public — admin panel stylesheet
+            self._serve_asset("admin.css", "text/css")
+        elif path == "/admin-ui.js":  # public — admin panel JavaScript
+            self._serve_asset("admin-ui.js", "application/javascript")
         elif path.startswith("/fonts/"):  # public — bundled web fonts (offline-safe)
             self._serve_font(path[len("/fonts/"):])
         elif path == "/splash":     # public — loaded by chromium at boot
@@ -2116,6 +2127,17 @@ class Handler(BaseHTTPRequestHandler):
         html = (html.replace("__KIOSK_IP__", ip or "(not detected yet)")
                     .replace("__KIOSK_ADMIN_URL__", admin_url))
         self._send(200, html.encode("utf-8"), ctype="text/html; charset=utf-8")
+
+    def _serve_asset(self, name, ctype):
+        """Serve a bundled admin asset (CSS/JS) from WEB_ROOT with a long cache
+        lifetime. Self-update swaps these files atomically, so caching is safe."""
+        fp = os.path.join(WEB_ROOT, name)
+        if not os.path.isfile(fp):
+            return self._json(404, {"error": f"{name} missing in {WEB_ROOT}"})
+        with open(fp, "rb") as f:
+            data = f.read()
+        self._send(200, data, ctype=ctype,
+                   headers={"Cache-Control": "public, max-age=31536000"})
 
     def _serve_font(self, name):
         safe = os.path.basename(name)

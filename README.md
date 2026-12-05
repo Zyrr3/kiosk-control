@@ -26,7 +26,7 @@ Built for testing in **QEMU** (`raspi3b` machine type) — no physical Pi needed
   session script that launches Chromium `--kiosk`. If the browser crashes it is
   relaunched automatically (with a crash-loop guard: 5 restarts / 300 s → 30 s
   cooldown). Screen blanking and DPMS are disabled.
-- **Web admin panel** (`http://<host>:8080`) — single-file vanilla-JS UI,
+- **Web admin panel** (`http://<host>:8080`) — vanilla-JS UI split across three files in `rootfs/usr/local/share/kiosk/`: `admin.html` (markup), `admin.css` (styles), and `admin-ui.js` (logic), served as external assets with long-lived caching.
   password login (PBKDF2-SHA256 hash stored in config), token-cookie sessions:
   - *Kiosk* tab: target URL (home page) + extra Chromium flags, one-click
     restart, and an **idle timeout** — after N seconds of no touch/mouse/
@@ -88,7 +88,7 @@ Kiosk/
 │   ├── etc/lightdm/lightdm.conf.d/10-kiosk.conf
 │   ├── usr/share/xsessions/kiosk.desktop
 │   └── usr/local/bin/{kiosk-admin.py,kiosk-session.sh,kiosk-launch.sh,kiosk-vnc.sh}
-├── rootfs/usr/local/share/kiosk/{admin.html,about.html,demo.html}
+├── rootfs/usr/local/share/kiosk/{admin.html,admin.css,admin-ui.js,about.html,demo.html}
 ├── tools/smoke_test.py          # 37-check E2E test (auth/config/outputs/WS terminal/printers/updates/noVNC/screenshot)
 ├── tools/guest_probe.py         # run shell commands inside the live guest via the admin WS terminal
 └── out/                         # build artifacts: rootfs/, kiosk.img, logs
