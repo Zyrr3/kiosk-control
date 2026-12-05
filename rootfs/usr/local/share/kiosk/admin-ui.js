@@ -1426,7 +1426,7 @@ function renderBrowser(){
       else if(!BR.available && lat === inst) ver.innerHTML += ' <span style="color:#7fe6a0">up to date</span>';
     }
     else if(inst){ ver.innerHTML = 'Thorium <b>'+esc(inst)+'</b>'; }
-    else if(lat){ ver.innerHTML = 'Running Chromium &mdash; Thorium <b>'+esc(lat)+' available</b>'; }
+    else if(lat){ ver.innerHTML = 'Running stock Chromium &mdash; Thorium <b>'+esc(lat)+' available</b>'; }
     else { ver.innerHTML = (BR.state==="checking"?"Checking browser version&hellip;":"Kiosk browser"); }
   }
   if(btn){
