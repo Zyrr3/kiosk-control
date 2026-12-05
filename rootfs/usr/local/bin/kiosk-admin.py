@@ -774,6 +774,35 @@ def selfupdate_installed_version():
         return _DEFAULT_VERSION
 
 
+# Self-update channel. 'stable' is version-gated (only updates when the project's
+# declared version advances) so an uncommitted main change never breaks a working
+# kiosk; 'beta' applies every commit ahead of the installed build. Both pull from
+# the same branch -- they differ only in *when* an update is offered.
+_SU_CHANNEL_LABELS = {
+    "stable": ("Stable", "Updates only when a new version is published"),
+    "beta": ("Beta", "Every commit on main \u2014 bleeding edge"),
+}
+
+
+def _su_channel():
+    """Current self-update channel from config: 'stable' or 'beta'. Defaults to
+    'stable' so a fresh install only moves when a new version is published."""
+    try:
+        cfg = load_config()
+        ch = str((cfg.get("selfupdate") or {}).get("channel") or "").strip().lower()
+        if ch in ("stable", "beta"):
+            return ch
+    except Exception:  # noqa: BLE001
+        pass
+    return "stable"
+
+
+def _su_channel_info():
+    ch = _su_channel()
+    label, desc = _SU_CHANNEL_LABELS.get(ch, _SU_CHANNEL_LABELS["stable"])
+    return {"channel": ch, "label": label, "description": desc}
+
+
 def device_commit_hash():
     """Short commit hash of the build currently on this device (the COMMIT file
     written at deploy time, refreshed by a self-update). None if absent."""
@@ -980,6 +1009,14 @@ def selfupdate_check():
     github_head(force=True)
     ahead = commits_ahead(installed_commit)
     commit_avail = bool(ahead)
+    # Stable channel is version-gated: only surface normal updates when the
+    # project's declared version (about.html pill) has advanced past the build
+    # currently installed, so uncommitted main churn never breaks a working
+    # kiosk. Content-drift self-heal below still runs regardless of channel.
+    if _su_channel() == "stable" and parsed_ver:
+        if not (_norm_ver(parsed_ver) > _norm_ver(installed or "0")):
+            commit_avail = False
+            ahead = []
     release_avail = bool(latest) and _norm_ver(latest) > _norm_ver(installed or "0")
     # Self-heal: if the commit marker already equals HEAD but on-disk files
     # differ from GitHub (a partial self-update, a manual edit, or corruption),
@@ -1067,6 +1104,17 @@ def selfupdate_apply():
     # edit). Otherwise this early-return would leave a stale body in place and
     # the drift reported by selfupdate_check() could never be applied.
     drift = content_drift()
+    # Stable channel is version-gated: only apply when the project's declared
+    # version (about.html pill) has advanced past the installed build, so an
+    # uncommitted main change never rewrites a working kiosk. Drift self-heal
+    # above still runs regardless of channel.
+    if _su_channel() == "stable" and not drift:
+        pill = github_latest_version() or ""
+        if pill and not (_norm_ver(pill) > _norm_ver(installed_version or "0")):
+            _su_line("stable channel -- no new version (on %s) -- nothing to update" % installed_version)
+            with _SELFUPDATE["lock"]:
+                _SELFUPDATE.update(state="done", current="update", stage=None)
+            return
     if installed_commit == latest_commit and not release_avail and not drift:
         _su_line("already on the latest commit (%s) -- nothing to update" % latest_commit)
         with _SELFUPDATE["lock"]:
@@ -2055,6 +2103,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.api_selfupdate_commits()
             elif path == "/api/selfupdate/token":
                 self.api_selfupdate_token_get()
+            elif path == "/api/selfupdate/channel":
+                self.api_selfupdate_channel_get()
             elif path == "/api/logs":
                 self.api_logs()
             elif path == "/api/processes":
@@ -2203,6 +2253,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._start_selfupdate("update")
             if path == "/api/selfupdate/token":
                 return self.api_selfupdate_token_set()
+            if path == "/api/selfupdate/channel":
+                return self.api_selfupdate_channel_set()
             if path == "/api/screenshot":
                 return self.api_screenshot()
             if path == "/api/time/set":
@@ -3325,6 +3377,13 @@ class Handler(BaseHTTPRequestHandler):
         ahead = _SELFUPDATE.get("commits_ahead")
         if not ahead:
             ahead = commits_ahead(self._commit_hash()) or []
+        # Stable channel is version-gated here too (mirrors selfupdate_check()):
+        # a status poll must not flag updates available when the declared version
+        # has not advanced, even if main has new commits. Drift/release still count.
+        if _su_channel() == "stable":
+            pill = github_latest_version() or ""
+            if not (pill and _norm_ver(pill) > _norm_ver(installed or "0")):
+                ahead = []
         avail = bool(ahead) or release_avail
         return self._json(200, {
             "state": state,
@@ -3372,6 +3431,30 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(500, {"error": "could not write token to disk"})
         log("selfupdate: github token set")
         return self._json(200, {"ok": True, "has_token": True})
+
+    def api_selfupdate_channel_get(self):
+        """Current self-update channel (stable/beta) for the UI."""
+        return self._json(200, _su_channel_info())
+
+    def api_selfupdate_channel_set(self):
+        """Set the self-update channel. Body: {"channel": "stable"|"beta"}.
+        Persisted in config.json so it survives restarts."""
+        body = self._read_json_body()
+        ch = str(body.get("channel", "") if isinstance(body, dict) else "").strip().lower()
+        if ch not in ("stable", "beta"):
+            return self._json(400, {"error": "channel must be 'stable' or 'beta'"})
+        try:
+            cfg = load_config()
+            sec = cfg.get("selfupdate")
+            if not isinstance(sec, dict):
+                sec = {}
+                cfg["selfupdate"] = sec
+            sec["channel"] = ch
+            save_config(cfg)
+            log("selfupdate: channel -> %s" % ch)
+            return self._json(200, {"ok": True, **_su_channel_info()})
+        except Exception as e:  # noqa: BLE001
+            return self._json(500, {"error": "could not save channel: %s" % e})
 
     # ---------- logs viewer ----------
 

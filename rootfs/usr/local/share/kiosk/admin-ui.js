@@ -145,7 +145,7 @@ function openPanel(name) {
   stopSuPoll();
   stopBrPoll();
   if (name === "terminal") termConnect();
-  else if (name === "updates-software") { suPoll(); loadSuToken(); }
+  else if (name === "updates-software") { suPoll(); loadSuToken(); loadSuChannel(); }
   else if (name === "updates-system") { updPoll(); loadBrowser(); if(!brTimer) brTimer=setInterval(loadBrowser,3000); }
   else if (name === "remote") { refreshVncMode(); ensureVnc(); }
   else if (name === "power") loadScheduleStatus();
@@ -1587,6 +1587,38 @@ async function saveSuToken() {
 function clearSuToken() {
   $("#su-token").value = "";
   saveSuToken();
+}
+
+// ---------- self-update channel (stable / beta) ----------
+var SU_channel = "stable";   // persisted via config.json on the device
+async function loadSuChannel() {
+  try {
+    const r = await api("/api/selfupdate/channel");
+    const ch = (r && r.channel) || "stable";
+    SU_channel = ch;
+    document.querySelectorAll("#su-channel .seg-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.channel === ch);
+    });
+    const desc = $("#su-channel-desc");
+    if (desc) desc.textContent = (r && r.description)
+      ? r.description : (ch === "beta"
+        ? "Every commit on main \u2014 bleeding edge"
+        : "Updates only when a new version is published");
+  } catch (e) {} 
+}
+async function setSuChannel(ch) {
+  if (ch === SU_channel) return;   // nothing to do
+  try {
+    const r = await api("/api/selfupdate/channel", { method: "POST", body: JSON.stringify({ channel: ch }) });
+    if (!r.ok) return msg($("#su-msg"), r.error || "Could not save channel");
+    SU_channel = ch;
+    document.querySelectorAll("#su-channel .seg-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.channel === ch);
+    });
+    msg($("#su-msg"), "Channel set to " + (ch === "beta" ? "Beta" : "Stable") + " \u2014 re-checking GitHub\u2026", true);
+    // Re-run a check so the new channel takes effect at once.
+    startSelfUpdate("check");
+  } catch (e) { msg($("#su-msg"), e.message); }
 }
 
 // ---------- screen tab ----------

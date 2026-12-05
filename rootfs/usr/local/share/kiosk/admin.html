@@ -444,6 +444,15 @@
           </div>
         </div>
 
+        <!-- update channel: stable (version-gated) or beta (every commit) -->
+        <div class="su-channel" id="su-channel">
+          <span class="su-channel-label"><b>Update channel</b><small id="su-channel-desc">…</small></span>
+          <div class="seg" role="group" aria-label="Update channel">
+            <button type="button" class="seg-btn active" data-channel="stable" onclick="setSuChannel('stable')">Stable</button>
+            <button type="button" class="seg-btn" data-channel="beta" onclick="setSuChannel('beta')">Beta</button>
+          </div>
+        </div>
+
         <div class="upd-actions">
           <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">Check</button>
           <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">Update from GitHub</button>

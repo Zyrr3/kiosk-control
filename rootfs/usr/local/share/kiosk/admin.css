@@ -593,6 +593,18 @@
 
   /* updater: single themed terminal window (cli look, in-app theme) */
   .upd-actions { display:flex; gap:10px; flex-wrap:wrap; margin:2px 0 12px; }
+
+  /* update channel segmented control (stable / beta) */
+  #panel-updates-software .su-channel { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin:0 0 10px; }
+  #panel-updates-software .su-channel .su-channel-label { display:flex; flex-direction:column; gap:3px; min-width:120px; }
+  #panel-updates-software .su-channel .su-channel-label b { color: var(--text); font-size: 12.5px; font-weight: 700; letter-spacing: .02em; }
+  #panel-updates-software .su-channel .su-channel-label small { color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+  #panel-updates-software .seg { display:inline-flex; align-items:center; background: var(--bg); border:1px solid var(--border); border-radius:999px; padding:3px; gap:3px; }
+  #panel-updates-software .seg-btn { all: reset; cursor: pointer; font-family: inherit; font-size: 12px; font-weight: 600; color: var(--muted); padding:6px 18px; border-radius:999px; white-space: nowrap; transition: background .15s ease, color .15s ease, box-shadow .15s ease, transform .05s ease; }
+  #panel-updates-software .seg-btn:hover { color: var(--text); background: rgba(55,207,166,.08); }
+  #panel-updates-software .seg-btn:active { transform: scale(.97); }
+  #panel-updates-software .seg-btn.active { color: #10231b; background: var(--primary); box-shadow: 0 4px 14px rgba(55,207,166,.35); font-weight: 700; }
+  #panel-updates-software .seg-btn:disabled { opacity: .5; cursor: default; }
   .upd-group { display:flex; align-items:center; gap:10px; background: rgba(55,207,166,.05);
     border:1px solid var(--border); border-radius:12px; padding:8px 12px; flex:1 1 220px; min-width:200px; }
   .upd-gt { display:flex; flex-direction:column; line-height:1; min-width:0; margin-right:2px; }
