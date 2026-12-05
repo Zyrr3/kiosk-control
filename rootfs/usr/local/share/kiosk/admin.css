@@ -277,8 +277,11 @@
 
   /* Processor widget */
   .cpu-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-  .cpu-ico { display: flex; align-items: center; justify-content: center; color: var(--muted); flex: none; }
-  .cpu-ico svg { width: 18px; height: 18px; }
+  /* Unified Dockhand-style icon box on every card header (dashboard + settings) */
+  .cpu-ico { display: flex; align-items: center; justify-content: center; flex: none;
+    width: 30px; height: 30px; border-radius: 9px; color: var(--primary);
+    background: color-mix(in srgb var(--primary) 14%, transparent); }
+  .cpu-ico svg { width: 18px; height: 18px; stroke-width: 2; }
   .cpu-tt { min-width: 0; }
   .cpu-tt b { font-family: var(--font-head); font-size: 15.5px; letter-spacing: -.01em; display: block; line-height: 1.2; font-weight: 700; }
   .cpu-tt small { color: var(--muted); font-size: 11px; line-height: 1.28; display: block; min-width: 0; }
