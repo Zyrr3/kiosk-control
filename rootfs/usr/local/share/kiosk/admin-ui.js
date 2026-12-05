@@ -945,7 +945,9 @@ async function loadStatus() {
   // CPU temperature → Processor card footer (no longer a fake service row)
   if (s.cpu_temp) $("#proc-temp").textContent = String(s.cpu_temp).replace("temp=", "").replace("'", "");
 
-  // services card — with on/off switches
+  // Services card (H layout): icon badge + name/subtitle + status dot.
+  const SVC_ICO = { systemd:"\u2699", ssh:"\ud83d\udd11", lightdm:"\ud83d\udc55", browser:"\ud83c\udf10", vnc:"\ud83d\udcfa", display:"\u25d7" };
+  function svcIcon(name){ const n=name.toLowerCase(); for(const k in SVC_ICO) if(n.includes(k)) return SVC_ICO[k]; return "\u2699"; }
   const svcEl = $("#svc-list");
   if (s.services) {
     const bEnabled = s.browser_enabled !== false;
@@ -973,8 +975,12 @@ async function loadStatus() {
     for (const g of order.filter(x => groups[x])) {
       html += `<div class="svc-group-head">${g}</div>`;
       for (const [name, dot] of groups[g]) {
-        html += `<div class="svc-row"><span class="dot ${dot}"></span><span>${name}</span>` +
-          `<span class="svc-bar"><i style="background:var(${colorVar[dot]});width:${dot === "off" ? "34" : "100"}%"></i></span></div>`;
+        const stateWord = dot === "on" ? "Running" : dot === "start" ? "Starting" : "Stopped";
+        html += `<div class="svc-row">` +
+          `<span class="svc-ico ${dot}">${svcIcon(name)}</span>` +
+          `<div class="svc-meta"><span class="svc-name">${name}</span>` +
+          `<span class="svc-state ${dot}">${stateWord}</span></div>` +
+          `<span class="dot ${dot}"></span></div>`;
       }
     }
     svcEl.innerHTML = html;
