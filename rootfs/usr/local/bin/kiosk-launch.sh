@@ -52,7 +52,17 @@ export KIOSK_CHROMIUM_BASE_FLAGS="$(printf '%s\n' "${CHROMIUM_BASE_FLAGS[@]}")"
 # builds); fall back to Chromium so a device that has not installed Thorium yet
 # still launches. Resolved here so launcher changes reach running devices via
 # self-update without needing a reinstall.
-BROWSER_CANDIDATES="/usr/bin/thorium /opt/thorium/thorium /usr/bin/chromium"
+# Browser preference from /etc/kiosk/config.json — "thorium" by default,
+# "chromium" optional. Read directly here (before the config heredoc below) so
+# the resolved binary is exported for the idle wrapper before it runs. Missing
+# or unreadable defaults to Thorium. Candidate order follows the preference; the
+# first existing path wins, always falling back to Chromium.
+_BROWSER_PREFER="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); v=str((d.get("kiosk") or {}).get("browser") or "thorium").lower(); print(v if v in ("thorium","chromium") else "thorium")' "$CONFIG" 2>/dev/null)"
+if [ "$_BROWSER_PREFER" = "chromium" ]; then
+    BROWSER_CANDIDATES="/usr/bin/chromium /opt/thorium/thorium /usr/bin/thorium"
+else
+    BROWSER_CANDIDATES="/usr/bin/thorium /opt/thorium/thorium /usr/bin/chromium"
+fi
 CHROMIUM_BIN=""
 for _c in $BROWSER_CANDIDATES; do
     [ -x "$_c" ] && { CHROMIUM_BIN="$_c"; break; }

@@ -2093,6 +2093,11 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(flags, list) or \
                any(not isinstance(f, str) for f in flags):
                 return self._json(400, {"error": "browser_flags must be a list of strings"})
+            # browser: which browser to launch — "thorium" (default) or "chromium".
+            _cur = merged.get("browser") or "thorium"
+            if str(_cur).lower() not in ("thorium", "chromium"):
+                return self._json(400, {"error": "kiosk.browser must be 'thorium' or 'chromium'"})
+            merged["browser"] = str(_cur).lower()
             pages = merged.get("pages")
             if pages is not None:
                 if not isinstance(pages, list) or len(pages) > 20 or \

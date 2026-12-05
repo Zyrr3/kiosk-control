@@ -848,10 +848,21 @@
     <!-- kiosk browser -->
     <div class="panel" id="panel-kiosk">
       <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/><path d="M3 9h18"/></svg></span><div class="cpu-tt"><b>Kiosk Browser</b></div></div>
-      <p class="desc">The URL shown in fullscreen Chromium, plus one launch flag per line.</p>
+      <p class="desc">The URL shown in fullscreen, plus one launch flag per line.</p>
       <div class="form-grid">
         <div><label>Website URL</label><input type="url" id="k-url" placeholder="https://example.com"></div>
         <div><label>Browser flags (one per line)</label><textarea id="k-flags" rows="4" spellcheck="false"></textarea></div>
+      </div>
+
+      <div class="form-grid" style="margin-top:8px">
+        <div style="grid-column:1 / -1">
+          <label>Kiosk browser</label>
+          <select id="k-browser">
+            <option value="thorium">Thorium (default)</option>
+            <option value="chromium">Chromium</option>
+          </select>
+          <p class="desc" style="margin-top:6px">Applies on the next restart. If the selected browser is missing, it falls back to the other one.</p>
+        </div>
       </div>
 
       <div class="sub-head"><span class="sub-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.8 1.05 6.3 2.7"/><path d="M21 3v5h-5"/></svg></span><b>Page Rotation</b></div>
@@ -1252,6 +1263,7 @@ async function loadConfig() {
   const pages = Array.isArray(cfg.kiosk?.pages) ? cfg.kiosk.pages : [];
   $("#k-url").value = pages[0] || cfg.kiosk?.url || "";
   $("#k-flags").value = (cfg.kiosk?.browser_flags || []).join("\n");
+  $("#k-browser").value = cfg.kiosk?.browser || "thorium";
   $("#k-pages").value = pages.join("\n");
   $("#k-rotate-secs").value = cfg.kiosk?.rotate_seconds ?? (cfg.kiosk?.rotate_minutes != null ? Math.round(cfg.kiosk.rotate_minutes * 60) : 0);
   const _idle = cfg.kiosk?.idle_timeout;
@@ -1701,6 +1713,7 @@ async function saveKiosk() {
   const value = {
     url: (pages[0] || $("#k-url").value).trim(),
     browser_flags: $("#k-flags").value.split("\n").map(s => s.trim()).filter(Boolean),
+    browser: $("#k-browser").value,
     pages,
     rotate_seconds: Number($("#k-rotate-secs").value) || 0,
     idle_timeout: Number($("#k-idle-secs").value) || 0,
@@ -1729,7 +1742,7 @@ async function sendHome() {
   const msgEl = $("#vnc-msg");
   try {
     if (btn) { btn.disabled = true; }
-    if (msgEl) { msgEl.textContent = "Sending browser home — restarting Chromium…"; msgEl.className = "msg"; }
+    if (msgEl) { msgEl.textContent = "Sending browser home — restarting the browser…"; msgEl.className = "msg"; }
     const r = await api("/api/kiosk/restart", { method: "POST" });
     if (!r.ok) throw new Error(r.error || "restart failed");
     if (msgEl) { msgEl.textContent = "Browser restarted — it will show the home page shortly."; msgEl.className = "msg ok"; }
