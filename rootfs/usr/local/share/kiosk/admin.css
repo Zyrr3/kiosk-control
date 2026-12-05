@@ -49,7 +49,7 @@
   .topbar { display: flex; flex-direction: column; gap: 8px; padding: 16px 14px;
             background: #171a1e; border-right: 1px solid #0f1215;
             position: fixed; left: 0; top: 0; z-index: 5; width: var(--sidebar-width);
-            height: 100vh; overflow-y: auto; }
+            height: 100vh; overflow-y: auto; scrollbar-width: none; -webkit-scrollbar: display:none; }
   .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
   .brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; cursor: pointer; transition: opacity .15s ease; }
   .brand:hover { opacity: .85; }
@@ -80,10 +80,13 @@
   /* inline line-icons for the sidebar nav (replaces system emojis) */
   .nav-ico { width: 18px; height: 18px; flex: none; stroke-width: 2; }
   /* bottom action bar — docked to the sidebar bottom (absolute so it stays visible on any height), buttons in a row */
-  .top-right { display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
-               padding: 10px 12px; border-top: 1px solid var(--border);
+  .top-right { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+               padding: 9px 12px; border-top: 1px solid var(--border);
                position: absolute; left: 0; right: 0; bottom: 0; }
   .top-right .btn { padding: 6px 12px; font-size: 12px; }
+  /* icon-only logout — compact square, no label */
+  .top-right .lo-btn { padding: 0; width: 28px; height: 28px; border-radius: 9px; font-size: 0; }
+  .top-right .lo-btn svg { width: 15px; height: 15px; }
 
   /* ---------- generic widgets ---------- */
   .pill { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
