@@ -949,61 +949,6 @@ async function loadStatus() {
   const fr = s.cpu_freq_mhz; const fe = $("#proc-freq"); if (fe) fe.textContent = fr != null ? fr + " MHz" : "n/a";
   const pw = s.cpu_power_watts; const we = $("#proc-watt"); if (we) we.textContent = pw != null ? pw + " W" : "n/a";
 
-  // Services card (H layout): icon badge + name/subtitle + status dot.
-  const SVC_ICO = { systemd:"\u2699", ssh:"\ud83d\udd11", lightdm:"\ud83d\udc55", browser:"\ud83c\udf10", vnc:"\ud83d\udcfa", display:"\u25d7" };
-  function svcIcon(name){ const n=name.toLowerCase(); for(const k in SVC_ICO) if(n.includes(k)) return SVC_ICO[k]; return "\u2699"; }
-  const svcEl = $("#svc-list");
-  if (s.services) {
-    const bEnabled = s.browser_enabled !== false;
-    // Flat list of [name, dotClass] in display order.
-    const rows = [];
-    for (const [name, state] of Object.entries(s.services))
-      rows.push([name, state === "active" ? "on" : "off"]);
-    rows.push(["chromium browser", bEnabled && s.browser_running ? "on" : (bEnabled && !s.browser_running ? "start" : "off")]);
-    rows.push(["vnc viewer", s.vnc_active ? "on" : "off"]);
-    if (s.display_power) rows.push(["display", s.display_power === "on" ? "on" : "off"]);
-
-    // Group into logical sections so the list reads as structure, not a blob.
-    const order = ["System", "Kiosk", "Remote", "Other"];
-    const groups = {};
-    const colorVar = { on: "--success", off: "--danger", start: "--warn" };
-    for (const [name, dot] of rows) {
-      const n = name.toLowerCase();
-      let g = "Other";
-      if (/ssh|cups|lightdm|systemd|network|dbus|cron/.test(n)) g = "System";
-      else if (/kiosk|chromium|browser/.test(n)) g = "Kiosk";
-      else if (/vnc|x11|display|remote/.test(n)) g = "Remote";
-      (groups[g] = groups[g] || []).push([name, dot]);
-    }
-    let html = "";
-    for (const g of order.filter(x => groups[x])) {
-      html += `<div class="svc-group-head">${g}</div>`;
-      for (const [name, dot] of groups[g]) {
-        const stateWord = dot === "on" ? "Running" : dot === "start" ? "Starting" : "Stopped";
-        html += `<div class="svc-row">` +
-          `<span class="svc-ico ${dot}">${svcIcon(name)}</span>` +
-          `<div class="svc-meta"><span class="svc-name">${name}</span><span class="svc-sep" aria-hidden="true">&middot;</span>` +
-          `<span class="svc-state ${dot}">${stateWord}</span></div>` +
-          `<span class="dot ${dot}"></span></div>`;
-      }
-    }
-    svcEl.innerHTML = html;
-
-    // summary footer: how many services are up vs down
-    let downN = 0;
-    for (const st of Object.values(s.services)) if (st !== "active") downN++;
-    if (!bEnabled) downN++;
-    const totalN = Object.keys(s.services).length + 2; // + browser row + vnc row
-    const stateTxt = downN === 0 ? "all active" : downN + " down";
-    $("#svc-sub").textContent = totalN + " services · " + stateTxt;
-    // health pill — green when all up, amber/red when something is down
-    const tag = $("#sys-tag");
-    if (tag) {
-      tag.className = "tag " + (downN === 0 ? "ok" : downN >= totalN / 2 ? "bad" : "warn");
-      tag.textContent = downN === 0 ? "all active" : stateTxt;
-    }
-  }
-
   // core count summary (per-core detail dropped — overall load bar shows usage)
   if (Array.isArray(m.cpu?.cores)) {
     $("#cpu-cores-tag").textContent = m.cpu.cores.length + " cores";
