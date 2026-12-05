@@ -2533,6 +2533,52 @@ class Handler(BaseHTTPRequestHandler):
         p = round(100.0 * busy / tot)
         return max(0, min(100, p))
 
+    # Representative CPU clock (single value; ARM cores all track the same
+    # governor point on a kiosk). kHz via cpufreq, else /proc/cpuinfo MHz.
+    @staticmethod
+    def _cpu_freq_mhz():
+        try:
+            with open("/sys/devices/system/cpu/cpu0/cpufreq/scaling_current_freq") as f:
+                return round(int(f.read().strip()) / 1000.0, 1)
+        except (OSError, ValueError):
+            pass
+        try:
+            with open("/proc/cpuinfo") as f:
+                for line in f:
+                    if line.lower().startswith("cpu MHz"):
+                        return round(float(line.split(":")[1].strip()), 1)
+        except OSError:
+            pass
+        return None
+
+    # Instantaneous draw from RAPL (intel-rapl:0 / amd-rapl:0) by differencing
+    # the energy counter over the poll interval. Returns None where no powercap
+    # device exists — a stock Raspberry Pi has no universal watt sensor, so this
+    # is genuinely "not measurable" rather than faked to zero.
+    _RAPL_STATE = {}
+
+    @staticmethod
+    def _rapl_watts():
+        for rapl in ("intel-rapl:0", "amd-rapl:0"):
+            base = f"/sys/class/powercap/{rapl}"
+            try:
+                with open(f"{base}/energy_uj") as f:
+                    uj = int(f.read().strip())
+                with open(f"{base}/time_uj") as f:
+                    tu = int(f.read().strip())
+            except (OSError, ValueError):
+                continue
+            prev = Handler._RAPL_STATE.get(rapl)
+            if prev:
+                dt_us = max(tu - prev[0], 1)      # microseconds elapsed
+                d_uj = uj - prev[1]                # microjoules used
+                watts = round((d_uj / 1e6) / (dt_us / 1e6), 2)
+                if watts >= 0:
+                    Handler._RAPL_STATE[rapl] = (tu, uj)
+                    return watts
+            Handler._RAPL_STATE[rapl] = (tu, uj)
+        return None
+
     def system_metrics(self):
         """Dashboard metrics: uptime, per-core CPU load (two samples),
         memory, disk usage and network interfaces."""
@@ -2771,6 +2817,10 @@ class Handler(BaseHTTPRequestHandler):
         rc2, disk = f_df.result()
         rc3, temp = f_temp.result()
         cpu_temp = temp.strip() if rc3 == 0 and temp.strip() else None
+        # representative clock + (where available) instantaneous draw; both may be
+        # None on hardware without the backing kernel interface — UI shows n/a.
+        cpu_freq = self._cpu_freq_mhz()
+        cpu_power = self._rapl_watts()
         vnc = f_vnc.result()[1]
         browser_running_now = f_browser.result()
         printers = f_printers.result()
@@ -2790,6 +2840,8 @@ class Handler(BaseHTTPRequestHandler):
             "disk": disk.strip().splitlines()[-1] if rc2 == 0 and disk else "",
             "ip": ip,
             "cpu_temp": cpu_temp,
+            "cpu_freq_mhz": cpu_freq,
+            "cpu_power_watts": cpu_power,
             "browser_running": browser_running_now,
             "browser_enabled": browser_enabled,
             "vnc_active": vnc.strip() == "active" and f_vncup.result(),

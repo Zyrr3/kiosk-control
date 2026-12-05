@@ -944,6 +944,10 @@ async function loadStatus() {
 
   // CPU temperature → Processor card footer (no longer a fake service row)
   if (s.cpu_temp) $("#proc-temp").textContent = String(s.cpu_temp).replace("temp=", "").replace("'", "");
+  // CPU frequency + instantaneous power draw → Processor card footer. n/a where
+  // the kernel exposes no backing interface (a stock Pi has no universal watt sensor)
+  const fr = s.cpu_freq_mhz; const fe = $("#proc-freq"); if (fe) fe.textContent = fr != null ? fr + " MHz" : "n/a";
+  const pw = s.cpu_power_watts; const we = $("#proc-watt"); if (we) we.textContent = pw != null ? pw + " W" : "n/a";
 
   // Services card (H layout): icon badge + name/subtitle + status dot.
   const SVC_ICO = { systemd:"\u2699", ssh:"\ud83d\udd11", lightdm:"\ud83d\udc55", browser:"\ud83c\udf10", vnc:"\ud83d\udcfa", display:"\u25d7" };
