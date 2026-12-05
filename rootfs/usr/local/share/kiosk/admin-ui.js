@@ -1250,9 +1250,9 @@ function renderChecklist(r){
     var isCur = inst && (c.sha===inst || String(c.sha).startsWith(inst) || String(inst).startsWith(c.sha));
     var curBadge = isCur ? ' <span class="upd-cur" title="Build currently running on this device">\u25CF current build</span>' : '';
     var cls="upd-row", icon="", sub='<div class="upd-meta">'+esc(meta)+'</div><span class="upd-sha" title="'+esc(full)+'">#'+sha+'</span>';
-    if(i<done){ cls+=" upd-done"; icon="\u2713"; }
-    else if(i===done){ cls+=" upd-now"; icon="\u21bb"; sub+='<div class="upd-mini"><i style="width:'+Math.round(f*100)+'%"></i></div>'; }
-    else { cls+=" upd-late"; }
+    var installing = (st==="running");
+    if(installing && i<done){ cls+=" upd-done"; icon="\u2713"; }
+    else if(installing && i===done){ cls+=" upd-now"; icon="\u21bb"; sub+='<div class="upd-mini"><i style="width:'+Math.round(f*100)+'%"></i></div>'; }
     out.push('<div class="'+cls+'"><span class="upd-ck">'+icon+'</span><div class="upd-rtxt"><div class="upd-m"><a href="'+url+'" target="_blank" rel="noopener">'+esc(c.message||"")+'</a>'+curBadge+'</div>'+sub+'</div></div>');
   }
   return out.join("");
@@ -1273,99 +1273,78 @@ function renderAptList(r){
   } else { el.innerHTML='<p class="upd-empty">&#10003; System is current &mdash; no upgradable packages</p>'; }
 }
 
-function renderRail(r){
-  var pct=0, label="Ready", status="", note="";
-  if(updActive==="apt"){
-    var st=r.state||"idle";
-    if(st==="running"){ var p=aptPct(r.log_tail||[]); pct=p!=null?p:0; label=p==null?"Resolving":"Installing"; status=p==null?"Resolving packages&hellip;":"Installing updates"; }
-    else if(st==="checking"){ label="Scanning"; status="Scanning for upgradable packages&hellip;"; }
-    else { var c=r.upgradable_count||0; if(c>0){label=c+" available"; status=c+" package(s) can be updated";} else {label="Up to date"; status="System is current";} }
-  } else {
-    var commits=r.commits_ahead||[]; var st=r.state||"idle";
-    if(st==="checking"){ label="Checking"; status="Contacting GitHub&hellip;"; }
-    else if(st==="running"){
-      var pr=Array.isArray(r.progress)?r.progress:[0,0];
-      var tf=pr[1]||0, df=pr[0]||0;
-      pct = tf>0 ? Math.round(df/tf*100) : 0;
-      label="Installing";
-      if(commits.length){
-        // map per-file download progress onto the commit list (approx: which
-        // of the N commits we are currently applying)
-        var idx = tf? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : 0;
-        var c=commits[idx]||{};
-        var sha=(c.sha||"").slice(0,8);
-        var subj=((c.message||"").split("\n")[0]||"").trim();
-        status="Commit "+(idx+1)+" of "+commits.length+" &middot; #"+sha;
-        if(subj) status+=' &mdash; '+esc(subj);
-      } else {
-        status="Downloading files&hellip;";
-      }
-      note="Don&rsquo;t switch off your kiosk.";
-    }
-    else if(st==="error"){ label="Failed"; status=esc(r.error||"Update failed"); }
-    else { if(commits.length){label=commits.length+" available"; status=commits.length+" update(s) ready to install";} else {label="Up to date"; status="You are on the latest version";} }
-  }
-  return '<div class="upd-rail-inner">'+
-    '<div class="upd-big">'+(pct||0)+'%</div>'+
-    '<div class="upd-rlbl">'+label+'</div>'+
-    '<div class="upd-rprog"><i style="width:'+pct+'%"></i></div>'+
-    (status?'<div class="upd-rstat">'+status+'</div>':'')+
-    (note?'<div class="upd-rfoot">'+note+'</div>':'')+
-  '</div>';
+// Concept-B terminal rail for Software Updates (right column) + split-grid renderer.
+function suRailHead(){
+  return '<div class="su-rail-head"><span class="su-dots"><span></span><span></span><span></span></span><span class="su-rail-lbl">kiosk-updater</span></div>';
 }
-
-function heroHtml(r){
-  var st=r.state||"idle";
-  var commits=(r.commits_ahead||[]);
+function suLogCls(t){
+  t=String(t||""); var s=t.trim();
+  if(/error|failed|could not|refus|denied|traceback/i.test(t)) return "l-err";
+  if(s.charAt(0)==="$") return "l-cmd";
+  if(/verified|downloaded|applied|complete|wrote|saved/i.test(t)) return "l-ok";
+  if(/downloading|unpacking|applying|fetching|cloning|receiving|resolving/i.test(t)) return "l-go";
+  if(s.slice(-1)==="%") return "l-bar";
+  return "l-dim";
+}
+function suLogLines(r){
+  var tail=(r.log_tail||[]); if(!tail.length) return "";
+  var out=[], n=tail.length>16?tail.length-16:0;
+  for(var i=n;i<tail.length;i++){ var t=String(tail[i]); if(t==="") continue; out.push('<div class="'+suLogCls(t)+'">'+esc(t)+'</div>'); }
+  return out.join("");
+}
+function suRailFooter(r){
+  var inst=(r.installed_version||"").trim(), lat=(r.latest_version||"").trim();
+  var pill = (inst && lat && lat!==inst) ? (''+esc(inst)+' -> '+esc(lat)) : (inst?('v'+esc(inst)):'');
+  return '<div class="su-rfoot"><span class="su-eta">'+(r.state==="running"?"Panel restarts when done":"Ready")+'</span>'+(pill?'<span class="su-pill">'+pill+'</span>':'')+'</div>';
+}
+function renderSuRail(r){
+  var commits=(r.commits_ahead||[]), st=r.state||"idle";
   var pr=Array.isArray(r.progress)?r.progress:[0,0];
   var tf=pr[1]||0, df=pr[0]||0;
-  var pct = tf>0 ? Math.round(df/tf*100) : 0;
-  if(st==="checking"){
-    return '<div class="upd-hero-pct" id="su-hero-pct">&hellip;</div>'+
-      '<div class="upd-hero-sub" id="su-hero-sub">Checking GitHub&hellip;</div>'+
-      '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
-  }
+  var pct = (st==="running" && tf>0) ? Math.round(df/tf*100) : 0;
+  var idx = (st==="running" && tf>0) ? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : -1;
   if(st==="running"){
-    var idx = tf? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : 0;
-    var c=commits[idx]||{}; var sha=(c.sha||"").slice(0,8);
-    var subj=((c.message||"").split("\n")[0]||"").trim();
-    var sub='Installing &mdash; Commit '+(idx+1)+' of '+commits.length+' &middot; #'+sha;
-    if(subj) sub+=' &mdash; '+esc(subj);
-    return '<div class="upd-hero-pct" id="su-hero-pct">'+pct+'</div>'+
-      '<div class="upd-hero-sub" id="su-hero-sub">'+sub+'</div>'+
-      '<div class="upd-hero-bar"><i style="width:'+pct+'%"></i></div>';
+    return '<div class="su-rail">'+suRailHead()+
+      '<div class="su-big-body"><div class="su-big" id="su-rail-pct">'+pct+'</div>'+
+      '<div class="su-phase">INSTALLING &middot; COMMIT '+((idx>=0?idx+1:0))+' OF '+(commits.length||0)+'</div>'+
+      '<div class="su-rprog"><i style="width:'+pct+'%"></i></div>'+
+      '</div>' +
+      (r.log_tail&&r.log_tail.length?'<div class="su-log">'+suLogLines(r)+'</div>':'') +
+      suRailFooter(r) +
+    '</div>';
   }
-  if(st==="error"){
-    return '<div class="upd-hero-pct upd-hero-err" id="su-hero-pct">&#10007;</div>'+
-      '<div class="upd-hero-sub" id="su-hero-sub">Failed &mdash; '+esc(r.error||"see log below")+'</div>'+
-      '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
-  }
-  if(commits.length){
-    return '<div class="upd-hero-pct" id="su-hero-pct">'+commits.length+'</div>'+
-      '<div class="upd-hero-sub" id="su-hero-sub">Updates available &mdash; press “Update from GitHub” to install.</div>'+
-      '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
-  }
-  if(r.installed_version){
-    return '<div class="upd-hero-pct" id="su-hero-pct">&#10003;</div>'+
-      '<div class="upd-hero-sub" id="su-hero-sub">Already on '+esc(r.installed_version)+' &mdash; nothing to update.</div>'+
-      '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
-  }
-  return '<div class="upd-hero-pct" id="su-hero-pct">&mdash;</div>'+
-    '<div class="upd-hero-sub" id="su-hero-sub">Press &ldquo;Check for Updates&rdquo; to see available updates.</div>'+
-    '<div class="upd-hero-bar"><i style="width:0%"></i></div>';
+  return '<div class="su-rail">'+suRailHead()+
+    '<div class="su-big-body"><div class="su-big su-count-big">'+(commits.length||0)+'</div><div class="su-phase">AVAILABLE</div></div>'+
+    '<div class="su-log"><div class="l-ok">'+ (commits.length||0)+' new build(s) ready to install</div></div>' +
+    suRailFooter(r) +
+  '</div>';
 }
-
 function renderUpd(r){
   if(!r) r = updActive==="apt"?APT:(updActive==="su"?SU:{});
-  var cl=$("#su-checklist"), cn=$("#su-count");
-  if(cl) cl.innerHTML = renderChecklist(r);
-  if(updActive==="su"){
-    $("#su-hero").innerHTML = heroHtml(SU);
-    var total = (SU.commits_ahead||[]).length;
-    if(SU.state==="running"){ var pr=Array.isArray(SU.progress)?SU.progress:[0,0]; cn.textContent=(pr[0]||0)+" / "+(total||0); }
-    else cn.textContent = total||0;
+  var st=r.state||"idle", commits=(r.commits_ahead||[]), total=commits.length||0;
+  var split=$("#su-split"); if(!split) return;
+  var pr=Array.isArray(r.progress)?r.progress:[0,0];
+  var tf=pr[1]||0, df=pr[0]||0;
+  var cidx = (st==="running" && tf>0) ? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : -1;
+  var countText = (cidx>=0) ? ((cidx+1)+" / "+total) : String(total);
+  if(st==="checking"){
+    split.innerHTML='<div class="upd-full"><span class="upd-full-ico">&#8635;</span><div class="upd-full-txt"><b>Checking GitHub&hellip;</b><small>Contacting the repository&hellip;</small></div><div class="upd-full-bar"><i class="upd-full-anim"></i></div></div>';
+    return;
   }
+  if(st==="error"){
+    split.innerHTML='<div class="upd-full upd-err-box"><span class="upd-full-x">&#10007;</span><div class="upd-full-txt"><b>Update failed</b><small>'+esc(r.error||"see log below")+'</small></div></div>';
+    return;
+  }
+  if(!total && !(r.available)){
+    var m = r.installed_version ? ('&#10003; Already on '+esc(r.installed_version)+' &mdash; up to date') : 'Press &ldquo;Check&rdquo; to see available updates';
+    split.innerHTML='<div class="upd-full upd-empty-box"><span class="upd-full-ico">&#10003;</span><div class="upd-full-txt"><b>'+m+'</b></div></div>';
+    return;
+  }
+  var left='<div class="upd-left"><div class="upd-list-head"><b>Commits</b><span class="upd-count" id="su-count">'+countText+'</span></div>'+renderChecklist(r)+'</div>';
+  var right='<div class="upd-rail-col" id="su-rail-col">'+renderSuRail(r)+'</div>';
+  split.innerHTML=left+right;
 }
+
 async function updPoll() {
   let r;
   try { r = await api("/api/updates/status"); } catch (e) { return; }

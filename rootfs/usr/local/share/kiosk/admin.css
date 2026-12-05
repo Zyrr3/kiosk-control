@@ -608,14 +608,49 @@
   /* current-build marker + full-sha tooltip in checklist */
   .upd-cur { font-size:10px; color:#ffd166; background:rgba(255,209,102,.14); border:1px solid rgba(255,209,102,.4); padding:1px 7px; border-radius:999px; margin-left:6px; white-space:nowrap; vertical-align:middle; }
 
-  /* Option B updater hero (Software Updates) */
-  #su-hero{display:flex;flex-direction:column;align-items:center;text-align:center;padding:18px 12px 14px;margin:6px 0 2px}
-  #su-hero-pct{font-family:var(--font-head);font-size:46px;font-weight:800;color:var(--primary);line-height:1;letter-spacing:-.03em}
-  .upd-hero-err{color:#ff6b6b !important}
-  #su-hero-sub{font-size:12.5px;color:var(--muted);margin-top:6px;min-height:1.4em}
-  #su-hero-bar{width:100%;height:9px;background:#13171c;border-radius:999px;overflow:hidden;margin-top:12px}
-  #su-hero-bar > i{display:block;height:100%;background:var(--grad);transition:width .35s ease}
-  #su-checklist{display:flex;flex-direction:column;gap:2px;margin:0 0 6px}
+  /* updater: concept-B split grid (commit list left + terminal rail right) */
+  #panel-updates-software .upd-split{margin:4px 0 2px;min-height:60px}
+  #panel-updates-software .upd-grid{display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start}
+  #panel-updates-software .upd-left .upd-list-head{margin:0 0 10px}
+  #panel-updates-software .upd-left .upd-row{background:var(--elevated);border:none;border-radius:10px;padding:9px 12px;margin-bottom:7px}
+  #panel-updates-software .upd-left .upd-row + .upd-row{border-top:none;margin-top:7px}
+  #panel-updates-software .upd-left .upd-ck{border-radius:50%;width:22px;height:22px;font-size:12px}
+  #panel-updates-software .upd-left .upd-done .upd-ck{background:var(--success);color:#0c1410;border-color:var(--success)}
+  #panel-updates-software .upd-left .upd-now .upd-ck{background:var(--primary);color:#0c1410;border-color:var(--primary);box-shadow:0 0 0 3px rgba(55,207,166,.25)}
+  #panel-updates-software .upd-left .upd-m{font-size:13px}
+  #panel-updates-software .upd-left .upd-meta{color:#717a85}
+  #panel-updates-software .upd-full{display:flex;align-items:center;gap:16px;background:var(--elevated);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
+  #panel-updates-software .upd-full-ico,#panel-updates-software .upd-full-x{font-size:22px;flex:none}
+  #panel-updates-software .upd-full-x{color:#ff6b6b}
+  #panel-updates-software .upd-full-txt{flex:1;min-width:0}
+  #panel-updates-software .upd-full-txt b{font-family:var(--font-head);font-size:15px;display:block}
+  #panel-updates-software .upd-full-txt small{color:var(--muted);font-size:12px;display:block;margin-top:3px;line-height:1.4}
+  #panel-updates-software .upd-full-bar{width:160px;height:8px;background:#13171c;border-radius:999px;overflow:hidden;flex:none}
+  #panel-updates-software .upd-full-bar > i{display:block;height:100%;width:0;background:var(--grad)}
+  #panel-updates-software .upd-full-anim{animation:su-bar-move 1.1s ease-in-out infinite}
+  @keyframes su-bar-move{0%{width:12%;margin-left:0}50%{width:40%}100%{width:12%;margin-left:88%}}
+  #panel-updates-software .upd-rail-col{position:sticky;top:14px}
+  #panel-updates-software .su-rail{background:#0d1014;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+  #panel-updates-software .su-rail-head{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #1c2026;background:#10141a}
+  #panel-updates-software .su-dots span{width:9px;height:9px;border-radius:50%;background:#2a2f36}
+  #panel-updates-software .su-rail-lbl{margin-left:auto;font-size:11px;color:#6b7480;font-family:Consolas,"Cascadia Mono",monospace;letter-spacing:.04em}
+  #panel-updates-software .su-big-body{text-align:center;padding:16px 12px 14px;border-bottom:1px solid #1c2026}
+  #panel-updates-software .su-big{font-family:var(--font-head);font-size:46px;font-weight:800;line-height:1;color:var(--primary);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+  #panel-updates-software .su-count-big{color:var(--text)}
+  #panel-updates-software .su-phase{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#7a8490;margin-top:6px}
+  #panel-updates-software .su-rprog{width:100%;height:9px;background:#13171c;border-radius:999px;overflow:hidden;margin-top:12px}
+  #panel-updates-software .su-rprog > i{display:block;height:100%;background:var(--grad);transition:width .3s ease}
+  #panel-updates-software .su-log{font-family:Consolas,"Cascadia Mono",monospace;font-size:11px;line-height:1.6;padding:10px 12px;color:#8b939e;display:flex;flex-direction:column;gap:2px;max-height:180px;overflow-y:auto}
+  #panel-updates-software .su-log .l-cmd{color:#6b7480}
+  #panel-updates-software .su-log .l-ok{color:#6beabf}
+  #panel-updates-software .su-log .l-go{color:#7ad1ff}
+  #panel-updates-software .su-log .l-bar{color:#5fd3a0}
+  #panel-updates-software .su-log .l-dim{color:#58606b}
+  #panel-updates-software .su-log .l-err{color:#ff7a7a}
+  #panel-updates-software .su-rfoot{display:flex;align-items:center;gap:8px;padding:9px 12px;border-top:1px solid #1c2026;font-size:11px;color:#6b7480}
+  #panel-updates-software .su-eta{flex:1;min-width:0}
+  #panel-updates-software .su-pill{background:#161b22;border:1px solid #262c34;border-radius:999px;padding:4px 9px;font-family:var(--font-head);color:#aab3bd;font-size:10.5px;white-space:nowrap}
+
   .su-notice { margin:0 0 12px; padding:10px 14px; border-radius:10px; background:rgba(255,209,102,.12); border:1px solid rgba(255,209,102,.45); font-size:12.5px; color:#e6ddc7; line-height:1.5; }
   .su-notice-txt b { color:#ffe08a; }
   .su-notice-txt a { color:#ffd166; font-weight:600; }
