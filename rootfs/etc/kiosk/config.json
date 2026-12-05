@@ -12,7 +12,7 @@
     "splash_enabled": false,
     "boot_image": "boot-image.png",
     "page_css_enabled": true,
-    "page_css": ".main-navbar, nav.navbar.bg-dark { display: none !important; }"
+    "page_css": ".main-navbar, nav.navbar.bg-dark, .navbar.navbar-dark, .navbar-fixed-top, .site-header, .app-bar, .app__header, .topbar, main-navbar { display: none !important; } body { margin-top: 0 !important; padding-top: 0 !important; } .col.d-flex.flex-grow-1.justify-content-center.align-items-center { display: none !important; } h5.mb-0:has(i.fas.fa-truck), h5.mb-0:has(.fa-truck) { display: none !important; } a.btn-sm.btn-outline-primary.float-right, a[href*'CheckIn'].btn:has(i.fas.fa-plus), a[href*'Checkin'].btn:has(i.fas.fa-plus) { display: none !important; }"
   },
   "display": {
     "resolution": "1920x1080",

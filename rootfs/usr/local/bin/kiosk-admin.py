@@ -226,13 +226,14 @@ SU_FILES = [
     # the feature reaches running devices without a full reinstall.
     ("rootfs/usr/local/bin/kiosk-idle.py", "/usr/local/bin/kiosk-idle.py"),
     # kiosk-launch.sh controls the Chromium launch flags. Ship it via self-update
-    # so flag changes (e.g. loading the page-chrome extension) reach running
+    # so flag changes (e.g. user-stylesheet / page-chrome extension) reach running
     # devices without a full reinstall.
     ("rootfs/usr/local/bin/kiosk-launch.sh", "/usr/local/bin/kiosk-launch.sh"),
-    # Page-chrome remover: a minimal unpacked Chromium extension whose content
-    # script injects !important CSS at document_start to hide third-party nav
-    # bars / headings / action buttons on kiosk pages. --user-stylesheet-file is
-    # ignored by this Chromium build, so the extension is the reliable mechanism.
+    # Page-chrome remover: an unpacked Chromium extension whose content script
+    # injects !important CSS at document_start to hide third-party nav bars /
+    # headings / action buttons. Deployed alongside the config-driven custom.css
+    # (applied via --user-stylesheet-file) so whichever mechanism this browser
+    # build actually honors removes the chrome; both are harmless if both apply.
     ("rootfs/usr/local/share/kiosk/page-chrome/manifest.json", "/usr/local/share/kiosk/page-chrome/manifest.json"),
     ("rootfs/usr/local/share/kiosk/page-chrome/inject.css", "/usr/local/share/kiosk/page-chrome/inject.css"),
 ]
