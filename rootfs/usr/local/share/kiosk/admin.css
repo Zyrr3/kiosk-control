@@ -304,9 +304,13 @@
   #view-dashboard .panel-foot { margin-top: 8px; gap: 6px 12px; line-height: 1.4; }
   /* Services card absorbs slack; service list scrolls internally if cramped */
   #view-dashboard .dash-grid > article.card { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-  #view-dashboard .pw-head { margin-bottom: 8px; }
-  #view-dashboard .pw-clock { font-size: 22px; }
-  #view-dashboard .pw-date { margin-bottom: 7px; }
+  #view-dashboard .pw-head { margin-bottom: 5px; }
+  #view-dashboard .pw-clock { font-size: 20px; }
+  #view-dashboard .pw-date { margin-bottom: 5px; }
+  /* Kiosk card is now the sole dash-grid child — trim its vertical padding and
+     the reserved message slot so it sits tight instead of floating in a void */
+  #view-dashboard .pw-widget { padding: 8px 16px; }
+  #view-dashboard .pw-widget .msg { min-height: 8px; margin-top: 4px; }
   #view-dashboard .core-tiles { margin-bottom: 6px; }
   #view-dashboard .ctile { padding: 4px 10px 5px; }
   #view-dashboard .du-row { margin-bottom: 3px; }
@@ -409,10 +413,10 @@
   .icobtn svg { width: 15px; height: 15px; display: block; stroke-width: 2.25; }
   .icobtn:hover { background: rgba(55,207,166,.16); border-color: rgba(55,207,166,.55); color: var(--text); transform: translateY(-1px); }
   .icobtn.danger:hover { background: rgba(229,72,77,.12); border-color: rgba(229,72,77,.55); color: var(--danger); }
-  .pw-clock { font-family: var(--font-head); font-size: 22px; line-height: 1.05; margin-bottom: 1px; letter-spacing: -.02em;
+  .pw-clock { font-family: var(--font-head); font-size: 20px; line-height: 1.05; margin-bottom: 0; letter-spacing: -.02em;
               font-weight: 800; font-variant-numeric: tabular-nums; }
-  .pw-date { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
-  .pw-rows { display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--border); padding-top: 7px; }
+  .pw-date { color: var(--muted); font-size: 12px; margin-bottom: 4px; }
+  .pw-rows { display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--border); padding-top: 5px; }
   .pw-row { font-size: 11px; color: var(--muted); letter-spacing: .1em; text-transform: uppercase; display: flex; gap: 10px; align-items: baseline; min-width: 0; font-weight: 600; }
   .pw-row b { color: var(--text); font-family: var(--font-head); letter-spacing: -.01em; font-size: 12.5px; text-transform: none;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
