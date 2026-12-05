@@ -1,5 +1,5 @@
 [Desktop Entry]
 Name=Kiosk Control
-Comment=Fullscreen Chromium kiosk session with crash-restart guard
+Comment=Fullscreen browser kiosk session with crash-restart guard
 Exec=/usr/local/bin/kiosk-session.sh
 Type=Application

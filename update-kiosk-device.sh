@@ -103,10 +103,10 @@ rroot "bash $REM/$SRC_BASE/install-kiosk.sh" || warn "installer returned non-zer
 say "restarting LightDM so the fixed launcher runs and clears any stale Chromium profile lock (needs root)"
 rroot "systemctl restart lightdm >/dev/null 2>&1; echo lightdm-restart-done" || warn "lightdm restart returned non-zero — review above"
 
-# Give the session a moment to relaunch Chromium, then report status.
-say "waiting for Chromium to come back on the fixed launcher..."
+# Give the session a moment to relaunch the browser, then report status.
+say "waiting for the browser to come back on the fixed launcher..."
 for _ in $(seq 1 30); do
-    if SSH "pgrep -x chromium >/dev/null 2>&1"; then say "Chromium is running again on $HOST"; break; fi
+    if SSH "pgrep -xE 'chromium|thorium' >/dev/null 2>&1"; then say "The browser is running again on $HOST"; break; fi
     sleep 2
 done
 SSH "rm -rf '$REM'" >/dev/null 2>&1 || true

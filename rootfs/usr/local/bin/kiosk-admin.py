@@ -1271,7 +1271,7 @@ def ws_handshake(handler):
 
 
 def browser_running():
-    rc, _ = run(["pgrep", "-f", "chromium.*--kiosk"])
+    rc, _ = run(["pgrep", "-f", "(chromium|thorium).*--kiosk"])
     return rc == 0
 
 

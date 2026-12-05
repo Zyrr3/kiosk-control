@@ -46,9 +46,18 @@ if [ -d "$PAGE_CHROME_DIR" ]; then
   CHROMIUM_BASE_FLAGS+=(--load-extension="$PAGE_CHROME_DIR")
 fi
 export KIOSK_CHROMIUM_BASE_FLAGS="$(printf '%s\n' "${CHROMIUM_BASE_FLAGS[@]}")"
-# Chromium executable path — single source of truth shared by run_chromium() and
-# the generated idle wrapper (which otherwise only had the flags, no binary).
-CHROMIUM_BIN="/usr/bin/chromium"
+# Browser executable — single source of truth shared by run_chromium() and the
+# generated idle wrapper (which otherwise only had the flags, no binary). Prefer
+# Thorium, a Chromium fork that renders identically but is faster on Pi (SIMD/LTO
+# builds); fall back to Chromium so a device that has not installed Thorium yet
+# still launches. Resolved here so launcher changes reach running devices via
+# self-update without needing a reinstall.
+BROWSER_CANDIDATES="/usr/bin/thorium /opt/thorium/thorium /usr/bin/chromium"
+CHROMIUM_BIN=""
+for _c in $BROWSER_CANDIDATES; do
+    [ -x "$_c" ] && { CHROMIUM_BIN="$_c"; break; }
+done
+[ -n "$CHROMIUM_BIN" ] || CHROMIUM_BIN="/usr/bin/chromium"
 export KIOSK_CHROMIUM_BIN="$CHROMIUM_BIN"
 # Port Chromium listens on for the local debugging endpoint (see above). Kept in
 # sync with --remote-debugging-port so idle mode queries the right port.
@@ -280,7 +289,7 @@ run_chromium() {
     clear_chromium_locks "$CHROMIUM_USER_DATA_DIR"
     # Flags come from CHROMIUM_BASE_FLAGS (single source of truth); browser_flags
     # and the user-stylesheet are appended after, exactly as before.
-    /usr/bin/chromium "${CHROMIUM_BASE_FLAGS[@]}" \
+    "$CHROMIUM_BIN" "${CHROMIUM_BASE_FLAGS[@]}" \
         ${BROWSER_FLAGS[@]+"${BROWSER_FLAGS[@]}"} \
         ${PAGE_CSS_ARGS[@]+"${PAGE_CSS_ARGS[@]}"} \
         "$1"

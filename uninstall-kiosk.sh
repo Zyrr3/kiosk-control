@@ -47,11 +47,11 @@ rm -f /etc/systemd/system/kiosk-admin.service \
 rm -rf /etc/kiosk /usr/local/share/kiosk
 
 if [ "$REMOVE_PACKAGES" = "1" ]; then
-    echo "==> purging packages (this also removes chromium, lightdm, cups...)"
+    echo "==> purging packages (this also removes chromium/thorium-browser, lightdm, cups...)"
     export DEBIAN_FRONTEND=noninteractive
     apt-get purge -y openssh-server lightdm xorg xserver-xorg-core \
         xserver-xorg-input-libinput xinit x11-utils x11-xserver-utils dbus-x11 \
-        scrot chromium cups cups-client cups-ipp-utils novnc x11vnc websockify \
+        scrot chromium thorium-browser cups cups-client cups-ipp-utils novnc x11vnc websockify \
         dhcpcd5 fonts-liberation 2>/dev/null || true
     apt-get autoremove -y --purge >/dev/null 2>&1 || true
 fi

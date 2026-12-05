@@ -161,6 +161,44 @@ export DEBIAN_FRONTEND=noninteractive
 # this build at power-on, so it was removed entirely.
 PKGS='openssh-server lightdm lightdm-gtk-greeter xorg xserver-xorg-core xserver-xorg-input-libinput xinit x11-utils x11-xserver-utils dbus-x11 scrot chromium openbox unclutter cups cups-client cups-ipp-utils novnc x11vnc websockify network-manager wpasupplicant iw python3 python3-yaml curl ca-certificates fonts-liberation iproute2'
 
+# --- browser: Thorium on Raspberry Pi (arm64) ------------------------------
+# Thorium is a Chromium fork that renders identically but is faster on Pi
+# (SIMD/LTO builds). The apt mirror dl.thorium.rocks is amd64-only, so on arm64
+# we download the latest official arm64 .deb from the active Thorium releases and
+# install it via apt — dependencies and progress handled like any other package.
+# Existing devices pick it up when the installer re-runs (idempotent: skips if
+# already installed). If resolution/download/install fails we keep Chromium so a
+# fresh install never breaks. On non-arm64 we keep plain Chromium.
+install_thorium_arm64() {
+    command -v thorium >/dev/null 2>&1 && { info "Thorium already installed — leaving it as-is"; return 0; }
+    info "resolving latest Thorium (arm64) release ..."
+    local token="" url tmp rc=1 resp
+    [ -n "${KIOSK_GITHUB_TOKEN:-}" ] && token="--header 'Authorization: Bearer ${KIOSK_GITHUB_TOKEN}'"
+    # Grab the current release's *_arm64.deb download URL straight from GitHub. The
+    # URL embeds the release tag, so no separate field parsing is needed (and the
+    # API JSON has a space after "tag_name", which breaks naive grep).
+    resp="$(curl -fsS $token "https://api.github.com/repos/gz83/thorium/releases/latest" 2>/dev/null)"
+    [ -n "$resp" ] || { warn "could not reach GitHub to resolve Thorium — keeping Chromium"; return 1; }
+    url="$(printf '%s' "$resp" | grep -oE 'https://github\.com/gz83/thorium/releases/download/[^"]*_arm64\.deb' | head -1)"
+    if [ -z "$url" ]; then
+        warn "could not resolve Thorium arm64 .deb — keeping Chromium"
+        return 1
+    fi
+    info "downloading ${url##*/} ..."
+    tmp="$(mktemp /tmp/thorium-arm64-XXXX.deb)"
+    if curl -fL --progress-bar --max-time=300 -o "$tmp" "$url" 2>/dev/null && [ -s "$tmp" ]; then
+        info "installing Thorium ..."
+        apt-get update -qq >/dev/null 2>&1 || true
+        DEBIAN_FRONTEND=noninteractive apt-get install -y "$tmp" >/dev/null 2>&1
+        rc=$?
+        rm -f "$tmp"
+        if [ "$rc" -eq 0 ]; then ok "Thorium installed"; else warn "Thorium install failed — keeping Chromium"; return 1; fi
+    else
+        warn "download of Thorium failed — keeping Chromium"; rm -f "$tmp"; return 1
+    fi
+    return 0
+}
+
 MISSING=""
 for p in $PKGS; do
     dpkg -s "$p" >/dev/null 2>&1 || MISSING="$MISSING $p"
@@ -364,11 +402,24 @@ else
     ok "packages installed"
 fi
 
+# On Raspberry Pi (arm64) add Thorium on top of the base packages. Idempotent;
+# falls back to Chromium if anything fails so a fresh install never breaks.
+if [ "$ARCH" = "arm64" ]; then
+    install_thorium_arm64 || true
+fi
+
 # =============================================================================
 step 3 "Sanity check — required binaries"
 # =============================================================================
+# Browser binary name for the sanity check: Thorium on arm64 when present, else
+# Chromium. Kept as a variable so all three browser checks below stay in sync.
+if [ "$ARCH" = "arm64" ] && command -v thorium >/dev/null 2>&1; then
+    BROWSER_BIN_NAME="thorium"
+else
+    BROWSER_BIN_NAME="chromium"
+fi
 MISSING_BIN=""
-for b in chromium openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc websockify sshd; do
+for b in "$BROWSER_BIN_NAME" openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc websockify sshd; do
     command -v "$b" >/dev/null 2>&1 || MISSING_BIN="$MISSING_BIN $b"
 done
 # novnc is a file package (no binary) — check its web client instead.
@@ -379,6 +430,7 @@ done
 # if it still can't be fixed. Healthy installs skip this entirely.
 pkg_for_bin() {
     case "$1" in
+        thorium)           echo thorium-browser;;
         chromium)          echo chromium;;
         openbox)           echo openbox;;
         unclutter)         echo unclutter;;
@@ -402,7 +454,7 @@ if [ -n "$MISSING_BIN" ]; then
     done
     # Re-check: anything still missing is present-but-broken → force reinstall.
     MISSING_BIN=""
-    for b in chromium openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc websockify sshd; do
+    for b in "$BROWSER_BIN_NAME" openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc websockify sshd; do
         command -v "$b" >/dev/null 2>&1 || MISSING_BIN="$MISSING_BIN $b"
     done
     [ -f /usr/share/novnc/vnc.html ] || MISSING_BIN="$MISSING_BIN novnc-web-client"
@@ -416,7 +468,7 @@ fi
 
 # Final verification — abort rather than ship a broken kiosk.
 MISSING_BIN=""
-for b in chromium openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc websockify sshd; do
+for b in "$BROWSER_BIN_NAME" openbox unclutter lpstat nmcli xrandr xdpyinfo lightdm x11vnc websockify sshd; do
     command -v "$b" >/dev/null 2>&1 || MISSING_BIN="$MISSING_BIN $b"
 done
 [ -f /usr/share/novnc/vnc.html ] || MISSING_BIN="$MISSING_BIN novnc-web-client"
@@ -424,7 +476,7 @@ if [ -n "$MISSING_BIN" ]; then
     err "required components still missing after install attempt:$MISSING_BIN — aborting"
     exit 1
 else
-    ok "all required binaries present (chromium, openbox, unclutter, lightdm, xrandr, xdpyinfo, x11vnc, websockify, sshd, lpstat, nmcli) + noVNC web client"
+    ok "all required binaries present ($BROWSER_BIN_NAME, openbox, unclutter, lightdm, xrandr, xdpyinfo, x11vnc, websockify, sshd, lpstat, nmcli) + noVNC web client"
 fi
 
 # =============================================================================
