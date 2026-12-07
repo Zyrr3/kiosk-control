@@ -1075,6 +1075,34 @@ def selfupdate_check():
             "rate_limited": rate_limited}
 
 
+_LAUNCHER_BASENAMES = frozenset({
+    # These are deployed by self-update, which downloads them from
+    # raw.githubusercontent.com (always 0644) and swaps them in via os.replace()
+    # WITHOUT chmod. A stripped kiosk-launch.sh makes LightDM's session fail
+    # silently -- black screen, no browser. We re-assert the exec bit at startup
+    # and after every update so this self-heals even if a future deploy strips it.
+    "kiosk-launch.sh",
+    "kiosk-session.sh",
+    "kiosk-idle.py",
+    "kiosk-scheduler.py",
+    "kiosk-admin.py",
+})
+
+
+def ensure_launcher_exec_bits():
+    """Re-assert the executable bit on the kiosk launcher scripts (best effort)."""
+    bin_dir = "/usr/local/bin"
+    for name in _LAUNCHER_BASENAMES:
+        path = os.path.join(bin_dir, name)
+        try:
+            if os.path.isfile(path):
+                mode = os.stat(path).st_mode
+                if not (mode & 0o111):
+                    os.chmod(path, mode | 0o755)
+        except OSError:  # noqa: BLE001 -- never block startup / an update
+            pass
+
+
 def selfupdate_apply():
     """Download the latest branch files, verify + back up + atomically swap
     each, syntax-check the new kiosk-admin.py before committing, then restart.
@@ -1212,6 +1240,9 @@ def selfupdate_apply():
             _su_line(f"commit marker -> {latest_commit}")
         except Exception as e:  # noqa: BLE001
             _su_line(f"note: could not write COMMIT marker: {e!r}")
+        # Self-heal exec bits: raw.githubusercontent serves these as 0644, so the
+        # freshly swapped-in kiosk-launch.sh would otherwise be non-executable.
+        ensure_launcher_exec_bits()
         with _SELFUPDATE["lock"]:
             _SELFUPDATE.update(progress=[n_files, n_files],
                                installed_version=target_ver or None,
@@ -3910,6 +3941,11 @@ def main():
     if not os.path.isfile(CONFIG_PATH):
         print(f"missing {CONFIG_PATH}", file=sys.stderr)
         sys.exit(1)
+    # Self-heal: a stripped exec bit on kiosk-launch.sh (from a self-update that
+    # downloaded it as 0644) makes the LightDM session fail with a black screen.
+    # Re-assert launcher exec bits on every startup, right after an update's own
+    # service restart too, so this never leaves the browser unable to launch.
+    ensure_launcher_exec_bits()
     srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
     log(f"listening on 0.0.0.0:{PORT}")
     # Start the GitHub auto-update loop in the background. It is inert until the
