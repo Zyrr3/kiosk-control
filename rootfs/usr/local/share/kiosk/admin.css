@@ -608,9 +608,9 @@
   /* current-build marker + full-sha tooltip in checklist */
   .upd-cur { font-size:10px; color:#ffd166; background:rgba(255,209,102,.14); border:1px solid rgba(255,209,102,.4); padding:1px 7px; border-radius:999px; margin-left:6px; white-space:nowrap; vertical-align:middle; }
 
-  /* updater: concept-B split grid (commit list left + terminal rail right) */
+  /* updater: single-column commit list (no side rail) */
   #panel-updates-software .upd-split{margin:4px 0 2px;min-height:60px}
-  #panel-updates-software .upd-grid{display:grid;grid-template-columns:1fr 300px;gap:16px;align-items:start}
+  #panel-updates-software .upd-col{width:100%;min-width:0}
   #panel-updates-software .upd-left .upd-list-head{margin:0 0 10px}
   #panel-updates-software .upd-left .upd-row{background:var(--elevated);border:none;border-radius:10px;padding:9px 12px;margin-bottom:7px}
   #panel-updates-software .upd-left .upd-row + .upd-row{border-top:none;margin-top:7px}
@@ -619,16 +619,7 @@
   #panel-updates-software .upd-left .upd-now .upd-ck{background:var(--primary);color:#0c1410;border-color:var(--primary);box-shadow:0 0 0 3px rgba(55,207,166,.25)}
   #panel-updates-software .upd-left .upd-m{font-size:13px}
   #panel-updates-software .upd-left .upd-meta{color:#717a85}
-  #panel-updates-software .upd-full{display:flex;align-items:center;gap:16px;background:var(--elevated);border:1px solid var(--border);border-radius:12px;padding:16px 18px}
-  #panel-updates-software .upd-full-ico,#panel-updates-software .upd-full-x{font-size:22px;flex:none}
-  #panel-updates-software .upd-full-x{color:#ff6b6b}
-  #panel-updates-software .upd-full-txt{flex:1;min-width:0}
-  #panel-updates-software .upd-full-txt b{font-family:var(--font-head);font-size:15px;display:block}
-  #panel-updates-software .upd-full-txt small{color:var(--muted);font-size:12px;display:block;margin-top:3px;line-height:1.4}
-  #panel-updates-software .upd-full-bar{width:160px;height:8px;background:#13171c;border-radius:999px;overflow:hidden;flex:none}
-  #panel-updates-software .upd-full-bar > i{display:block;height:100%;width:0;background:var(--grad)}
-  #panel-updates-software .upd-full-anim{animation:su-bar-move 1.1s ease-in-out infinite}
-  @keyframes su-bar-move{0%{width:12%;margin-left:0}50%{width:40%}100%{width:12%;margin-left:88%}}
+
   #panel-updates-software .upd-rail-col{position:sticky;top:14px}
   #panel-updates-software .su-rail{background:#0d1014;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
   #panel-updates-software .su-rail-head{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid #1c2026;background:#10141a}

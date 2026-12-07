@@ -1325,18 +1325,14 @@ function renderUpd(r){
   var tf=pr[1]||0, df=pr[0]||0;
   var cidx = (st==="running" && tf>0) ? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : -1;
   var countText = (cidx>=0) ? ((cidx+1)+" / "+total) : String(total);
-  // Always render the split grid so the terminal rail never disappears.
+  // Single-column layout: full-width commit list, no side rail.
   var leftHead='<div class="upd-list-head"><b>Commits</b><span class="upd-count" id="su-count">'+countText+'</span></div>';
   var leftBody;
   if(st==="checking"){ leftBody='<p class="upd-empty">Checking GitHub&hellip;</p>'; }
   else if(!total && !(r.available)){
-    leftBody = r.installed_version
-      ? '<p class="upd-empty">&#10003; Already on '+esc(r.installed_version)+' &mdash; nothing to update</p>'
-      : '<p class="upd-empty">Press &ldquo;Check&rdquo; to see available updates.</p>';
+    leftBody='<p class="upd-empty">Press &ldquo;Check&rdquo; to see available updates.</p>';
   } else { leftBody=renderChecklist(r); }
-  var left='<div class="upd-left">'+leftHead+leftBody+'</div>';
-  var right='<div class="upd-rail-col" id="su-rail-col">'+renderSuRail(r)+'</div>';
-  split.innerHTML='<div class="upd-grid">'+left+right+'</div>';
+  split.innerHTML='<div class="upd-left upd-col">'+leftHead+leftBody+'</div>';
 }
 async function updPoll() {
   let r;
