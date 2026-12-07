@@ -1659,7 +1659,14 @@ def wait_for_print_job(name, job_id, timeout=75):
         mine = [j for j in printer_queue(name) if j[0] == job_id]
         if not mine:
             return True, "printed — job completed"
-        last_reason = mine[-1][1] or last_reason
+        # A failed job stays in the queue with a parenthesised reason (e.g.
+        # "Printer server down"). Report it immediately instead of polling the
+        # full timeout -- this is what turns 'online but won't print' from a 75s
+        # hang into an instant, clear failure.
+        failed = mine[-1][1]
+        if failed:
+            return False, f"print failed ({failed})"
+        last_reason = failed or last_reason
     mine = [j for j in printer_queue(name) if j[0] == job_id]
     if not mine:
         return True, "printed — job completed"
@@ -1668,6 +1675,42 @@ def wait_for_print_job(name, job_id, timeout=75):
         return False, f"still queued after {timeout}s ({reason})"
     return False, (f"still in queue after {timeout}s — no error reported by CUPS; "
                    f"check the printer itself")
+
+
+_FAIL_REASONS = frozenset({
+    # printer-state-reasons CUPS sets when a queue can't actually print. We use
+    # these to fail a test print FAST with a clear reason instead of hanging for
+    # 75s on a destination that is "enabled/online" in CUPS but unreachable.
+    "destination-offline", "finding-printer", "processing-stopped",
+    "no-connection", "host-unreachable", "printer-down", "port-unreachable",
+    "none-or-unsupported-auth-methods", "authentication-required",
+})
+
+
+def printer_state_reasons(name):
+    """CUPS printer-state-reasons for a queue (authoritative, port-independent)."""
+    try:
+        rc, out = run(["lpstat", "-p", name, "-l"])
+        m = re.search(r"printer-state-reasons=([^\r\n]*)", out)
+        if not m:
+            return []
+        return [r.strip().lower() for r in m.group(1).split(",") if r.strip()]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def printer_unreachable_reason(name):
+    """Human reason if the queue looks unreachable/offline, else ''.
+
+    A CUPS queue can read as 'enabled / online' while its destination is down --
+    e.g. an IPP print server that dropped off the network. CUPS records this in
+    printer-state-reasons, so we fail fast with that instead of submitting a job
+    that will stall for the full 75s wait.
+    """
+    for r in printer_state_reasons(name):
+        if r in _FAIL_REASONS:
+            return f"destination not reachable ({r.replace('-', ' ').title()})"
+    return ""
 
 
 def system_display_info():
@@ -3847,6 +3890,12 @@ class Handler(BaseHTTPRequestHandler):
         name = str(body.get("name", ""))
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,63}", name):
             return self._json(400, {"error": "invalid printer name"})
+        # Fail fast when CUPS already knows the destination is unreachable.
+        # Avoids the 'online but won't print' 75s hang and tells the user why.
+        unr = printer_unreachable_reason(name)
+        if unr:
+            return self._json(500, {"ok": False, "result": unr,
+                                    "detail": "job not sent"})
         testfile = "/tmp/kiosk-testpage.txt"
         with open(testfile, "w") as f:
             f.write(f"KIOSK TEST PAGE\nhost: {os.uname().nodename}\n"
