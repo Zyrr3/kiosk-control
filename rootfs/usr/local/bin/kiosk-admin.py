@@ -1369,7 +1369,8 @@ def check_password(cfg, password):
 def run(cmd, **kw):
     """Run a command, return (rc, stdout+stderr). Never raises."""
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=60, **kw)
+        p = subprocess.run(cmd, capture_output=True, text=True,
+                           timeout=kw.pop("timeout", 60), **kw)
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except Exception as e:  # noqa: BLE001
         return -1, str(e)
@@ -1711,6 +1712,426 @@ def printer_unreachable_reason(name):
         if r in _FAIL_REASONS:
             return f"destination not reachable ({r.replace('-', ' ').title()})"
     return ""
+
+
+_ESC_MAP = (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ('"', "&quot;"))
+
+
+def _esc(s):
+    """Minimal HTML escaping so printer config can't break the test page."""
+    s = str(s)
+    for a, b in _ESC_MAP:
+        s = s.replace(a, b)
+    return s
+
+
+def _parse_printers_conf():
+    """Parse /etc/cups/printers.conf (root-only) into {queue_name: fields}.
+
+    This is CUPS's authoritative config file and carries every field the test
+    page wants -- DeviceURI, MakeModel, Info, Location, State, Accepting, Reason
+    and the Option/Attribute lines for current settings and toner levels. Unlike
+    `lpstat -p <name> -l`, which omits these for network / implicitclass queues,
+    it is complete and safe to read while cupsd runs (CUPS rewrites it atomically).
+    Repeated keys (many Option lines) are kept as lists. Returns {} if unreadable.
+    """
+    path = "/etc/cups/printers.conf"
+    try:
+        with open(path, "r", encoding="utf-8", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return {}
+    printers = {}
+    cur = None
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("<Printer ") and line.endswith(">"):
+            cur = line[len("<Printer "):-1].strip()
+            printers[cur] = {}
+            continue
+        if line == "</Printer>":
+            cur = None
+            continue
+        if cur is None:
+            continue
+        key, _, val = line.partition(" ")
+        key = key.strip()
+        if not key:
+            continue
+        val = val.strip()
+        prev = printers[cur].get(key)
+        if isinstance(prev, list):
+            prev.append(val)
+        elif prev is None:
+            printers[cur][key] = val
+        else:
+            printers[cur][key] = [prev, val]
+    return printers
+
+
+def _block_get(block, key):
+    """Single value for a (possibly repeated) key in a parsed printers.conf block."""
+    v = block.get(key)
+    if isinstance(v, list):
+        return v[-1] if v else ""
+    return v or ""
+
+
+def _split_csv(val):
+    return [p.strip() for p in (val or "").split(",") if p.strip()]
+
+
+def _clean_make_model(raw):
+    """'HP Color LaserJet Pro MFP 4302, driverless, cups-filters 1.28.17' -> short."""
+    raw = (raw or "").strip()
+    if not raw:
+        return ""
+    for sep in (", driverless", ", brltty"):
+        idx = raw.find(sep)
+        if idx != -1:
+            return raw[:idx].strip()
+    return raw
+
+
+def _conf_reasons(block):
+    """Reasons from the printers.conf 'Reason' field, e.g. 'off-line no-connection'."""
+    r = (block.get("Reason") or "").strip().lower()
+    if not r or r == "none":
+        return []
+    return [x for x in r.replace(",", " ").split() if x]
+
+
+def _parse_conf_options(block):
+    """Option KEY VALUE pairs from a printers.conf block into an ordered dict."""
+    opts = {}
+    raw = block.get("Option")
+    items = raw if isinstance(raw, list) else ([raw] if raw else [])
+    for item in items:
+        if not item:
+            continue
+        parts = item.split(None, 1)
+        if len(parts) == 2:
+            opts[parts[0]] = parts[1].strip().strip('"')
+    return opts
+
+
+def _parse_markers(block):
+    """Toner/ink levels from printers.conf 'Attribute marker-*' lines.
+
+    Returns [{'name','color','level'}]; level -1 means unknown/unreported. CUPS
+    escapes '#' as '\\#' in this file, so strip the leading backslash before use.
+    """
+    attrs = block.get("Attribute")
+    items = attrs if isinstance(attrs, list) else ([attrs] if attrs else [])
+    parsed = {}
+    for item in items:
+        if not item:
+            continue
+        parts = item.split(None, 1)
+        if len(parts) == 2 and parts[0].startswith("marker-"):
+            parsed[parts[0]] = parts[1].strip()
+
+    def g(key):
+        return _split_csv(parsed.get(key, ""))
+    names, colors, levels, types = (g("marker-names"), g("marker-colors"),
+                                    g("marker-levels"), g("marker-types"))
+    out = []
+    n = max(len(names), len(colors), len(levels))
+    for i in range(n):
+        name = names[i] if i < len(names) else "Marker %d" % (i + 1)
+        raw_c = colors[i] if i < len(colors) and colors[i] else ""
+        c = raw_c.lstrip("\\#").lower()
+        if not c or raw_c.lower() == "none":
+            c = "888888"
+        level = -1
+        if i < len(levels):
+            try:
+                level = int(levels[i])
+            except ValueError:
+                level = -1
+        out.append({"name": name, "color": c or "888888", "level": level,
+                    "type": types[i] if i < len(types) else ""})
+    return out
+
+
+def printer_config(name):
+    """Gather a printer's live configuration for the test page (runs as root).
+
+    Primary source is /etc/cups/printers.conf -- authoritative and complete even
+    for network / implicitclass queues that `lpstat -l` omits. Falls back to
+    lpstat/lpoptions if the file can't be read. A missing/unreachable printer
+    just yields empty fields (and no exceptions).
+    """
+    cfg = {
+        "name": name,
+        "host": os.uname().nodename,
+        "time": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "device_uri": "", "model": "", "info": "", "location": "",
+        "state": "", "enabled": False, "reasons": [], "options": {},
+        "markers": [],
+    }
+    block = _parse_printers_conf().get(name) or {}
+
+    cfg["device_uri"] = _block_get(block, "DeviceURI").strip()
+    cfg["model"] = _clean_make_model(_block_get(block, "MakeModel"))
+    cfg["info"] = _block_get(block, "Info").strip()
+    cfg["location"] = _block_get(block, "Location").strip()
+
+    state = (_block_get(block, "State") or "").strip().lower()
+    if state in ("printing", "processing"):
+        cfg["state"] = "printing"
+    elif state == "offline":
+        cfg["state"] = "offline"
+    elif state == "idle":
+        cfg["state"] = "idle"
+    cfg["enabled"] = _block_get(block, "Accepting").strip().lower() == "yes"
+
+    # Authoritative CUPS reasons (e.g. 'off-line', 'no-connection') rather than
+    # any parenthetical that happens to sit in the Model/info line; fall back to
+    # the printers.conf Reason field when lpstat exposes nothing.
+    cfg["reasons"] = printer_state_reasons(name) or _conf_reasons(block)
+    cfg["options"] = _parse_conf_options(block)
+    cfg["markers"] = _parse_markers(block)
+
+    # Fallbacks if printers.conf was unreadable: pull what lpstat can still give.
+    if not cfg["device_uri"]:
+        rc, out = run(["lpstat", "-p", name, "-v"])
+        for line in out.splitlines():
+            prefix = "device for " + name.lower() + ": "
+            if line.lower().startswith(prefix):
+                cfg["device_uri"] = line.split(":", 1)[1].strip()
+                break
+    if not cfg["model"]:
+        rc, lo = run(["lpstat", "-p", name, "-l"])
+        for line in lo.splitlines():
+            low = line.strip().lower()
+            if low.startswith("model:"):
+                cfg["model"] = line.split(":", 1)[1].strip()
+    return cfg
+
+
+_TEST_PAGE_TEMPLATE = """<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8">
+<style>
+@page { size: A4; margin: 14mm; }
+* { box-sizing: border-box; }
+body { font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+       margin: 0; color: #23303f; background: #fff; }
+.hdr { display:flex; align-items:center; justify-content:space-between;
+       padding: 0 0 16px; border-bottom: 3px solid #39cfaa; }
+.brand { display:flex; align-items:center; gap: 10px; font-weight: 800;
+         font-size: 20px; color: #10232c; letter-spacing: .3px; }
+.brand .dot { width: 14px; height: 14px; border-radius: 50%;
+              background: linear-gradient(135deg, #39cfaa, #2e86de);
+              box-shadow: 0 0 0 4px rgba(57,207,170,.2); }
+.ver { font-size: 12px; color: #6b7688; font-weight: 600;
+       text-transform: uppercase; letter-spacing: .18em; }
+.title { display:flex; align-items:center; justify-content:space-between;
+         flex-wrap: wrap; gap: 12px; margin: 22px 0 24px; }
+.title h1 { margin: 0; font-size: 30px; color: #10232c; font-weight: 800; }
+.status { display:inline-flex; align-items:center; gap: 8px; padding: 8px 14px;
+          border-radius: 999px; color: #fff; font-weight: 700; font-size: 13px; }
+.status .live { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
+.card { border: 1px solid #e3e8ef; border-radius: 12px; padding: 14px 16px;
+        background: #fafbfc; }
+.card .k { font-size: 11px; text-transform: uppercase; letter-spacing: .1em;
+           color: #8a94a3; font-weight: 700; margin-bottom: 6px; }
+.card .v { font-size: 14.5px; color: #1c2733; word-break: break-all; font-weight: 600; }
+h2.section { font-size: 13px; text-transform: uppercase; letter-spacing: .12em;
+             color: #6b7688; font-weight: 800; margin: 6px 0 12px;
+             border-left: 4px solid #39cfaa; padding-left: 10px; }
+.opt { display:flex; justify-content:space-between; gap: 12px; padding: 9px 0;
+       border-bottom: 1px dashed #e6eaf0; font-size: 14px; }
+.opt:last-child { border-bottom: none; }
+.opt .k { color:#37434f; font-weight:600; }
+.opt .v { color:#6b7688; font-weight:600;
+          font-family: 'Cascadia Mono', Consolas, monospace; }
+.swatches { display:flex; gap: 10px; margin: 4px 0 26px; }
+.swatches .sw { width: 42px; height: 42px; border-radius: 10px;
+                box-shadow: inset 0 0 0 1px rgba(0,0,0,.06); }
+.bars { display:flex; flex-direction:column; gap: 10px; margin: 4px 0 26px; }
+.bar { display:flex; align-items:center; gap: 10px; font-size: 13px; }
+.bar .mc { width: 16px; height: 16px; border-radius: 4px; flex: 0 0 auto;
+          box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.bar .lbl { width: 150px; color:#37434f; font-weight:600; white-space:nowrap;
+           overflow:hidden; text-overflow:ellipsis; }
+.bar .track { flex: 1 1 auto; height: 12px; background:#eef1f5;
+              border-radius: 999px; overflow:hidden; }
+.bar .fill { height:100%; border-radius: 999px; transition: width .4s ease; }
+.bar .pct { width: 46px; text-align:right; color:#6b7688; font-weight:700;
+           font-family: 'Cascadia Mono', Consolas, monospace; }
+.half { line-height: 1.5; font-size: 13px; color:#586372; }
+.foot { margin-top: 30px; padding-top: 14px; border-top: 2px solid #eef1f5;
+        display:flex; justify-content:space-between; font-size: 11.5px; color:#8a94a3; }
+</style>
+</head>
+<body>
+  <header class="hdr">
+    <div class="brand"><span class="dot"></span> Kiosk Control</div>
+    <div class="ver">Printer Test Page</div>
+  </header>
+
+  <section class="title">
+    <h1>{NAME}</h1>
+    <span class="status" style="background:{SCOLOR}"><span class="live"></span>{LABEL}</span>
+  </section>
+
+  <div class="grid">
+    <div class="card"><div class="k">Host</div><div class="v">{HOST}</div></div>
+    <div class="card"><div class="k">Device URI</div><div class="v">{URI}</div></div>
+    <div class="card"><div class="k">Model / Driver</div><div class="v">{MODEL}</div></div>
+    <div class="card"><div class="k">State</div><div class="v">{STATE}</div></div>
+    <div class="card"><div class="k">Location</div><div class="v">{LOC}</div></div>
+    <div class="card"><div class="k">Info</div><div class="v">{INFO}</div></div>
+  </div>
+
+  <h2 class="section">Current Configuration</h2>
+  <div>{ROWS}</div>
+
+  <h2 class="section">Colour Check</h2>
+  <div class="swatches">{SWATCHES}</div>
+
+  <h2 class="section">Toner &amp; Consumables</h2>
+  <div class="bars">{MARKERS}</div>
+
+  <div class="foot">
+    <span class="half">Generated {TIME}</span>
+    <span class="half">Kiosk Control &middot; {HOST}</span>
+  </div>
+</body>
+</html>"""
+
+
+def _opt_label(key):
+    """Human label for a printer option key, or the key itself if unknown."""
+    return {
+        "media": "Media / Page size",
+        "pagesize": "Page size",
+        "printer-resolution": "Resolution",
+        "resolution": "Resolution",
+        "print-color-mode": "Color mode",
+        "cupscolormode": "Color mode",
+        "duplex": "Duplex",
+        "sides": "Sides",
+        "output-bin": "Output bin",
+        "number-up": "Pages per sheet",
+    }.get(key.lower(), key)
+
+
+def render_test_page_html(cfg):
+    """Return a pretty, coloured HTML test page describing the printer."""
+    name = _esc(cfg.get("name") or "Printer")
+    host = _esc(cfg.get("host") or "?")
+    uri = _esc((cfg.get("device_uri") or "").strip() or "n/a")
+    model = _esc((cfg.get("model") or "").strip() or "unknown")
+    info = _esc((cfg.get("info") or "").strip() or "\u2014")
+    loc = _esc((cfg.get("location") or "").strip() or "n/a")
+    time_s = _esc(cfg.get("time") or "?")
+    enabled = bool(cfg.get("enabled"))
+    reasons = cfg.get("reasons") or []
+    state = (cfg.get("state") or "unknown").title()
+
+    if not enabled:
+        scolor, label = "#ff6b6b", "Offline"
+    elif reasons:
+        scolor, label = "#ffb400", "Attention: " + _esc(reasons[0])
+    elif state.lower() == "printing":
+        scolor, label = "#f5a623", "Printing\u2026"
+    else:
+        scolor, label = "#39cf8e", "Online \u2014 idle"
+
+    opts = cfg.get("options") or {}
+    ordered = ["media", "printer-resolution", "resolution", "print-color-mode",
+               "cupscolormode", "duplex", "sides", "output-bin", "number-up"]
+    used, rows, shown = set(), "", 0
+    for k in ordered:
+        if k in opts and opts[k] not in ("", "None"):
+            rows += ('<div class="opt"><span class="k">%s</span>'
+                     '<span class="v">%s</span></div>') % (_esc(_opt_label(k)),
+                     _esc(opts[k]))
+            shown += 1
+            used.add(k.lower())
+    # Any remaining options not in the curated list, sorted for stability.
+    for k in sorted(opts):
+        if k.lower() in used or opts[k] in ("", "None"):
+            continue
+        rows += ('<div class="opt"><span class="k">%s</span>'
+                 '<span class="v">%s</span></div>') % (_esc(k), _esc(opts[k]))
+        shown += 1
+        used.add(k.lower())
+    if not shown:
+        rows = ('<div class="opt"><span class="k">Media</span>'
+                '<span class="v">default (driver)</span></div>')
+
+    # Toner / ink levels with colour bars (CMYK when the printer reports markers).
+    bar_html, mshown = "", 0
+    for m in (cfg.get("markers") or []):
+        lvl = m.get("level")
+        # Only show consumables the printer actually reports a level for.
+        if not isinstance(lvl, int) or lvl < 0:
+            continue
+        color = m.get("color") or "888888"
+        if not color.startswith("#"):
+            color = "#" + color
+        name_s = _esc(m.get("name") or "Marker")
+        if isinstance(lvl, int) and lvl >= 0:
+            pct = max(0, min(100, lvl))
+            fill, pct_txt = ("width:%d%%" % pct, "%d%%" % pct)
+        else:
+            fill, pct_txt = "width:0%", "\u2014"
+        bar_html += ('<div class="bar"><span class="mc" style="background:%s">'
+                     '</span><span class="lbl">%s</span><span class="track">'
+                     '<span class="fill" style="%s;background:%s"></span></span>'
+                     '<span class="pct">%s</span></div>') % (color, name_s, fill,
+                     color, pct_txt)
+        mshown += 1
+    if not mshown:
+        bar_html = ('<div class="opt"><span class="k">Toner levels</span>'
+                    '<span class="v">not reported by printer</span></div>')
+
+    swatches = "".join('<span class="sw" style="background:%s"></span>' % c
+                       for c in ("#ff4d4d", "#ffa502", "#ffd166",
+                                 "#2ecd72", "#3aa3ff", "#a855f7"))
+
+    data = {"NAME": name, "HOST": host, "URI": uri, "MODEL": model,
+            "INFO": info, "LOC": loc, "STATE": state, "TIME": time_s,
+            "SCOLOR": scolor, "LABEL": label, "ROWS": rows, "SWATCHES": swatches,
+            "MARKERS": bar_html}
+    html = _TEST_PAGE_TEMPLATE
+    for k, v in data.items():
+        html = html.replace("{" + k + "}", v)
+    return html
+
+
+def _render_test_pdf(html, pdf_path):
+    """Render test-page HTML to a colour PDF via headless Chromium. Best effort."""
+    html_path = "/tmp/kiosk-testpage.html"
+    try:
+        with open(html_path, "w", encoding="utf-8") as f:
+            f.write(html)
+    except Exception:  # noqa: BLE001
+        return False
+    udd = "/tmp/kiosk-chromium-%d" % os.getpid()
+    try:
+        os.makedirs(udd, exist_ok=True)
+    except OSError:
+        pass
+    cmd = ["chromium", "--headless", "--disable-gpu", "--no-sandbox",
+           "--hide-scrollbars", "--force-device-scale-factor=1",
+           "--user-data-dir=" + udd,
+           "--print-to-pdf=" + pdf_path,
+           "file://" + html_path]
+    try:
+        run(cmd, timeout=40)
+    except Exception:  # noqa: BLE001
+        pass
+    ok = os.path.isfile(pdf_path) and os.path.getsize(pdf_path) > 1024
+    shutil.rmtree(udd, ignore_errors=True)
+    return ok
 
 
 def system_display_info():
@@ -3896,12 +4317,27 @@ class Handler(BaseHTTPRequestHandler):
         if unr:
             return self._json(500, {"ok": False, "result": unr,
                                     "detail": "job not sent"})
-        testfile = "/tmp/kiosk-testpage.txt"
-        with open(testfile, "w") as f:
-            f.write(f"KIOSK TEST PAGE\nhost: {os.uname().nodename}\n"
-                    f"time: {time.strftime('%Y-%m-%d %H:%M:%S')}\n"
-                    f"printer: {name}\n")
-        rc, out = run(["lp", "-d", name, testfile])
+        # Build a pretty, coloured test page that also shows this printer's
+        # configuration. Render it to a PDF via headless Chromium (colour-accurate)
+        # and print that; fall back to printing the HTML directly if Chromium is
+        # unavailable for any reason.
+        cfg = printer_config(name)
+        html = render_test_page_html(cfg)
+        pdf_path = "/tmp/kiosk-testpage.pdf"
+        src_path = pdf_path if _render_test_pdf(html, pdf_path) else None
+        if src_path is None:
+            try:
+                with open("/tmp/kiosk-testpage.html", "w", encoding="utf-8") as f:
+                    f.write(html)
+                src_path = "/tmp/kiosk-testpage.html"
+            except Exception:  # noqa: BLE001
+                pass
+        if not src_path:
+            return self._json(500, {"ok": False, "detail": "could not render test page"})
+        # CUPS auto-detects the filter by file extension (PDF or HTML), so no
+        # explicit -f/-M flag is needed -- and a wrong one makes lp error out.
+        cmd = ["lp", "-d", name, src_path]
+        rc, out = run(cmd)
         if rc != 0:
             return self._json(500, {"ok": False, "detail": out.strip()})
         m = re.search(r"request id is (\S+)", out)
