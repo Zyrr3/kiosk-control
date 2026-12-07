@@ -787,7 +787,9 @@ _SU_CHANNEL_LABELS = {
 
 def _su_channel():
     """Current self-update channel from config: 'stable' or 'beta'. Defaults to
-    'stable' so a fresh install only moves when a new version is published."""
+    'beta' so a fresh install applies every commit on main (bleeding edge) -- the
+    operator develops on main and wants their devices to track it. Keep 'stable'
+    in config.json (or set it via the GUI) for a version-gated, release-only device."""
     try:
         cfg = load_config()
         ch = str((cfg.get("selfupdate") or {}).get("channel") or "").strip().lower()
@@ -795,7 +797,7 @@ def _su_channel():
             return ch
     except Exception:  # noqa: BLE001
         pass
-    return "stable"
+    return "beta"
 
 
 def _su_channel_info():
