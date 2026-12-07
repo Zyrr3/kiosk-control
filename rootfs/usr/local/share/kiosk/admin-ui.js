@@ -1235,8 +1235,7 @@ function renderChecklist(r){
   var commits=r.commits_ahead||[];
   if(st==="error") return '<p class="upd-empty upd-err">&#10007; Update failed &mdash; '+esc(r.error||"see log below")+'</p>';
   if(!commits.length){
-    if(r.installed_version) return '<p class="upd-empty">&#10003; Already on '+esc(r.installed_version)+' &mdash; nothing to update</p>';
-    return '<p class="upd-empty">Press &ldquo;Check for Updates&rdquo; to see available updates.</p>';
+    return '<p class="upd-empty">Press &ldquo;Check&rdquo; to see available updates.</p>';
   }
   var pr=Array.isArray(r.progress)?r.progress:[0,0];
   var f=pr[1]>0?Math.min(1,(pr[0]||0)/pr[1]):0;
