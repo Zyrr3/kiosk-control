@@ -617,6 +617,39 @@
   /* current-build marker + full-sha tooltip in checklist */
   .upd-cur { font-size:10px; color:#ffd166; background:rgba(255,209,102,.14); border:1px solid rgba(255,209,102,.4); padding:1px 7px; border-radius:999px; margin-left:6px; white-space:nowrap; vertical-align:middle; }
 
+  /* ---------- Portainer-style update panel + confirmation modal ---------- */
+  .su-panel{background:#0d1014;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;margin:4px 0 2px;min-height:60px}
+  .su-panel-head{display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid #1c2026;background:#10141a}
+  .su-status-dot{width:10px;height:10px;border-radius:50%;flex:none}
+  .su-status-dot.idle{background:#4a525d}
+  .su-status-dot.ok{background:#3ecf8e;box-shadow:0 0 0 3px rgba(62,207,142,.2)}
+  .su-status-dot.err{background:#ff6b6b;box-shadow:0 0 0 3px rgba(255,107,107,.2)}
+  .su-status-dot.inprog{background:#4aa3ff;box-shadow:0 0 0 3px rgba(74,163,255,.2);animation:su-pulse-blue 1.4s ease-in-out infinite}
+  @keyframes su-pulse-blue{0%,100%{box-shadow:0 0 0 3px rgba(74,163,255,.2)}50%{box-shadow:0 0 0 7px rgba(74,163,255,0)}}
+  .su-status-lbl{font-family:var(--font-head);font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#e7ecf2}
+  .su-panel-meta{margin-left:auto;font-size:11.5px;color:#7a8490;font-family:Consolas,"Cascadia Mono",monospace;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .su-idle-msg{color:var(--muted);font-size:13px;padding:26px 16px;text-align:center;line-height:1.5}
+  .su-summary{display:grid;grid-template-columns:max-content 1fr;gap:7px 18px;padding:12px 14px;border-bottom:1px solid #1c2026;font-size:12.5px}
+  .su-sum-row span{color:#7a8490}
+  .su-sum-row b{color:#e7ecf2;font-weight:600;text-align:right;word-break:break-word}
+  .su-sum-row .c-ok{color:#3ecf8e}
+  .su-sum-row .c-err{color:#ff6b6b}
+  .su-panel-actions{padding:10px 14px;border-top:1px solid #1c2026;background:#10141a;text-align:right}
+  .su-panel-actions .btn{min-width:96px}
+  .su-log-live,.su-log-full{font-family:Consolas,"Cascadia Mono",monospace;font-size:11px;line-height:1.6;padding:12px;color:#8b939e;display:flex;flex-direction:column;gap:2px;background:#0b0e13}
+  .su-log-live{max-height:230px;overflow-y:auto}
+  .su-log-full{max-height:260px;overflow-y:auto}
+
+  /* confirmation modal */
+  .su-modal{position:fixed;inset:0;background:rgba(6,9,13,.72);display:flex;align-items:center;justify-content:center;z-index:1200;backdrop-filter:blur(3px)}
+  .su-modal[hidden]{display:none}
+  .su-modal-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px 30px 26px;width:min(420px,calc(100vw - 32px));box-shadow:0 18px 50px rgba(0,0,0,.5)}
+  .su-modal-ico{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:24px;color:#ffd166;background:rgba(255,209,102,.14);border:1px solid rgba(255,209,102,.4);margin:0 auto 14px}
+  .su-modal-title{text-align:center;font-family:var(--font-head);font-size:18px;font-weight:700;color:#fff;margin:0 0 6px}
+  .su-modal-sub{text-align:center;font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 20px;word-break:break-word}
+  .su-modal-actions{display:flex;gap:10px;justify-content:center;margin-top:4px}
+  .su-modal-actions .btn{flex:1;min-width:0}
+
   /* updater: single-column commit list (no side rail) */
   #panel-updates-software .upd-split{margin:4px 0 2px;min-height:60px}
   #panel-updates-software .upd-col{width:100%;min-width:0}

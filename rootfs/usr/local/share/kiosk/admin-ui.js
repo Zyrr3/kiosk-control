@@ -1287,9 +1287,11 @@ function suLogCls(t){
   if(s.slice(-1)==="%") return "l-bar";
   return "l-dim";
 }
-function suLogLines(r){
-  var tail=(r.log_tail||[]); if(!tail.length) return "";
-  var out=[], n=tail.length>16?tail.length-16:0;
+function suLogLines(r, live, max){
+  r=r||{}; var tail=(r.log_tail||[]); if(!tail.length) return "";
+  // live = show more of the tail (auto-scrolling console); max = show everything
+  var limit = (max!=null) ? max : (live?30:16);
+  var out=[], n=Math.max(0,tail.length-limit);
   for(var i=n;i<tail.length;i++){ var t=String(tail[i]); if(t==="") continue; out.push('<div class="'+suLogCls(t)+'">'+esc(t)+'</div>'); }
   return out.join("");
 }
@@ -1322,6 +1324,8 @@ function renderUpd(r){
   if(!r) r = updActive==="apt"?APT:(updActive==="su"?SU:{});
   var st=r.state||"idle", commits=(r.commits_ahead||[]), total=commits.length||0;
   var split=$("#su-split"); if(!split) return;
+  // The Portainer-style panel owns #su-split while an update runs / just finished
+  if(suPhase==="running" || suPhase==="done") return;
   var pr=Array.isArray(r.progress)?r.progress:[0,0];
   var tf=pr[1]||0, df=pr[0]||0;
   var cidx = (st==="running" && tf>0) ? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : -1;
@@ -1430,6 +1434,7 @@ async function updateBrowser(){
 let suTimer = null;
 function stopSuPoll() { if (suTimer) { clearInterval(suTimer); suTimer = null; } }
 let suBusy = false;   // guard against double-check / double-install
+let suPhase = "idle";  // idle | running | done  — drives the Portainer-style panel
 
 // remember the commit list so the checklist survives a mid-update disconnect
 
@@ -1465,6 +1470,8 @@ async function suPoll() {
     }
   }
   if (busy) { if (!suTimer) suTimer = setInterval(suPoll, 1500); } else stopSuPoll();
+  // Keep the Portainer in-progress log live while an update runs
+  if (suPhase === "running" && (SU.state === "running" || SU.state === "checking")) renderSuPanel();
   return SU;
 }
 
@@ -1483,9 +1490,9 @@ function fmtCommitDate(d) {
 }
 
 async function startSelfUpdate(kind) {
+  if (kind !== "check") return;   // 'update' is handled via requestSuUpdate()/confirmSuUpdate()
   if (suBusy) return;
-  const path = kind === "check" ? "/api/selfupdate/check" : "/api/selfupdate/update";
-  const btn = $("#su-" + (kind === "check" ? "check" : "update") + "-btn");
+  const btn = $("#su-check-btn");
   const orig = btn ? (btn.dataset.orig || btn.innerHTML) : "";
   if (orig && !btn.dataset.orig) btn.dataset.orig = orig;
   suBusy = true;
@@ -1494,34 +1501,112 @@ async function startSelfUpdate(kind) {
   SU = SU || {};
   SU.state = "checking";
   updActive = "su";
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin-ico" aria-hidden="true"></span>' + (kind === "check" ? "Checking\u2026" : "Updating\u2026"); }
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin-ico" aria-hidden="true"></span> Checking\u2026'; }
   renderUpd(SU);
   try {
-    const r = await api(path, { method: "POST" });
-    if (!r.ok) { termFail("su", r.error || (kind === "check" ? "Check failed" : "Update failed")); finishSu(); return; }
-    msg($("#su-msg"), kind === "check" ? "Checking GitHub\u2026" : "Updating from GitHub \u2014 this can take a minute.", true);
+    const r = await api("/api/selfupdate/check", { method: "POST" });
+    if (!r.ok) { termFail("su", r.error || "Check failed"); finishSu(); return; }
+    msg($("#su-msg"), "Checking GitHub\u2026", true);
     const done = await suPoll();
     if (!done) { finishSu(); return; }
-    if (kind === "check") {
-      const n = (done.commits_ahead || []).length;
-      // A 'drift' row means local files differ from GitHub even though the
-      // commit marker already matches HEAD -- surface it explicitly.
-      const isDrift = !!done.content_drift && done.commits_ahead && done.commits_ahead[0] && done.commits_ahead[0].sha === "drift";
-      if (done.state === "unreachable") msg($("#su-msg"), "GitHub unreachable right now", false);
-      else if (isDrift) msg($("#su-msg"), "Local kiosk files are out of sync with GitHub \u2014 run Update to restore them.", true);
-      else if (n > 0) msg($("#su-msg"), n + " update(s) available", true);
-      else msg($("#su-msg"), "Up to date \u2014 on " + (done.installed_version || "?"), true);
-    } else {
-      // Update finished. The server restarts kiosk-admin mid-update, so the
-      // final poll usually comes back as 'idle' (fresh state) after reconnect;
-      // treat anything that is not an error/unreachable as a successful finish.
-      const bad = done.state === "error" || done.state === "unreachable";
-      if (bad) msg($("#su-msg"), done.error || "GitHub unreachable right now", false);
-      else msg($("#su-msg"), "Update complete \u2014 on " + (done.installed_version || done.latest_version || "?"), true);
-    }
+    const n = (done.commits_ahead || []).length;
+    // A 'drift' row means local files differ from GitHub even though the
+    // commit marker already matches HEAD -- surface it explicitly.
+    const isDrift = !!done.content_drift && done.commits_ahead && done.commits_ahead[0] && done.commits_ahead[0].sha === "drift";
+    if (done.state === "unreachable") msg($("#su-msg"), "GitHub unreachable right now", false);
+    else if (isDrift) msg($("#su-msg"), "Local kiosk files are out of sync with GitHub \u2014 run Update to restore them.", true);
+    else if (n > 0) msg($("#su-msg"), n + " update(s) available", true);
+    else msg($("#su-msg"), "Up to date \u2014 on " + (done.installed_version || "?"), true);
   } catch (e) { termFail("su", e.message); }
   finishSu();
 }
+
+// --- Portainer-style update flow: confirm -> live log -> finished summary ---
+function requestSuUpdate() {
+  var n = (SU && (SU.commits_ahead || []).length) || 0;
+  var lat = (SU && SU.latest_version) || "";
+  var sub = n > 0
+    ? ("Update kiosk &mdash; " + n + " commit(s) &rarr; v" + esc(lat))
+    : "Update kiosk to the latest release";
+  showSuModal(sub);
+}
+function cancelSuUpdate() { hideSuModal(); }
+function showSuModal(sub){ var m=$("#su-modal"); if(m){ m.hidden=false; var s=$("#su-modal-sub"); if(s) s.textContent = sub||""; } }
+function hideSuModal(){ var m=$("#su-modal"); if(m) m.hidden=true; }
+
+async function confirmSuUpdate() {
+  hideSuModal();
+  if (suBusy) return;
+  suBusy = true;
+  suPhase = "running";
+  SU = SU || {};
+  SU.state = "running";
+  updActive = "su";
+  renderSuPanel();
+  try {
+    const r = await api("/api/selfupdate/update", { method: "POST" });
+    if (!r.ok) { termFail("su", r.error || "Update failed"); SU._doneBad = true; SU._doneMsg = r.error || "Update failed"; suPhase = "done"; renderSuPanel(); return; }
+    msg($("#su-msg"), "Updating from GitHub \u2014 this can take a minute.", true);
+    const done = await suPoll();
+    const bad = !!(done && (done.state === "error" || done.state === "unreachable"));
+    SU._doneBad = bad;
+    SU._doneMsg = bad ? (done.error || "GitHub unreachable right now")
+                      : "Update complete \u2014 on " + (done.installed_version || done.latest_version || "?");
+    SU._doneCommits = ((done && done.commits_ahead || []).length) || 0;
+    suPhase = "done";
+    renderSuPanel();
+    msg($("#su-msg"), SU._doneMsg, bad ? false : true);
+  } catch (e) {
+    SU._doneBad = true; SU._doneMsg = e.message || "Update failed";
+    suPhase = "done"; renderSuPanel();
+    termFail("su", e.message);
+  } finally {
+    var ub = $("#su-update-btn");
+    if (ub) { ub.dataset.orig = ub.dataset.orig || "Update from GitHub"; ub.innerHTML = ub.dataset.orig; ub.disabled = !(SU && SU.available && SU.latest_version); }
+    var cb = $("#su-check-btn");
+    if (cb) { cb.dataset.orig = cb.dataset.orig || "Check"; cb.innerHTML = cb.dataset.orig; cb.disabled = false; }
+    suBusy = false;
+  }
+}
+function dismissSuDone() { suPhase = "idle"; if (SU) SU.state = "idle"; renderTerm(); renderSuPanel(); }
+
+// Portainer-style single panel: idle summary | live in-progress log | finished report
+function renderSuPanel() {
+  var split=$("#su-split"); if(!split) return;
+  if(suPhase==="running"){
+    var lines=suLogLines(SU, true);
+    if(!lines) lines='<div class="l-dim">Waiting for output&hellip;</div>';
+    var n=(SU&&(SU.commits_ahead||[]).length)||0, lat=(SU&&SU.latest_version)||"?";
+    split.innerHTML=
+      '<div class="su-panel su-panel-inprog">' +
+        '<div class="su-panel-head"><span class="su-status-dot inprog"></span><span class="su-status-lbl">In Progress</span>' +
+          '<span class="su-panel-meta">Updating kiosk &rarr; v'+esc(lat)+' &middot; '+n+' commit(s)</span></div>' +
+          '<div class="su-log su-log-live">'+lines+'</div>' +
+        '</div>';
+    var lg=split.querySelector(".su-log-live"); if(lg) lg.scrollTop=lg.scrollHeight;
+    return;
+  }
+  if(suPhase==="done"){
+    var bad=!!(SU&&SU._doneBad);
+    var full=suLogLines(SU, false, 200);
+    if(!full) full='<div class="l-dim">No output recorded.</div>';
+    split.innerHTML=
+      '<div class="su-panel su-panel-done">' +
+        '<div class="su-panel-head"><span class="su-status-dot '+(bad?"err":"ok")+'"></span><span class="su-status-lbl">'+(bad?"Failed":"Finished")+'</span>' +
+          '<span class="su-panel-meta">'+esc((SU._doneMsg||""))+'</span></div>' +
+          '<div class="su-summary">' +
+            '<div class="su-sum-row"><span>Result</span><b class="'+(bad?"c-err":"c-ok")+'">'+(bad?"Failed":"Success")+'</b></div>' +
+            '<div class="su-sum-row"><span>Commits applied</span><b>'+esc((SU._doneCommits!=null?SU._doneCommits:"\u2014"))+'</b></div>' +
+            '<div class="su-sum-row"><span>Status</span><b>'+esc((SU._doneMsg||"\u2014"))+'</b></div>' +
+          '</div>' +
+          '<div class="su-log su-log-full">'+full+'</div>' +
+          '<div class="su-panel-actions"><button class="btn primary" onclick="dismissSuDone()">Done</button></div>' +
+        '</div>';
+    return;
+  }
+  // idle: defer to the commit list (renderUpd) which is more informative
+}
+
 
 // restore both buttons to their idle labels/state after a check/install
 function finishSu() {

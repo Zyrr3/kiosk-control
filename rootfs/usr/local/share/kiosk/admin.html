@@ -450,11 +450,24 @@
 
         <div class="upd-actions">
           <button class="btn secondary" id="su-check-btn" onclick="startSelfUpdate('check')">Check</button>
-          <button class="btn primary" id="su-update-btn" onclick="startSelfUpdate('update')">Update from GitHub</button>
+          <button class="btn primary" id="su-update-btn" onclick="requestSuUpdate()">Update from GitHub</button>
         </div>
 
         <!-- self-update view: commit list (left) + terminal rail (right) -->
         <div class="upd-split" id="su-split"><!-- rendered by JS --></div>
+
+        <!-- update confirmation modal (Portainer-style) -->
+        <div class="su-modal" id="su-modal" hidden>
+          <div class="su-modal-card">
+            <div class="su-modal-ico">&#9888;</div>
+            <div class="su-modal-title">Are you sure?</div>
+            <div class="su-modal-sub" id="su-modal-sub">Update kiosk&hellip;</div>
+            <div class="su-modal-actions">
+              <button class="btn secondary" onclick="cancelSuUpdate()">Cancel</button>
+              <button class="btn primary" id="su-confirm-btn" onclick="confirmSuUpdate()">Yes, update it!</button>
+            </div>
+          </div>
+        </div>
 
         <!-- automatic GitHub self-update -->
         <div class="su-auto" id="su-auto">
