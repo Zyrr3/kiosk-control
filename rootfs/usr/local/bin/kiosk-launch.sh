@@ -32,19 +32,22 @@ CHROMIUM_BASE_FLAGS=(
 # Deterministic single profile dir so Chromium's singleton lock stays stable
 # across relaunches and never reports "another computer" after a hostname change
 # or an in-place update (which otherwise leaves a stale lock from the old host).
-CHROMIUM_USER_DATA_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/chromium"
+# Whole Chromium profile lives in RAM (/run/chromium-profile): on a kiosk nothing
+# needs to persist across reboot, and this is the single biggest win for SD-card
+# wear — cache, cookies, history and LocalStorage all stop writing to the card.
+# The dir is pre-created world-writable at boot by /etc/tmpfiles.d/chromium-kiosk.conf
+# (and re-created immediately by the updater via systemd-tmpfiles), so it always
+# exists before Chromium launches.
+CHROMIUM_USER_DATA_DIR="/run/chromium-profile"
 mkdir -p "$CHROMIUM_USER_DATA_DIR"
 export CHROMIUM_USER_DATA_DIR
 # Append --user-data-dir to the baseline so run_chromium() and the generated idle
 # wrapper both launch Chromium against the same profile (single source of truth).
 CHROMIUM_BASE_FLAGS+=(--user-data-dir="$CHROMIUM_USER_DATA_DIR")
-# Disk cache in RAM (/run/chromium-cache) instead of on the SD card: the browser
-# is by far the biggest source of flash wear, and bounding the cache also caps RAM.
-# The dir is pre-created world-writable at boot by
-# /etc/tmpfiles.d/chromium-kiosk.conf; if it's ever missing Chromium falls back to
-# its default cache location (no crash). Kept in the exported baseline so the idle
-# relaunch wrapper uses the same cache (single source of truth).
-CHROMIUM_BASE_FLAGS+=(--disk-cache-dir=/run/chromium-cache --disk-cache-size=268435456)
+# Bound the in-RAM cache so it can't grow unbounded under memory pressure; it lives
+# inside the profile above (also RAM). Kept in the exported baseline so the idle
+# relaunch wrapper uses the same limit (single source of truth).
+CHROMIUM_BASE_FLAGS+=(--disk-cache-size=268435456)
 # Page-chrome remover extension: hides third-party nav bars / headings /
 # action buttons on kiosk pages. Loaded only when the extension dir exists
 # (deployed via self-update) so a missing/broken dir never breaks launch.

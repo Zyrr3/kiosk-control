@@ -575,10 +575,11 @@ install_file etc/systemd/system/kiosk-provision.service
 install_file etc/systemd/system/kiosk-watchdog.service
 install_file etc/systemd/system/kiosk-watchdog.timer
 # SD-card friendly: cap journald so the system stops accumulating gigabytes
-# of logs (flash wear). Chromium is also launched with --disable-logging and its
-# disk cache pointed at /run/chromium-cache (see tmpfiles.d below) to avoid SD writes.
+# of logs (flash wear). Chromium runs with its whole profile in RAM (/run, see
+# tmpfiles.d below) plus --disable-logging, so it writes nothing to the SD card.
 install_file etc/systemd/journald.conf.d/kiosk.conf
-# Pre-create Chromium's RAM-backed disk cache dir so its cache never hits the SD card.
+# Pre-create Chromium's RAM-backed profile dir so cache/cookies/history never hit
+# the SD card (a kiosk needs nothing persisted across reboot).
 install_file etc/tmpfiles.d/chromium-kiosk.conf
 # Silence boot-time noise: cups-filters asks for printer kernel modules that
 # modern kernels don't have (3 "Failed to find module" errors per boot) — an

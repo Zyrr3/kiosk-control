@@ -229,9 +229,9 @@ SU_FILES = [
     # so flag changes (e.g. user-stylesheet / page-chrome extension) reach running
     # devices without a full reinstall.
     ("rootfs/usr/local/bin/kiosk-launch.sh", "/usr/local/bin/kiosk-launch.sh"),
-    # Pre-create Chromium's RAM-backed disk cache dir at boot so its cache never
-    # hits the SD card. Ships via self-update too; systemd-tmpfiles creates the
-    # /run/chromium-cache dir on the next boot.
+    # Pre-create Chromium's whole-profile RAM dir at boot so nothing hits the SD
+    # card. Ships via self-update too; systemd-tmpfiles creates /run/chromium-profile
+    # on the next boot (and the updater re-creates it immediately, see below).
     ("rootfs/etc/tmpfiles.d/chromium-kiosk.conf", "/etc/tmpfiles.d/chromium-kiosk.conf"),
     # Page-chrome remover: an unpacked Chromium extension whose content script
     # injects !important CSS at document_start to hide third-party nav bars /
@@ -1257,6 +1257,14 @@ def selfupdate_apply():
         # Self-heal exec bits: raw.githubusercontent serves these as 0644, so the
         # freshly swapped-in kiosk-launch.sh would otherwise be non-executable.
         ensure_launcher_exec_bits()
+        # Ensure RAM-backed dirs from tmpfiles.d drop-ins exist now (not just at the
+        # next boot) so a self-update without reboot can't leave Chromium unable to
+        # find /run/chromium-profile. Runs as root; no-op if the drop-in is absent.
+        try:
+            subprocess.call(["systemd-tmpfiles", "--create",
+                             "/etc/tmpfiles.d/chromium-kiosk.conf"])
+        except Exception:  # noqa: BLE001
+            pass
         with _SELFUPDATE["lock"]:
             _SELFUPDATE.update(progress=[n_files, n_files],
                                installed_version=target_ver or None,
