@@ -637,7 +637,9 @@
   .su-panel-actions{padding:10px 14px;border-top:1px solid #1c2026;background:#10141a;text-align:right}
   .su-panel-actions .btn{min-width:96px}
   .su-log-live,.su-log-full{font-family:Consolas,"Cascadia Mono",monospace;font-size:11px;line-height:1.6;padding:12px;color:#8b939e;display:flex;flex-direction:column;gap:2px;background:#0b0e13}
-  .su-log-live{max-height:340px;overflow-y:auto}
+  .su-log-live{flex:1 1 auto;min-height:180px;max-height:340px;overflow-y:auto}
+  /* console is always expanded to a real terminal height, even when idle */
+  .su-panel-console{min-height:240px}
   .su-log-full{max-height:260px;overflow-y:auto}
   .su-commit-list{display:flex;flex-direction:column;gap:2px;border-top:1px solid #1c2026;padding:8px 4px 4px;margin-top:4px}
   .su-commit{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:#c7ced6;font-size:11.5px;line-height:1.5;padding:3px 6px;border-radius:6px;transition:background .15s ease, color .15s ease}
@@ -657,7 +659,7 @@
   .su-modal-actions .btn{flex:1;min-width:0}
 
   /* updater: single-column commit list (no side rail) */
-  #panel-updates-software .upd-split{margin:4px 0 2px;min-height:60px}
+  #panel-updates-software .upd-split{margin:4px 0 2px;min-height:0}
   #panel-updates-software .upd-col{width:100%;min-width:0}
   #panel-updates-software .upd-left .upd-list-head{margin:0 0 10px}
   #panel-updates-software .upd-left .upd-row{background:var(--elevated);border:none;border-radius:10px;padding:9px 12px;margin-bottom:7px}
