@@ -224,7 +224,10 @@
   .svc-sum-lbl { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
   .svc-sum-val { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 52px; text-align: right; }
   .svc-sum-box .spark { flex: 1; height: 20px; min-width: 60px; }
-  .svc-upt { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .svc-info { white-space: nowrap; }
+  .svc-restarts { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px;
+                  font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums;
+                  color: #fbbf24; background: rgba(251,191,36,.12); border: 1px solid rgba(251,191,36,.28); }
   .svc-msvc { min-width: 84px; text-align: right; vertical-align: middle; }
   .svc-metric { position: relative; height: 22px; display: flex; align-items: center; }
   .spark { width: 100%; height: 18px; display: block; }

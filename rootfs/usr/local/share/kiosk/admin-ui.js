@@ -1969,7 +1969,8 @@ function renderServices(services) {
     return '<tr><td class="svc-health">' + svcDot(color) + '</td>'
       + '<td><span class="svc-name">' + s.name + '</span></td>'
       + '<td class="muted">' + stateTxt + '</td>'
-      + '<td class="svc-upt">' + (s.uptime || '&mdash;') + '</td>'
+      + '<td class="muted svc-info">' + (s.desc || '&mdash;')
+        + (s.nrestarts ? ' <span class="svc-restarts" title="Service restarts since boot">↻ ' + s.nrestarts + '</span>' : '') + '</td>'
       + '<td class="muted">' + (s.pid != null ? s.pid : '&mdash;') + '</td>'
       + '<td class="svc-msvc">' + cpuCell + '</td>'
       + '<td class="svc-msvc">' + memCell + '</td></tr>';

@@ -1631,7 +1631,8 @@ def _unit_show(unit):
     # systemctl takes ONE property per -p flag; passing several after a single
     # -p makes it treat the rest as extra unit names (all reported not-found),
     # which is what made every service read missing. Emit one -p per property.
-    props = ["LoadState", "ActiveState", "SubState", "MainPID", "ActiveEnterTimestamp"]
+    props = ["LoadState", "ActiveState", "SubState", "MainPID", "ActiveEnterTimestamp",
+             "NRestarts"]
     rc, out = run(["systemctl", "show", unit] + [tok for p in props for tok in ("-p", p)])
     if rc != 0:
         return {}
@@ -1730,6 +1731,17 @@ def _pid_stats(pids, clk, interval=1.0):
     return out
 
 
+# Short human-readable role for each curated unit (Services tab "Info" column).
+_UNIT_DESC = {
+    "ssh": "Remote shell access",
+    "cups": "Print service",
+    "lightdm": "Login screen & session",
+    "kiosk-admin": "Web dashboard & API",
+    "kiosk-scheduler": "Display power schedule",
+    "kiosk-vnc": "Remote desktop (VNC)",
+}
+
+
 def _browser_row(clk):
     """Pseudo-service row for the on-screen --kiosk browser (no systemd unit).
 
@@ -1761,6 +1773,7 @@ def _browser_row(clk):
             pass
         return {"name": "browser", "load": "loaded", "active": "active",
                 "sub": "running", "pid": pid, "uptime": up,
+                "desc": "On-screen kiosk app", "nrestarts": 0,
                 "cpu": st.get("cpu"), "mem_mb": st.get("mem_mb")}
     # No browser PID yet — is a launcher still bringing it up?
     try:
@@ -1771,12 +1784,14 @@ def _browser_row(clk):
     if launching:
         return {"name": "browser", "load": "loaded", "active": "activating",
                 "sub": "starting", "pid": None, "uptime": "\u2014",
+                "desc": "On-screen kiosk app", "nrestarts": 0,
                 "cpu": None, "mem_mb": None}
     # Browser has no systemd unit; report load='loaded' so the panel evaluates
     # it by its real running state (inactive/stopped) instead of treating a
     # placeholder '-' as a missing unit.
     return {"name": "browser", "load": "loaded", "active": "inactive",
             "sub": "stopped", "pid": None, "uptime": "\u2014",
+            "desc": "On-screen kiosk app", "nrestarts": 0,
             "cpu": None, "mem_mb": None}
 
 
@@ -3742,9 +3757,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def api_services(self):
         """Curated systemd services (+ the kiosk browser) with live health,
-        uptime, PID and CPU/mem for the Services tab. Best-effort: a missing
-        unit or unreadable /proc entry is reported as 'missing'/'n/a', never an
-        exception."""
+        role description, restart count and CPU/mem for the Services tab.
+        Best-effort: a missing unit or unreadable /proc entry is reported as
+        'missing'/'n/a', never an exception."""
         clk = _clk()
         units = ["ssh", "cups", "lightdm", "kiosk-admin",
                  "kiosk-scheduler", "kiosk-vnc"]
@@ -3767,13 +3782,18 @@ class Handler(BaseHTTPRequestHandler):
             load = info.get("LoadState") or "unknown"
             active = info.get("ActiveState") or "inactive"
             sub = info.get("SubState") or "dead"
+            try:
+                nrest = int(info.get("NRestarts") or 0)
+            except ValueError:
+                nrest = 0
             rows.append({
                 "name": u,
                 "load": load,
                 "active": active,
                 "sub": sub,
                 "pid": pid,
-                "uptime": _since(info.get("ActiveEnterTimestamp")),
+                "desc": _UNIT_DESC.get(u, ""),
+                "nrestarts": nrest,
                 "cpu": (live.get(pid) or {}).get("cpu"),
                 "mem_mb": (live.get(pid) or {}).get("mem_mb"),
             })
