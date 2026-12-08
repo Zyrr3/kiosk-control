@@ -571,6 +571,9 @@ install_file etc/systemd/system/kiosk-admin.service
 install_file etc/systemd/system/kiosk-scheduler.service
 install_file etc/systemd/system/kiosk-vnc.service
 install_file etc/systemd/system/kiosk-provision.service
+# Crash-guard watchdog unit + timer (periodic health check + reboot escalation)
+install_file etc/systemd/system/kiosk-watchdog.service
+install_file etc/systemd/system/kiosk-watchdog.timer
 # SD-card friendly: cap journald so the system stops accumulating gigabytes
 # of logs (flash wear). Chromium is also launched with --disable-logging.
 install_file etc/systemd/journald.conf.d/kiosk.conf
@@ -585,6 +588,9 @@ install_file usr/local/bin/kiosk-session.sh
 install_file usr/local/bin/kiosk-scheduler.py
 install_file usr/local/bin/kiosk-idle.py
 install_file usr/local/bin/kiosk-vnc.sh
+# Crash-guard watchdog: restarts dead/hung services and reboots after N failed
+# attempts (driven by kiosk-watchdog.timer). See kiosk-watchdog.py.
+install_file usr/local/bin/kiosk-watchdog.py
 install_file usr/local/share/kiosk/admin.html
 # admin.css + admin-ui.js are referenced by admin.html and served by kiosk-admin.py
 # (/admin.css, /admin-ui.js). They MUST be shipped or the login/admin page loads
@@ -714,6 +720,13 @@ for s in ssh cups lightdm kiosk-admin kiosk-provision \
         warn "could not enable $s"
     fi
 done
+# Enable the crash-guard watchdog timer so services are health-checked and a
+# stuck box self-heals (restart each failed service, then reboot after 3 tries).
+if systemctl enable --now kiosk-watchdog.timer >/dev/null 2>&1; then
+    ok "enabled kiosk-watchdog.timer"
+else
+    warn "could not enable kiosk-watchdog.timer"
+fi
 # SSH is the admin access path — start it now, don't wait for the next boot.
 if systemctl enable --now ssh >/dev/null 2>&1; then
     ok "ssh enabled and started (admin access on :22)"

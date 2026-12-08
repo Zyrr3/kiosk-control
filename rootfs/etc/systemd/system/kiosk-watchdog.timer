@@ -1,0 +1,11 @@
+[Unit]
+Description=Run Kiosk crash-guard watchdog periodically
+
+[Timer]
+OnBootSec=15
+OnUnitActiveSec=20
+AccuracySec=1s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

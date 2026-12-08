@@ -1578,6 +1578,147 @@ def ws_handshake(handler):
     return True
 
 
+_BROWSER_PGREP = "(chromium|thorium).*--kiosk"
+
+
+def _kv(line):
+    """Parse a `systemctl show` key=value line into (key, value)."""
+    if "=" not in line:
+        return None, None
+    k, v = line.split("=", 1)
+    v = v.strip()
+    if len(v) >= 2 and v.startswith('"') and v.endswith('"'):
+        v = v[1:-1]
+    return k, v
+
+
+def _unit_show(unit):
+    """Return {key: value} for the fields we care about, or {} if unknown."""
+    rc, out = run(["systemctl", "show", unit, "-p", "LoadState", "ActiveState",
+                   "SubState", "MainPID", "ActiveEnterTimestamp"])
+    if rc != 0:
+        return {}
+    d = {}
+    for line in out.splitlines():
+        k, v = _kv(line)
+        if k is not None:
+            d[k] = v
+    return d
+
+
+def _clk():
+    try:
+        return float(os.sysconf("SC_CLK_TCK"))
+    except Exception:  # noqa: BLE001
+        return 100.0
+
+
+def _fmt_dur(seconds):
+    """Human-readable age, e.g. '2d 3h 4m' (drops leading zero groups)."""
+    if not seconds or seconds <= 0:
+        return "\u2014"
+    d = int(seconds // 86400); seconds -= d * 86400
+    h = int(seconds // 3600); seconds -= h * 3600
+    m = int(seconds // 60); s = int(seconds % 60)
+    parts = []
+    if d:
+        parts.append("%dd" % d)
+    if h:
+        parts.append("%dh" % h)
+    if m:
+        parts.append("%dm" % m)
+    parts.append("%ds" % s)
+    return " ".join(parts[:3])
+
+
+def _since(ts):
+    """Age of a systemd ActiveEnterTimestamp string -> human duration."""
+    if not ts:
+        return "\u2014"
+    from datetime import datetime
+    fmts = ["%a %Y-%m-%d %H:%M:%S.%f %z", "%a %Y-%m-%d %H:%M:%S %z",
+            "%a %Y-%m-%d %H:%M:%S"]
+    t = None
+    for f in fmts:
+        try:
+            t = datetime.strptime(ts, f)
+            break
+        except ValueError:
+            continue
+    if t is None:
+        return "\u2014"
+    return _fmt_dur((datetime.now(t.tzinfo) - t).total_seconds())
+
+
+def _pid_stats(pids, clk, interval=1.0):
+    """Live CPU% and current RSS (MB) for the given pids via a ~interval delta."""
+    if not pids:
+        return {}
+    clk = clk or 100.0
+
+    def read_stat(pid):
+        try:
+            with open("/proc/%d/stat" % pid) as f:
+                data = f.read()
+                rp = data.rfind(")")          # comm may hold spaces/parens
+                fields = data[rp + 2:].split()
+                utime = int(fields[11])        # after state (index 0)
+                stime = int(fields[12])
+            rss = 0
+            with open("/proc/%d/status" % pid) as f:
+                for ln in f:
+                    if ln.startswith("VmRSS:"):
+                        rss = int(ln.split()[1]) * 1024   # kB -> bytes
+                        break
+            return utime + stime, rss
+        except Exception:  # noqa: BLE001
+            return None, None
+
+    t0 = time.monotonic()
+    s1 = {p: read_stat(p) for p in pids}
+    time.sleep(interval)
+    s2 = {p: read_stat(p) for p in pids}
+    wall = max(0.05, time.monotonic() - t0)
+    out = {}
+    for p in pids:
+        u1, r1 = s1.get(p, (None, None))
+        u2, r2 = s2.get(p, (None, None))
+        if u1 is None or u2 is None:
+            continue                       # too short-lived / gone this cycle
+        cpu = max(0.0, (u2 - u1) / clk / wall * 100.0)
+        mb = round(r2 / 1048576.0, 1) if r2 else None
+        out[p] = {"cpu": round(cpu, 1), "mem_mb": mb}
+    return out
+
+
+def _browser_row(clk):
+    """Pseudo-service row for the on-screen --kiosk browser (no systemd unit)."""
+    try:
+        rc, out = run(["pgrep", "-f", _BROWSER_PGREP])
+        pids = [x for x in out.split() if x.isdigit()]
+    except Exception:  # noqa: BLE001
+        pids = []
+    if not pids:
+        return {"name": "browser", "load": "-", "active": "inactive",
+                "sub": "stopped", "pid": None, "uptime": "\u2014",
+                "cpu": None, "mem_mb": None}
+    pid = int(pids[0])
+    live = _pid_stats([pid], clk)
+    up = "\u2014"
+    try:
+        with open("/proc/uptime") as f:
+            sys_up = float(f.read().split()[0])
+        with open("/proc/%d/starttime" % pid) as f:
+            starttime = float(f.read().split()[1])
+        up = _fmt_dur(max(0.0, sys_up - starttime / clk))
+    except Exception:  # noqa: BLE001
+        pass
+    st = live.get(pid) or {}
+    return {"name": "browser", "load": "-", "active": "active",
+            "sub": "running", "pid": pid, "uptime": up,
+            "cpu": st.get("cpu"), "mem_mb": st.get("mem_mb")}
+
+
 def browser_running():
     rc, _ = run(["pgrep", "-f", "(chromium|thorium).*--kiosk"])
     return rc == 0
@@ -2578,6 +2719,8 @@ class Handler(BaseHTTPRequestHandler):
             self.serve_splash()
         elif path == "/api/status":  # public health endpoint
             self.api_status()
+        elif path == "/api/services":  # public — Services tab (unit health/uptime)
+            self.api_services()
         elif path == "/api/network":  # public — About/boot page shows this device IP
             self.api_network_overview()
         else:
@@ -3528,6 +3671,49 @@ class Handler(BaseHTTPRequestHandler):
 
         procs = sorted(by_pid.values(), key=lambda p: p["cpu"], reverse=True)[:14]
         return self._json(200, {"procs": procs})
+
+    def api_services(self):
+        """Curated systemd services (+ the kiosk browser) with live health,
+        uptime, PID and CPU/mem for the Services tab. Best-effort: a missing
+        unit or unreadable /proc entry is reported as 'missing'/'n/a', never an
+        exception."""
+        clk = self._clk()
+        units = ["ssh", "cups", "lightdm", "kiosk-admin",
+                 "kiosk-scheduler", "kiosk-vnc"]
+        shows = {u: _unit_show(u) for u in units}
+        tracked = []
+        for u in units:
+            pid_s = shows[u].get("MainPID")
+            if pid_s and pid_s != "0":
+                try:
+                    tracked.append(int(pid_s))
+                except ValueError:
+                    pass
+        live = _pid_stats(tracked, clk)
+
+        rows = []
+        for u in units:
+            info = shows[u]
+            pid_s = info.get("MainPID")
+            pid = int(pid_s) if pid_s and pid_s != "0" else None
+            load = info.get("LoadState") or "unknown"
+            active = info.get("ActiveState") or "inactive"
+            sub = info.get("SubState") or "dead"
+            rows.append({
+                "name": u,
+                "load": load,
+                "active": active,
+                "sub": sub,
+                "pid": pid,
+                "uptime": _since(info.get("ActiveEnterTimestamp")),
+                "cpu": (live.get(pid) or {}).get("cpu"),
+                "mem_mb": (live.get(pid) or {}).get("mem_mb"),
+            })
+
+        brow = _browser_row(clk)
+        if brow:
+            rows.insert(0, brow)          # on-screen app first
+        return self._json(200, {"services": rows})
 
     # ---------- display power + schedule status ----------
 

@@ -144,6 +144,7 @@ function openPanel(name) {
   stopUpdPoll();
   stopSuPoll();
   stopBrPoll();
+  stopServPoll();
   if (name === "terminal") termConnect();
   else if (name === "updates-software") { suPoll(); loadSuToken(); loadSuChannel(); }
   else if (name === "updates-system") { updPoll(); loadBrowser(); if(!brTimer) brTimer=setInterval(loadBrowser,3000); }
@@ -151,6 +152,7 @@ function openPanel(name) {
   else if (name === "power") loadScheduleStatus();
   else if (name === "network") { loadNetwork(); syncHostnameField(); }
   else if (name === "logs") loadLogs();
+  else if (name === "services") { loadServices(); if (!servTimer) servTimer = setInterval(loadServices, 3000); }
 }
 
 // ---------- schedule tab ----------
@@ -1643,6 +1645,7 @@ async function copyVncLink() {
 
 // ---------- btop-style process table (with search filter) ----------
 let lastProcs = [];
+let servTimer = null;
 
 async function loadProcs() {
   let r;
@@ -1678,6 +1681,42 @@ function renderProcs(filter) {
 }
 
 $("#proc-search").addEventListener("input", e => renderProcs(e.target.value.trim()));
+
+// ---------- services tab ----------
+function stopServPoll() { if (servTimer) { clearInterval(servTimer); servTimer = null; } }
+
+async function loadServices() {
+  let r;
+  try { r = await api("/api/services"); } catch (e) { $("#serv-tag").textContent = "offline"; return; }
+  if (!Array.isArray(r.services)) return;
+  renderServices(r.services);
+}
+
+function svcDot(color) { return '<span class="svc-dot" style="background:' + color + '"></span>'; }
+
+function renderServices(services) {
+  var running = 0, down = 0;
+  var rows = services.map(function (s) {
+    var load = s.load || "";
+    var active = s.active || "inactive";
+    var sub = s.sub || "";
+    var missing = load && load !== "loaded";
+    var failed = active === "failed" || (active === "inactive" && sub === "failed");
+    var starting = active === "activating" || sub === "starting";
+    var up = !missing && !failed && !starting && active === "active";
+    if (up) running++; else down++;
+    var color = missing ? "#ef4444" : failed ? "#ef4444" : starting ? "#f59e0b" : up ? "#22c55e" : "#ef4444";
+    var stateTxt = missing ? "missing" : active + "/" + sub;
+    var cpuHtml = (s.cpu == null) ? '<span class="muted">&mdash;</span>'
+      : '<span class="pval"><i style="width:' + Math.min(100, parseFloat(s.cpu)).toFixed(0) + '%"></i><b>' + parseFloat(s.cpu).toFixed(1) + '</b></span>';
+    var memHtml = (s.mem_mb == null || s.mem_mb === "") ? '<span class="muted">&mdash;</span>'
+      : '<span class="muted">' + Math.round(s.mem_mb) + ' MB</span>';
+    return '<tr><td>' + svcDot(color) + '</td><td><span class="svc-name">' + s.name + '</span></td><td class="muted">' + stateTxt + '</td><td>' + (s.uptime || '&mdash;') + '</td><td class="muted">' + (s.pid != null ? s.pid : '&mdash;') + '</td>' + cpuHtml + '<td>' + memHtml + '</td></tr>';
+  }).join("");
+  $("#serv-list").innerHTML = rows || '<tr><td colspan="7" class="muted">(no services)</td></tr>';
+  $("#serv-sub").textContent = running + " running · " + down + " down";
+  $("#serv-tag").textContent = services.length + " units · live";
+}
 
 // ---------- screenshot ----------
 async function takeShot() {

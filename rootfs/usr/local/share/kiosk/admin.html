@@ -53,6 +53,7 @@
       <button data-panel="power"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5a7.5 7.5 0 1 0 11 0"/><path d="M12 3v6"/></svg>Power</button>
       <button data-panel="time"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 3"/></svg>Time</button>
       <button data-panel="security"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h12v8H6Z"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>Security</button>
+      <button data-panel="services"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="6" rx="1"/><rect x="4" y="14" width="16" height="6" rx="1"/><path d="M9 12h.01M9 20h.01"/></svg>Services</button>
       <span class="nav-sep"></span>
       <button data-panel="network"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.5a14 14 0 0 1 20 0"/><path d="M5.5 12a9 9 0 0 1 13 0"/><path d="M9 15.5a4 4 0 0 1 6 0"/><path d="M12 19h.01"/></svg>Network</button>
       <button data-panel="printers"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a2 2 0 0 1-2-2V4h16v2a2 2 0 0 1-2 2H6Z"/><path d="M6 10v6h12v-6"/><path d="M6 10H4a2 2 0 0 0-2 2v4h4"/><path d="M12 15h.01"/></svg>Printers</button>
@@ -551,6 +552,16 @@
       <div class="btn-row"><button class="btn primary" onclick="loadLogs()">Load Log</button></div>
       <pre class="logbox" id="log-out">(empty)</pre>
       <div id="log-msg" class="msg"></div>
+    </div>
+
+    <div class="panel" id="panel-services" hidden>
+      <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="6" rx="1"/><rect x="4" y="14" width="16" height="6" rx="1"/><path d="M9 12h.01M9 20h.01"/></svg></span><div class="cpu-tt"><b>Services</b><small id="serv-sub">&mdash;</small></div>
+        <span class="tag" id="serv-tag">checking…</span></div>
+      <p class="desc">Live health, uptime and resource use for the kiosk's core services. A dot reads green (running), orange (starting) or red (stopped/failed).</p>
+      <table class="tbl" style="margin-top:8px">
+        <thead><tr><th style="width:44px">Health</th><th>Service</th><th>State</th><th>Uptime</th><th style="width:64px">PID</th><th style="width:96px">CPU %</th><th style="width:80px">MEM</th></tr></thead>
+        <tbody id="serv-list"><tr><td colspan="7" class="muted">(loading…)</td></tr></tbody>
+      </table>
     </div>
 
   </section>

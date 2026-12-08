@@ -1,0 +1,18 @@
+[Unit]
+Description=Kiosk crash-guard watchdog (restart services, reboot after N failures)
+Documentation=file:/usr/local/bin/kiosk-watchdog.py
+After=kiosk-admin.service ssh.service kiosk-scheduler.service network.target
+Wants=kiosk-admin.service
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/bin/kiosk-watchdog.py
+Environment=PYTHONUNBUFFERED=1
+Environment=KIOSK_WATCHDOG_INTERVAL=20
+Environment=KIOSK_WATCHDOG_THRESHOLD=3
+Environment=KIOSK_WATCHDOG_COOLDOWN=900
+Environment=KIOSK_WATCHDOG_STARTUP=120
+Type=oneshot
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

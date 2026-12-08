@@ -213,6 +213,8 @@
   .pval i { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 3px; background: rgba(55,207,166,.28); transition: width .6s ease; }
   .pval.mem i { background: rgba(34,211,238,.26); }
   .pval b { position: relative; font-weight: 600; font-size: 12px; font-family: var(--font-body); }
+  .svc-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; margin-right: 2px; box-shadow: 0 0 0 2px rgba(255,255,255,.15); }
+  .svc-name { font-weight: 600; white-space: nowrap; }
 
   /* btop layout — header bar + 3-column graph grid */
   .bt-topbar { display: flex; align-items: center; gap: 18px; flex-wrap: nowrap; background: var(--card);
