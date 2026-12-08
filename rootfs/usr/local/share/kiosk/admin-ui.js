@@ -143,6 +143,7 @@ function openPanel(name) {
   termDisconnect();
   stopUpdPoll();
   stopSuPoll();
+  stopAutoIdlePoll();
   stopBrPoll();
   stopServPoll();
   if (name === "terminal") termConnect();
@@ -250,7 +251,47 @@ function loadAutoUpdate() {
     toggleAutoControls();
     const badge = $("#su-auto-badge");
     if (badge) { badge.textContent = enable.checked ? "on" : "off"; badge.className = "state-badge " + (enable.checked ? "on" : "idle"); }
+    renderAutoStatus();
   } catch (e) { /* not critical */ }
+}
+// Format an ISO timestamp as a short relative phrase ("in 42m", "3h ago").
+function relTime(iso){
+  if(!iso) return "";
+  var t=new Date(iso).getTime();
+  if(isNaN(t)) return iso.slice(11,16);
+  var diff=Math.round((t-Date.now())/1000), abs=Math.abs(diff), h=Math.floor(abs/3600), m=Math.floor((abs%3600)/60), s=abs%60;
+  if(abs<60) return "now";
+  if(h>=24) return (abs/86400<2?"today":(diff<0?"tomorrow":"in "+Math.round(abs/86400)+"d"));
+  if(h>0) return diff<0?(h+"h ago"):("in "+h+"h");
+  if(m>0) return diff<0?(m+"m ago"):("in "+m+"m");
+  return diff<0?(s+"s ago"):("in "+s+"s");
+}
+// Keep the "Automatic updates" schedule line fresh with last/next check + result.
+function renderAutoStatus(){
+  var txt=$("#su-auto-info-txt"), dot=$("#su-auto-info-dot");
+  if(!txt) return;
+  var on=!!($("#su-auto-enable")&&$("#su-auto-enable").checked);
+  var s=SU||{}, res=s.last_result, last=s.last_check, nxt=s.next_check;
+  if(dot) dot.className="su-auto-info-dot "+(on?"on":"idle");
+  if(!on){ txt.textContent="Automatic updates off"; return; }
+  var parts=[];
+  if(nxt) parts.push("next "+relTime(nxt));
+  else parts.push("checks every "+(($("#su-auto-interval")&&$("#su-auto-interval").value)||"360")+" min");
+  txt.textContent=parts.join(" · ");
+  if(res && res!=="checking\u2026") txt.textContent += " \u00b7 " + res;
+  if(last) txt.textContent += " \u00b7 last " + relTime(last);
+}
+// Light poller so the auto-update line stays current even while idle (the fast
+// suPoll stops when nothing is running). Skips while a check/update is active.
+let autoInfoTimer=null;
+function stopAutoIdlePoll(){ if(autoInfoTimer){ clearInterval(autoInfoTimer); autoInfoTimer=null; } }
+function startAutoIdlePoll(){
+  stopAutoIdlePoll();
+  autoInfoTimer=setInterval(function(){
+    if(SU && (SU.state==="checking"||SU.state==="running")) return;
+    try { api("/api/selfupdate/status").then(function(r){ SU=r; renderAutoStatus(); loadSuToken(); }).catch(function(){}); }
+    catch(e){}
+  }, 20000);
 }
 async function saveAutoUpdate() {
   const value = {
@@ -1474,7 +1515,9 @@ async function suPoll() {
       btn.title = "Already on the latest version";
     }
   }
-  if (busy) { if (!suTimer) suTimer = setInterval(suPoll, 1500); } else stopSuPoll();
+  if (busy) { if (!suTimer) suTimer = setInterval(suPoll, 1500); } else { stopSuPoll(); startAutoIdlePoll(); }
+  // Keep the auto-update schedule line fresh on every status fetch
+  renderAutoStatus();
   // Keep the Portainer in-progress log live while an update runs
   if (suPhase === "running" && (SU.state === "running" || SU.state === "checking")) renderSuPanel();
   return SU;

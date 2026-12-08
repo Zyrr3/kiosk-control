@@ -248,6 +248,10 @@ _SELFUPDATE = {
     "progress": [0, 0],          # [done, total] during an apply
     "log": deque(maxlen=500),
     "lock": threading.Lock(),
+    # auto-update scheduler bookkeeping (exposed via /api/selfupdate/status)
+    "last_check": None,           # ISO timestamp of last check attempt
+    "next_check": None,           # ISO timestamp of next scheduled auto-check
+    "last_result": None,          # short summary of the last check result
 }
 
 # Cache TTL for GitHub fetches. Kept well under the unauthenticated rate limit
@@ -994,6 +998,9 @@ def content_drift():
 
 
 def selfupdate_check():
+    from datetime import datetime, timezone
+    with _SELFUPDATE["lock"]:
+        _SELFUPDATE["last_check"] = datetime.now(timezone.utc).isoformat()
     installed = selfupdate_installed_version()
     _su_line("=== Checking GitHub ===")
     installed_commit = device_commit_hash()
@@ -4094,6 +4101,9 @@ class Handler(BaseHTTPRequestHandler):
             "log_tail": tail,
             "rate_limited": bool(_SELFUPDATE.get("rate_limited")),
             "notice": _SELFUPDATE.get("notice"),
+            "last_check": _SELFUPDATE.get("last_check"),
+            "next_check": _SELFUPDATE.get("next_check"),
+            "last_result": _SELFUPDATE.get("last_result"),
         })
 
     def api_selfupdate_commits(self):
@@ -4588,6 +4598,18 @@ def _autoupdate_tick():
     if not upd.get("auto_update"):
         return
     auto_install = bool(upd.get("auto_install"))
+    try:
+        iv = int(upd.get("interval_minutes", 0) or 0)
+    except (TypeError, ValueError):
+        iv = 360
+    if not (1 <= iv <= 1440):
+        iv = 360
+    # Record the schedule so the Updates tab can show next/last check + result.
+    from datetime import datetime as _dt, timezone as _tz
+    now = _dt.now(_tz.utc)
+    with _SELFUPDATE["lock"]:
+        _SELFUPDATE["next_check"] = (now + _dt.timedelta(minutes=iv)).isoformat()
+        _SELFUPDATE["last_result"] = "checking\u2026"
     # never run two self-updates at once (a manual check/update may be running)
     with _SELFUPDATE["lock"]:
         busy = _SELFUPDATE["state"] == "running"
@@ -4597,7 +4619,17 @@ def _autoupdate_tick():
         res = selfupdate_check()
     except Exception as e:  # noqa: BLE001
         log(f"autoupdate: check failed: {e!r}")
+        with _SELFUPDATE["lock"]:
+            _SELFUPDATE["last_result"] = "check failed"
         return
+    with _SELFUPDATE["lock"]:
+        if res.get("unreachable"):
+            _SELFUPDATE["last_result"] = "github unreachable"
+        elif res.get("available"):
+            _SELFUPDATE["last_result"] = ("updates available \u2014 auto-installed" if auto_install
+                                          else "updates available")
+        else:
+            _SELFUPDATE["last_result"] = "no updates"
     if not (isinstance(res, dict) and res.get("available") and auto_install):
         return
     with _SELFUPDATE["lock"]:

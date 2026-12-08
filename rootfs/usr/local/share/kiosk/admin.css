@@ -618,7 +618,7 @@
   .upd-cur { font-size:10px; color:#ffd166; background:rgba(255,209,102,.14); border:1px solid rgba(255,209,102,.4); padding:1px 7px; border-radius:999px; margin-left:6px; white-space:nowrap; vertical-align:middle; }
 
   /* ---------- Portainer-style update panel + confirmation modal ---------- */
-  .su-panel{background:#0d1014;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;margin:4px 0 2px;min-height:60px}
+  .su-panel{background:#0d1014;border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;margin:4px 0 2px;min-height:150px}
   .su-panel-head{display:flex;align-items:center;gap:9px;padding:10px 14px;border-bottom:1px solid #1c2026;background:#10141a}
   .su-status-dot{width:10px;height:10px;border-radius:50%;flex:none}
   .su-status-dot.idle{background:#4a525d}
@@ -637,7 +637,7 @@
   .su-panel-actions{padding:10px 14px;border-top:1px solid #1c2026;background:#10141a;text-align:right}
   .su-panel-actions .btn{min-width:96px}
   .su-log-live,.su-log-full{font-family:Consolas,"Cascadia Mono",monospace;font-size:11px;line-height:1.6;padding:12px;color:#8b939e;display:flex;flex-direction:column;gap:2px;background:#0b0e13}
-  .su-log-live{max-height:230px;overflow-y:auto}
+  .su-log-live{max-height:340px;overflow-y:auto}
   .su-log-full{max-height:260px;overflow-y:auto}
   .su-commit-list{display:flex;flex-direction:column;gap:2px;border-top:1px solid #1c2026;padding:8px 4px 4px;margin-top:4px}
   .su-commit{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:#c7ced6;font-size:11.5px;line-height:1.5;padding:3px 6px;border-radius:6px;transition:background .15s ease, color .15s ease}
@@ -738,6 +738,10 @@
   .su-sel span { flex: none; }
   .su-sel select, .su-auto-row input { background: #05070b; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--text); font-size: 14px; }
   .su-sel select { min-width: 150px; cursor: pointer; }
+  /* auto-update schedule / status line */
+  .su-auto-info { display:flex; align-items:center; gap:8px; margin-top:12px; font-size:12.5px; color:var(--muted); font-family:Consolas,"Cascadia Mono",monospace; }
+  .su-auto-info .su-auto-info-dot { width:8px; height:8px; border-radius:50%; flex:none; background:#4a525d; transition:box-shadow .2s ease; }
+  .su-auto-info .su-auto-info-dot.on { background:#3ecf8e; box-shadow:0 0 0 3px rgba(62,207,142,.18); }
   /* spinning indicator on the Check/Update buttons while active */
   .spin-ico { display: inline-block; width: 13px; height: 13px; margin-right: 3px;
               border: 2px solid rgba(255,255,255,.35); border-top-color: #fff;
