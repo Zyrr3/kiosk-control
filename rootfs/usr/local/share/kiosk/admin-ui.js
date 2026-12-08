@@ -1882,8 +1882,12 @@ async function loadServices() {
   let r;
   try { r = await api("/api/services"); } catch (e) { $("#serv-tag").textContent = "offline"; return; }
   if (!Array.isArray(r.services)) return;
-  // rolling per-service history to drive the live sparklines (~72s at 3s poll)
-  servHist = {};
+  // Rolling per-service history drives the live sparklines (~72s at 3s poll).
+  // Preserve it across polls so each line builds a visible wave; only drop keys
+  // for services that disappeared this cycle. Resetting servHist every poll left
+  // each service with a single point, so the sparklines never showed a graph.
+  const alive = new Set((r.services || []).map(s => s.name));
+  for (const k of Object.keys(servHist)) if (!alive.has(k)) delete servHist[k];
   r.services.forEach(function (s) {
     var key = s.name || ("svc-" + (s.pid != null ? s.pid : Math.random().toString(36).slice(2)));
     var h = (servHist[key] = servHist[key] || []);
