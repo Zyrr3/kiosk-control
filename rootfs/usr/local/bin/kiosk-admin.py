@@ -1705,34 +1705,53 @@ def _pid_stats(pids, clk, interval=1.0):
 
 
 def _browser_row(clk):
-    """Pseudo-service row for the on-screen --kiosk browser (no systemd unit)."""
+    """Pseudo-service row for the on-screen --kiosk browser (no systemd unit).
+
+    Three states, surfaced to the panel as active/sub:
+      running     — Chromium/Thorium process is live.
+      starting    — a launcher (kiosk-launch.sh / kiosk-idle.py) is alive but no
+                    browser PID yet: we're in the pre-browser launch window
+                    (network gate up to 90s, xrandr, admin-wait) or relaunching
+                    right after a crash. Panel renders this as an orange dot.
+      stopped     — neither a browser nor a launcher is running.
+    """
     try:
         rc, out = run(["pgrep", "-f", _BROWSER_PGREP])
         pids = [x for x in out.split() if x.isdigit()]
     except Exception:  # noqa: BLE001
         pids = []
-    if not pids:
-        # Browser has no systemd unit; report load='loaded' so the panel
-        # evaluates it by its real running state (inactive/stopped) instead of
-        # treating a placeholder '-' as a missing unit.
-        return {"name": "browser", "load": "loaded", "active": "inactive",
-                "sub": "stopped", "pid": None, "uptime": "\u2014",
-                "cpu": None, "mem_mb": None}
-    pid = int(pids[0])
-    live = _pid_stats([pid], clk)
-    up = "\u2014"
+    if pids:
+        pid = int(pids[0])
+        live = _pid_stats([pid], clk)
+        st = live.get(pid) or {}
+        up = "\u2014"
+        try:
+            with open("/proc/uptime") as f:
+                sys_up = float(f.read().split()[0])
+            with open("/proc/%d/starttime" % pid) as f:
+                starttime = float(f.read().split()[1])
+            up = _fmt_dur(max(0.0, sys_up - starttime / clk))
+        except Exception:  # noqa: BLE001
+            pass
+        return {"name": "browser", "load": "loaded", "active": "active",
+                "sub": "running", "pid": pid, "uptime": up,
+                "cpu": st.get("cpu"), "mem_mb": st.get("mem_mb")}
+    # No browser PID yet — is a launcher still bringing it up?
     try:
-        with open("/proc/uptime") as f:
-            sys_up = float(f.read().split()[0])
-        with open("/proc/%d/starttime" % pid) as f:
-            starttime = float(f.read().split()[1])
-        up = _fmt_dur(max(0.0, sys_up - starttime / clk))
+        rc, out = run(["pgrep", "-f", r"(kiosk-launch\.sh|kiosk-idle\.py)"])
+        launching = bool([x for x in out.split() if x.isdigit()])
     except Exception:  # noqa: BLE001
-        pass
-    st = live.get(pid) or {}
-    return {"name": "browser", "load": "loaded", "active": "active",
-            "sub": "running", "pid": pid, "uptime": up,
-            "cpu": st.get("cpu"), "mem_mb": st.get("mem_mb")}
+        launching = False
+    if launching:
+        return {"name": "browser", "load": "loaded", "active": "activating",
+                "sub": "starting", "pid": None, "uptime": "\u2014",
+                "cpu": None, "mem_mb": None}
+    # Browser has no systemd unit; report load='loaded' so the panel evaluates
+    # it by its real running state (inactive/stopped) instead of treating a
+    # placeholder '-' as a missing unit.
+    return {"name": "browser", "load": "loaded", "active": "inactive",
+            "sub": "stopped", "pid": None, "uptime": "\u2014",
+            "cpu": None, "mem_mb": None}
 
 
 def browser_running():
