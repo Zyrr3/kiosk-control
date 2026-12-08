@@ -1250,7 +1250,7 @@ function renderChecklist(r){
     // mark the row that matches the build currently running on this device
     var isCur = inst && (c.sha===inst || String(c.sha).startsWith(inst) || String(inst).startsWith(c.sha));
     var curBadge = isCur ? ' <span class="upd-cur" title="Build currently running on this device">\u25CF current build</span>' : '';
-    var cls="upd-row", icon="", sub='<div class="upd-meta">'+esc(meta)+'</div><span class="upd-sha" title="'+esc(full)+'">#'+sha+'</span>';
+    var cls="upd-row", icon="", sub='<div class="upd-meta" title="'+esc(full)+'">'+esc(meta)+'</div>';
     var installing = (st==="running");
     if(installing && i<done){ cls+=" upd-done"; icon="\u2713"; }
     else if(installing && i===done){ cls+=" upd-now"; icon="\u21bb"; sub+='<div class="upd-mini"><i style="width:'+Math.round(f*100)+'%"></i></div>'; }
