@@ -409,6 +409,44 @@ if [ "$ARCH" = "arm64" ]; then
 fi
 
 # =============================================================================
+# Display — Raspberry Pi 5 / vc4 KMS
+# -----------------------------------------------------------------------------
+# The base RPi image ships xserver-xorg-video-all, which pulls in the legacy
+# xf86-video-fbdev DDX. On RPi 5 (trixie, KMS-only) fbdev crashes X with
+# "Cannot run in framebuffer mode" -> X never starts and you get a black screen
+# with just a blinking cursor. The vc4 GPU must run on the KMS modesetting driver
+# instead (see etc/X11/xorg.conf.d/99-vc4.conf, installed above). RPi-only;
+# harmless elsewhere.
+# =============================================================================
+IS_RPI=0
+if [ -r /proc/device-tree/model ] && grep -qi 'raspberry' /proc/device-tree/model 2>/dev/null; then
+    IS_RPI=1
+fi
+if [ "$IS_RPI" = "1" ]; then
+    if dpkg -l 2>/dev/null | grep -q '^ii[[:space:]]\+xserver-xorg-video-fbdev'; then
+        info "removing legacy fbdev X driver (crashes X on RPi 5 KMS)"
+        DEBIAN_FRONTEND=noninteractive apt-get remove -y xserver-xorg-video-fbdev >/dev/null 2>&1 \
+            && ok "fbdev removed" || warn "could not remove fbdev"
+    else
+        info "fbdev already absent"
+    fi
+    if ! dpkg -s xserver-xorg-video-modesetting >/dev/null 2>&1; then
+        info "installing xserver-xorg-video-modesetting (KMS driver for vc4)"
+        DEBIAN_FRONTEND=noninteractive apt-get install -y xserver-xorg-video-modesetting >/dev/null 2>&1 \
+            && ok "modesetting installed" || warn "could not install modesetting"
+    else
+        info "modesetting already present"
+    fi
+    if ! grep -q '^dtoverlay=vc4-kms-v3d' /boot/config.txt 2>/dev/null; then
+        info "enabling full KMS (dtoverlay=vc4-kms-v3d) in /boot/config.txt"
+        printf 'dtoverlay=vc4-kms-v3d\n' | tee -a /boot/config.txt >/dev/null 2>&1 \
+            && ok "full KMS enabled" || warn "could not update /boot/config.txt"
+    else
+        info "full KMS already enabled in config.txt"
+    fi
+fi
+
+# =============================================================================
 step 3 "Sanity check — required binaries"
 # =============================================================================
 # Browser binary name for the sanity check: Thorium on arm64 when present, else
@@ -528,6 +566,7 @@ install_file() { # install_file <overlay-relative-path> [preserve-if-exists]
 
 install_file etc/kiosk/config.json preserve
 install_file etc/lightdm/lightdm.conf.d/10-kiosk.conf
+install_file etc/X11/xorg.conf.d/99-vc4.conf
 install_file etc/systemd/system/kiosk-admin.service
 install_file etc/systemd/system/kiosk-scheduler.service
 install_file etc/systemd/system/kiosk-vnc.service
