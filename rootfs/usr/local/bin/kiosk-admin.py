@@ -2836,15 +2836,19 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, html.encode("utf-8"), ctype="text/html; charset=utf-8")
 
     def _serve_asset(self, name, ctype):
-        """Serve a bundled admin asset (CSS/JS) from WEB_ROOT with a long cache
-        lifetime. Self-update swaps these files atomically, so caching is safe."""
+        """Serve a bundled admin asset (CSS/JS) from WEB_ROOT.
+
+        Intentionally NOT cached: self-update swaps these files atomically and
+        restarts kiosk-admin, so the browser must always re-fetch them or it will
+        keep serving stale JS/CSS across deploys. The files are tiny and served
+        over localhost, so caching gives no real benefit."""
         fp = os.path.join(WEB_ROOT, name)
         if not os.path.isfile(fp):
             return self._json(404, {"error": f"{name} missing in {WEB_ROOT}"})
         with open(fp, "rb") as f:
             data = f.read()
-        self._send(200, data, ctype=ctype,
-                   headers={"Cache-Control": "public, max-age=31536000"})
+        # _send() already sets Cache-Control: no-store; do not override it.
+        self._send(200, data, ctype=ctype)
 
     def _serve_font(self, name):
         safe = os.path.basename(name)
@@ -2855,8 +2859,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(404, {"error": "font missing"})
         with open(fp, "rb") as f:
             data = f.read()
-        self._send(200, data, ctype="font/woff2",
-                   headers={"Cache-Control": "public, max-age=31536000"})
+        # _send() already sets Cache-Control: no-store; do not override it.
+        self._send(200, data, ctype="font/woff2")
 
     # ---------- auth ----------
 
