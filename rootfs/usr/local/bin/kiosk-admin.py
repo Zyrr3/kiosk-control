@@ -1636,8 +1636,10 @@ def _since(ts):
     if not ts:
         return "\u2014"
     from datetime import datetime
-    fmts = ["%a %Y-%m-%d %H:%M:%S.%f %z", "%a %Y-%m-%d %H:%M:%S %z",
-            "%a %Y-%m-%d %H:%M:%S"]
+    # systemd prints e.g. 'Fri 04 Dec 2026 08:15:30 +0100' (day-month-year,
+    # not ISO). Match that, with/without nanoseconds and timezone.
+    fmts = ["%a %d %b %Y %H:%M:%S.%f %z", "%a %d %b %Y %H:%M:%S %z",
+            "%a %d %b %Y %H:%M:%S"]
     t = None
     for f in fmts:
         try:
@@ -3677,7 +3679,7 @@ class Handler(BaseHTTPRequestHandler):
         uptime, PID and CPU/mem for the Services tab. Best-effort: a missing
         unit or unreadable /proc entry is reported as 'missing'/'n/a', never an
         exception."""
-        clk = self._clk()
+        clk = _clk()
         units = ["ssh", "cups", "lightdm", "kiosk-admin",
                  "kiosk-scheduler", "kiosk-vnc"]
         shows = {u: _unit_show(u) for u in units}
