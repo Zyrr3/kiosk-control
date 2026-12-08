@@ -1451,22 +1451,25 @@ async function suPoll() {
   var badge = $("#u-badge");
   if (badge) { badge.textContent = label; badge.className = "state-badge " + r.state; }
   renderTerm();
-  var cbtn = $("#su-check-btn"), ubtn = $("#su-update-btn");
+  var btn = $("#su-upd-btn");
   var busy = r.state === "running" || r.state === "checking";
-  if (cbtn) {
-    if (cbtn.dataset.orig == null) cbtn.dataset.orig = cbtn.innerHTML;
-    cbtn.disabled = busy;
-    cbtn.classList.toggle("is-checking", r.state === "checking");
-    cbtn.innerHTML = r.state === "checking" ? "Checking\u2026" : cbtn.dataset.orig;
-  }
-  if (ubtn) {
-    if (ubtn.dataset.orig == null) ubtn.dataset.orig = ubtn.innerHTML;
-    if (busy) { ubtn.disabled = true; }
-    else {
-      ubtn.disabled = !(r.available && r.latest_version);
-      if (r.available && r.latest_version && ubtn.dataset.orig != null) {
-        ubtn.innerHTML = ubtn.dataset.orig + ' <span style="color:#ffd166;font-weight:700">to ' + r.latest_version + '</span>';
-      } else { ubtn.innerHTML = ubtn.dataset.orig; ubtn.title = r.available ? "" : "Already on the latest version"; }
+  if (btn) {
+    if (!btn.dataset.orig) btn.dataset.orig = "Check";
+    var hasUpd = !!(r.available && ((r.commits_ahead || []).length > 0));
+    if (busy) {
+      btn.disabled = true;
+      btn.className = "btn secondary is-checking";
+      btn.innerHTML = '<span class="spin-ico" aria-hidden="true"></span> ' + (r.state === "checking" ? "Checking\u2026" : "Updating\u2026");
+    } else if (hasUpd) {
+      btn.disabled = false;
+      btn.className = "btn primary";
+      btn.innerHTML = "Update";
+      btn.title = "Install v" + (r.latest_version || "?");
+    } else {
+      btn.disabled = false;
+      btn.className = "btn secondary";
+      btn.innerHTML = btn.dataset.orig;
+      btn.title = "Already on the latest version";
     }
   }
   if (busy) { if (!suTimer) suTimer = setInterval(suPoll, 1500); } else stopSuPoll();
@@ -1492,7 +1495,7 @@ function fmtCommitDate(d) {
 async function startSelfUpdate(kind) {
   if (kind !== "check") return;   // 'update' is handled via requestSuUpdate()/confirmSuUpdate()
   if (suBusy) return;
-  const btn = $("#su-check-btn");
+  const btn = $("#su-upd-btn");
   const orig = btn ? (btn.dataset.orig || btn.innerHTML) : "";
   if (orig && !btn.dataset.orig) btn.dataset.orig = orig;
   suBusy = true;
@@ -1501,7 +1504,7 @@ async function startSelfUpdate(kind) {
   SU = SU || {};
   SU.state = "checking";
   updActive = "su";
-  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin-ico" aria-hidden="true"></span> Checking\u2026'; }
+  if (btn) { btn.disabled = true; btn.className = "btn secondary is-checking"; btn.innerHTML = '<span class="spin-ico" aria-hidden="true"></span> Checking\u2026'; }
   renderUpd(SU);
   try {
     const r = await api("/api/selfupdate/check", { method: "POST" });
@@ -1522,17 +1525,70 @@ async function startSelfUpdate(kind) {
 }
 
 // --- Portainer-style update flow: confirm -> live log -> finished summary ---
+let suModalConfirm = null;   // active confirm handler for the reusable modal
+
+// Single button: "Check" when idle with nothing to update, opens the confirm
+// modal when updates are available.
+function onUpdBtn(){
+  if (suPhase === "running" || suPhase === "done") return;
+  var has = !!(SU && SU.available) || ((SU && (SU.commits_ahead || []).length) > 0);
+  if (has) requestSuUpdate(); else startSelfUpdate("check");
+}
+
 function requestSuUpdate() {
   var n = (SU && (SU.commits_ahead || []).length) || 0;
   var lat = (SU && SU.latest_version) || "";
-  var sub = n > 0
-    ? ("Update kiosk &mdash; " + n + " commit(s) &rarr; v" + esc(lat))
-    : "Update kiosk to the latest release";
-  showSuModal(sub);
+  showSuModal({
+    ico: "&#9888;",
+    title: "Are you sure?",
+    sub: n > 0
+      ? ("Update kiosk &mdash; " + n + " commit(s) &rarr; v" + esc(lat))
+      : "Update kiosk to the latest release",
+    confirmLabel: "Yes, update it!",
+    cancelLabel: "Cancel",
+    onConfirm: function(){ confirmSuUpdate(); }
+  });
 }
+
+// reusable confirmation modal (update-confirm + post-update restart prompt)
+function showSuModal(o){
+  var m=$("#su-modal"); if(!m) return;
+  m.hidden=false;
+  var ico=$("#su-modal-ico"), ttl=$("#su-modal-title"), sub=$("#su-modal-sub");
+  var cb=$("#su-cancel-btn"), ab=$("#su-confirm-btn");
+  suModalConfirm = (o && o.onConfirm) || function(){};
+  if(ico) ico.innerHTML = o.ico || "&#9888;";
+  if(ttl) ttl.textContent = o.title || "";
+  if(sub) sub.textContent = o.sub || "";
+  if(cb)  cb.textContent = o.cancelLabel || "Cancel";
+  if(ab)  ab.textContent = o.confirmLabel || "Yes";
+}
+function onSuModalConfirm(){ var f=suModalConfirm; suModalConfirm=null; if(f) f(); }
 function cancelSuUpdate() { hideSuModal(); }
-function showSuModal(sub){ var m=$("#su-modal"); if(m){ m.hidden=false; var s=$("#su-modal-sub"); if(s) s.textContent = sub||""; } }
-function hideSuModal(){ var m=$("#su-modal"); if(m) m.hidden=true; }
+function hideSuModal(){ var m=$("#su-modal"); if(m) m.hidden=true; suModalConfirm=null; }
+
+// After a successful update, offer to restart the kiosk browser so users see the
+// new version, then reload this admin page so the administrator does too.
+function offerKioskRestart(){
+  showSuModal({
+    ico: "&#8635;",
+    title: "Restart kiosk to apply?",
+    sub: "Restarts the browser so users see the latest version, and reloads this admin page.",
+    confirmLabel: "Restart now",
+    cancelLabel: "Not now",
+    onConfirm: doKioskRestart
+  });
+}
+async function doKioskRestart(){
+  hideSuModal();
+  try {
+    var r = await api("/api/kiosk/restart", { method: "POST" });
+    msg($("#su-msg"), "Kiosk browser restarting&hellip; reloading admin page\u2026", !!r.ok);
+  } catch (e) { msg($("#su-msg"), "Restart failed \u2014 " + e.message, false); }
+  // Reload the admin panel to serve freshly-applied assets. The kiosk display
+  // refreshes itself when the lightdm session loop relaunches the browser.
+  setTimeout(function(){ location.reload(); }, 1500);
+}
 
 async function confirmSuUpdate() {
   hideSuModal();
@@ -1556,15 +1612,22 @@ async function confirmSuUpdate() {
     suPhase = "done";
     renderSuPanel();
     msg($("#su-msg"), SU._doneMsg, bad ? false : true);
+    // Offer a restart so the freshly-applied update is viewable by users + admin
+    if (!bad) offerKioskRestart();
   } catch (e) {
     SU._doneBad = true; SU._doneMsg = e.message || "Update failed";
     suPhase = "done"; renderSuPanel();
     termFail("su", e.message);
   } finally {
-    var ub = $("#su-update-btn");
-    if (ub) { ub.dataset.orig = ub.dataset.orig || "Update from GitHub"; ub.innerHTML = ub.dataset.orig; ub.disabled = !(SU && SU.available && SU.latest_version); }
-    var cb = $("#su-check-btn");
-    if (cb) { cb.dataset.orig = cb.dataset.orig || "Check"; cb.innerHTML = cb.dataset.orig; cb.disabled = false; }
+    var btn = $("#su-upd-btn");
+    if (btn) {
+      if (!btn.dataset.orig) btn.dataset.orig = "Check";
+      btn.disabled = false;
+      // flip back to Check when up to date, stay Update when more are available
+      var hasUpd = !!(SU && SU.available) || ((SU && (SU.commits_ahead || []).length) > 0);
+      if (hasUpd) { btn.className = "btn primary"; btn.innerHTML = "Update"; btn.title = "Install v" + (SU.latest_version || "?"); }
+      else { btn.className = "btn secondary"; btn.innerHTML = "Check"; btn.title = "Already on the latest version"; }
+    }
     suBusy = false;
   }
 }
@@ -1608,17 +1671,9 @@ function renderSuPanel() {
 }
 
 
-// restore both buttons to their idle labels/state after a check/install
+// settle button + commit list after a check (suPoll already set the label)
 function finishSu() {
   suBusy = false;
-  var cb = $("#su-check-btn");
-  if (cb) { cb.dataset.orig = cb.dataset.orig || "Check"; cb.innerHTML = cb.dataset.orig; cb.disabled = false; }
-  var ub = $("#su-update-btn");
-  if (ub) {
-    ub.dataset.orig = ub.dataset.orig || "Update from GitHub";
-    ub.innerHTML = ub.dataset.orig;
-    ub.disabled = !(SU && SU.available && SU.latest_version);
-  }
   renderUpd(SU);
 }
 
