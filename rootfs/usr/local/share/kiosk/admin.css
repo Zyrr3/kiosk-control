@@ -639,6 +639,12 @@
   .su-log-live,.su-log-full{font-family:Consolas,"Cascadia Mono",monospace;font-size:11px;line-height:1.6;padding:12px;color:#8b939e;display:flex;flex-direction:column;gap:2px;background:#0b0e13}
   .su-log-live{max-height:230px;overflow-y:auto}
   .su-log-full{max-height:260px;overflow-y:auto}
+  .su-commit-list{display:flex;flex-direction:column;gap:2px;border-top:1px solid #1c2026;padding:8px 4px 4px;margin-top:4px}
+  .su-commit{display:flex;align-items:baseline;gap:8px;text-decoration:none;color:#c7ced6;font-size:11.5px;line-height:1.5;padding:3px 6px;border-radius:6px;transition:background .15s ease, color .15s ease}
+  .su-commit:hover{background:#141921;color:#fff}
+  .su-commit-sha{flex:0 0 auto;width:84px;color:#5c6570;font-family:Consolas,"Cascadia Mono",monospace}
+  .su-commit-msg{min-width:0;flex:1;color:#d3dae3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .su-commit-meta{flex:0 0 auto;color:#5c6570;font-size:10.5px;white-space:nowrap}
 
   /* confirmation modal */
   .su-modal{position:fixed;inset:0;background:rgba(6,9,13,.72);display:flex;align-items:center;justify-content:center;z-index:1200;backdrop-filter:blur(3px)}

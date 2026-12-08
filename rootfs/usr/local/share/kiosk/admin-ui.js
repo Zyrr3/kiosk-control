@@ -1175,8 +1175,8 @@ function bar(f){ f=Math.max(0,Math.min(1,(f||0)));var n=28,fill=Math.round(f*n);
 function termFail(mode,text){ if(mode==="su")SU={state:"error",error:text||"Update failed",commits_ahead:[],log_tail:[text||"Update failed"]};else APT={state:"error",error:text||"Install failed",upgradable_count:0,upgradable:[],log_tail:[text||"Install failed"]};updActive=mode;renderTerm(); }
 function renderTerm(){
   if(updActive==="apt"){ renderAptList(APT); renderUpdProgress("apt"); return; }
-  var r = updActive==="su"?SU:{};
-  renderUpd(r); renderUpdProgress("su");
+  if(updActive==="su") renderSuPanel();
+  else renderUpdProgress("su");
 }
 
 // A shared, always-visible progress bar for the updater. Shows an animated
@@ -1295,6 +1295,26 @@ function suLogLines(r, live, max){
   for(var i=n;i<tail.length;i++){ var t=String(tail[i]); if(t==="") continue; out.push('<div class="'+suLogCls(t)+'">'+esc(t)+'</div>'); }
   return out.join("");
 }
+// Compact, console-friendly preview of the commits that are available to install.
+// Rendered inside the always-on console so the commit list is never lost when we
+// switched to the log-first layout. Each row links to the full GitHub commit page.
+function suCommitPreview(r){
+  var commits=(r&&r.commits_ahead)||[]; if(!commits.length) return "";
+  var out=['<div class="su-commit-list">'];
+  for(var i=0;i<commits.length;i++){
+    var c=commits[i];
+    var sha=(c.sha||"").slice(0,12);
+    var url=c.url||"#";
+    var meta=(c.author||"").trim(); if(c.date) meta=meta?(meta+" \u00b7 "+shortDate(c.date)):shortDate(c.date);
+    out.push('<a class="su-commit" href="'+url+'" target="_blank" rel="noopener">'+
+      '<span class="su-commit-sha">\u2022 '+esc(sha)+'</span>'+
+      '<span class="su-commit-msg">'+esc(c.message||"")+'</span>'+
+      (meta?'<span class="su-commit-meta">'+esc(meta)+'</span>':'')+
+      '</a>');
+  }
+  out.push('</div>');
+  return out.join("");
+}
 function suRailFooter(r){
   var inst=(r.installed_version||"").trim(), lat=(r.latest_version||"").trim();
   var pill = (inst && lat && lat!==inst) ? (''+esc(inst)+' -> '+esc(lat)) : (inst?('v'+esc(inst)):'');
@@ -1320,25 +1340,7 @@ function renderSuRail(r){
   var log=lines?'<div class="su-log">'+lines+'</div>':'';
   return '<div class="su-rail">'+suRailHead()+body+log+suRailFooter(r)+'</div>';
 }
-function renderUpd(r){
-  if(!r) r = updActive==="apt"?APT:(updActive==="su"?SU:{});
-  var st=r.state||"idle", commits=(r.commits_ahead||[]), total=commits.length||0;
-  var split=$("#su-split"); if(!split) return;
-  // The Portainer-style panel owns #su-split while an update runs / just finished
-  if(suPhase==="running" || suPhase==="done") return;
-  var pr=Array.isArray(r.progress)?r.progress:[0,0];
-  var tf=pr[1]||0, df=pr[0]||0;
-  var cidx = (st==="running" && tf>0) ? Math.min(commits.length-1, Math.floor((df/tf)*commits.length)) : -1;
-  var countText = (cidx>=0) ? ((cidx+1)+" / "+total) : String(total);
-  // Single-column layout: full-width commit list, no side rail.
-  var leftHead='<div class="upd-list-head"><b>Commits</b><span class="upd-count" id="su-count">'+countText+'</span></div>';
-  var leftBody;
-  if(st==="checking"){ leftBody='<p class="upd-empty">Checking GitHub&hellip;</p>'; }
-  else if(!total && !(r.available)){
-    leftBody='<p class="upd-empty">Press &ldquo;Check&rdquo; to see available updates.</p>';
-  } else { leftBody=renderChecklist(r); }
-  split.innerHTML='<div class="upd-left upd-col">'+leftHead+leftBody+'</div>';
-}
+
 async function updPoll() {
   let r;
   try { r = await api("/api/updates/status"); } catch (e) { return; }
@@ -1505,7 +1507,7 @@ async function startSelfUpdate(kind) {
   SU.state = "checking";
   updActive = "su";
   if (btn) { btn.disabled = true; btn.className = "btn secondary is-checking"; btn.innerHTML = '<span class="spin-ico" aria-hidden="true"></span> Checking\u2026'; }
-  renderUpd(SU);
+  renderSuPanel();
   try {
     const r = await api("/api/selfupdate/check", { method: "POST" });
     if (!r.ok) { termFail("su", r.error || "Check failed"); finishSu(); return; }
@@ -1667,14 +1669,36 @@ function renderSuPanel() {
         '</div>';
     return;
   }
-  // idle: defer to the commit list (renderUpd) which is more informative
+  // idle / checking: always-on console rail so check + update output shows live
+  var st=(SU&&SU.state)||"idle";
+  var checking=(st==="checking");
+  var n=(SU&&(SU.commits_ahead||[]).length)||0;
+  var lines=suLogLines(SU, true);
+  if(!lines){
+    lines = checking
+      ? '<div class="l-dim">Checking GitHub&hellip;</div>'
+      : '<div class="l-dim">Press “Check” to scan GitHub for updates.</div>';
+  }
+  // When updates are available, show a compact commit list inside the console,
+  // appended after any log lines (or below the idle prompt when there are none).
+  if(n>0) lines += suCommitPreview(SU);
+  var dotCls = checking ? "inprog" : (n>0 ? "ok" : "idle");
+  var headLabel = checking ? "Checking" : (n>0 ? "Updates available" : "Ready");
+  var meta = checking ? "GitHub self-update" : (n>0 ? n+" commit(s) available" : "GitHub self-update");
+  split.innerHTML=
+    '<div class="su-panel su-panel-console">' +
+      '<div class="su-panel-head"><span class="su-status-dot '+dotCls+'"></span><span class="su-status-lbl">'+headLabel+'</span>' +
+        '<span class="su-panel-meta">'+meta+'</span></div>' +
+        '<div class="su-log su-log-live">'+lines+'</div>' +
+      '</div>';
+  var lg=split.querySelector(".su-log-live"); if(lg && (checking||n>0)) lg.scrollTop=lg.scrollHeight;
 }
 
 
 // settle button + commit list after a check (suPoll already set the label)
 function finishSu() {
   suBusy = false;
-  renderUpd(SU);
+  renderSuPanel();
 }
 
 // ---------- GitHub token management ----------

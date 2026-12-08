@@ -995,6 +995,7 @@ def content_drift():
 
 def selfupdate_check():
     installed = selfupdate_installed_version()
+    _su_line("=== Checking GitHub ===")
     installed_commit = device_commit_hash()
     with _SELFUPDATE["lock"]:
         _SELFUPDATE.update(stage="Checking GitHub…")
