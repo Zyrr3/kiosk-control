@@ -1701,7 +1701,10 @@ def _browser_row(clk):
     except Exception:  # noqa: BLE001
         pids = []
     if not pids:
-        return {"name": "browser", "load": "-", "active": "inactive",
+        # Browser has no systemd unit; report load='loaded' so the panel
+        # evaluates it by its real running state (inactive/stopped) instead of
+        # treating a placeholder '-' as a missing unit.
+        return {"name": "browser", "load": "loaded", "active": "inactive",
                 "sub": "stopped", "pid": None, "uptime": "\u2014",
                 "cpu": None, "mem_mb": None}
     pid = int(pids[0])
@@ -1716,7 +1719,7 @@ def _browser_row(clk):
     except Exception:  # noqa: BLE001
         pass
     st = live.get(pid) or {}
-    return {"name": "browser", "load": "-", "active": "active",
+    return {"name": "browser", "load": "loaded", "active": "active",
             "sub": "running", "pid": pid, "uptime": up,
             "cpu": st.get("cpu"), "mem_mb": st.get("mem_mb")}
 
