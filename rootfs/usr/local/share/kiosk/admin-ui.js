@@ -1429,6 +1429,7 @@ async function updateBrowser(){
 // ---------- github self-update (checklist wizard) ----------
 let suTimer = null;
 function stopSuPoll() { if (suTimer) { clearInterval(suTimer); suTimer = null; } }
+let suBusy = false;   // guard against double-check / double-install
 
 // remember the commit list so the checklist survives a mid-update disconnect
 
@@ -1482,13 +1483,25 @@ function fmtCommitDate(d) {
 }
 
 async function startSelfUpdate(kind) {
+  if (suBusy) return;
   const path = kind === "check" ? "/api/selfupdate/check" : "/api/selfupdate/update";
+  const btn = $("#su-" + (kind === "check" ? "check" : "update") + "-btn");
+  const orig = btn ? (btn.dataset.orig || btn.innerHTML) : "";
+  if (orig && !btn.dataset.orig) btn.dataset.orig = orig;
+  suBusy = true;
+  // Flip to a checking state immediately so the panel doesn't jump from idle
+  // straight to a result (which reads as 'no updates' then suddenly 'updates').
+  SU = SU || {};
+  SU.state = "checking";
+  updActive = "su";
+  if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spin-ico" aria-hidden="true"></span>' + (kind === "check" ? "Checking\u2026" : "Updating\u2026"); }
+  renderUpd(SU);
   try {
     const r = await api(path, { method: "POST" });
-    if (!r.ok) return msg($("#su-msg"), r.error);
+    if (!r.ok) { termFail("su", r.error || (kind === "check" ? "Check failed" : "Update failed")); finishSu(); return; }
     msg($("#su-msg"), kind === "check" ? "Checking GitHub\u2026" : "Updating from GitHub \u2014 this can take a minute.", true);
     const done = await suPoll();
-    if (!done) return;
+    if (!done) { finishSu(); return; }
     if (kind === "check") {
       const n = (done.commits_ahead || []).length;
       // A 'drift' row means local files differ from GitHub even though the
@@ -1506,7 +1519,22 @@ async function startSelfUpdate(kind) {
       if (bad) msg($("#su-msg"), done.error || "GitHub unreachable right now", false);
       else msg($("#su-msg"), "Update complete \u2014 on " + (done.installed_version || done.latest_version || "?"), true);
     }
-  } catch (e) { msg($("#su-msg"), e.message); }
+  } catch (e) { termFail("su", e.message); }
+  finishSu();
+}
+
+// restore both buttons to their idle labels/state after a check/install
+function finishSu() {
+  suBusy = false;
+  var cb = $("#su-check-btn");
+  if (cb) { cb.dataset.orig = cb.dataset.orig || "Check"; cb.innerHTML = cb.dataset.orig; cb.disabled = false; }
+  var ub = $("#su-update-btn");
+  if (ub) {
+    ub.dataset.orig = ub.dataset.orig || "Update from GitHub";
+    ub.innerHTML = ub.dataset.orig;
+    ub.disabled = !(SU && SU.available && SU.latest_version);
+  }
+  renderUpd(SU);
 }
 
 // ---------- GitHub token management ----------
