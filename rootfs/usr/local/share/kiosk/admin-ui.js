@@ -1733,30 +1733,34 @@ async function loadServices() {
 
 function svcDot(color) { return '<span class="svc-dot" style="background:' + color + '"></span>'; }
 
-// compact SVG sparkline from a values array; maxv is the scale ceiling (100 for %)
-function spark(vals, maxv, color) {
-  var W = 62, H = 18, P = 2;
+// compact SVG sparkline from a values array. Scaled against the series' own
+// recent range (with a floor for constant data) so low/idle values still show a
+// visible graph, plus a filled area underneath for weight.
+function spark(vals, color) {
+  var W = 64, H = 18, P = 2;
   var data = vals.filter(function (v) { return v != null && isFinite(v); });
   if (!data.length) {
     return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><line x1="' + P + '" y1="' + (H - P) + '" x2="' + (W - P) + '" y2="' + (H - P) + '" stroke="rgba(255,255,255,.10)"></svg>';
   }
   var n = data.length, step = (W - 2 * P) / Math.max(1, n - 1);
-  var cap = maxv || 1;
-  var pts = data.map(function (v, i) {
-    var x = P + i * step;
-    var y = H - P - Math.min(cap, v) / cap * (H - 2 * P);
-    return x.toFixed(1) + ',' + y.toFixed(1);
-  }).join(' ');
-  return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><polyline fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"></svg>';
+  var max = data[0], min = data[0];
+  for (var i = 1; i < n; i++) { if (data[i] > max) max = data[i]; if (data[i] < min) min = data[i]; }
+  var range = max - min;
+  if (range <= 0) range = Math.max(1, Math.abs(min) * 0.25 + 0.5);   // constant series -> show a full band
+  var topY = P, botY = H - P;
+  var pts = [];
+  for (var k = 0; k < n; k++) {
+    var x = P + k * step;
+    var y = botY - (data[k] - min) / range * (botY - topY);
+    pts.push(x.toFixed(1) + ',' + y.toFixed(1));
+  }
+  return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none">'
+       + '<polygon points="' + P + ',' + botY + ' ' + pts.join(' ') + ' ' + (W - P) + ',' + botY + '" fill="' + color + '" opacity="0.18"></polygon>'
+       + '<polyline fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="' + pts.join(' ') + '"></svg>';
 }
 
 function renderServices(services) {
   var running = 0, down = 0;
-  // scale MEM sparklines against the busiest service in this snapshot
-  var maxMem = 16;
-  services.forEach(function (s) {
-    if (s.mem_mb != null && !isNaN(parseFloat(s.mem_mb))) maxMem = Math.max(maxMem, parseFloat(s.mem_mb));
-  });
   var rows = services.map(function (s) {
     var load = s.load || "";
     var active = s.active || "inactive";
@@ -1771,10 +1775,10 @@ function renderServices(services) {
     var key = s.name || "";
     var cpuCell = (s.cpu == null)
       ? '<span class="muted">&mdash;</span>'
-      : '<div class="svc-metric">' + spark(servHist[key] || [], 100, '#37cfa6') + '<span class="svc-metval">' + parseFloat(s.cpu).toFixed(1) + '</span></div>';
+      : '<div class="svc-metric">' + spark(servHist[key] || [], '#37cfa6') + '<span class="svc-metval">' + parseFloat(s.cpu).toFixed(1) + '</span></div>';
     var memCell = (s.mem_mb == null || s.mem_mb === "")
       ? '<span class="muted">&mdash;</span>'
-      : '<div class="svc-metric">' + spark(servHist[key] || [], maxMem, '#22d3ee') + '<span class="svc-metval">' + Math.round(s.mem_mb) + ' MB</span></div>';
+      : '<div class="svc-metric">' + spark(servHist[key] || [], '#22d3ee') + '<span class="svc-metval">' + Math.round(s.mem_mb) + ' MB</span></div>';
     return '<tr><td class="svc-health">' + svcDot(color) + '</td>'
       + '<td><span class="svc-name">' + s.name + '</span></td>'
       + '<td class="muted">' + stateTxt + '</td>'
