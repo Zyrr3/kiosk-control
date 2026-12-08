@@ -1,6 +1,6 @@
 import os, subprocess, zipfile, stat, time
 REPO = r"C:\Projects\Kiosk"
-OUT = os.path.join(REPO, "kiosk-full-20261206.zip")
+OUT = os.path.join(REPO, "kiosk-full-%s.zip" % time.strftime("%Y%m%d"))
 
 # tracked files
 files = subprocess.check_output(["git","-C",REPO,"ls-files"], text=True).splitlines()
