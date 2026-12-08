@@ -38,6 +38,13 @@ export CHROMIUM_USER_DATA_DIR
 # Append --user-data-dir to the baseline so run_chromium() and the generated idle
 # wrapper both launch Chromium against the same profile (single source of truth).
 CHROMIUM_BASE_FLAGS+=(--user-data-dir="$CHROMIUM_USER_DATA_DIR")
+# Disk cache in RAM (/run/chromium-cache) instead of on the SD card: the browser
+# is by far the biggest source of flash wear, and bounding the cache also caps RAM.
+# The dir is pre-created world-writable at boot by
+# /etc/tmpfiles.d/chromium-kiosk.conf; if it's ever missing Chromium falls back to
+# its default cache location (no crash). Kept in the exported baseline so the idle
+# relaunch wrapper uses the same cache (single source of truth).
+CHROMIUM_BASE_FLAGS+=(--disk-cache-dir=/run/chromium-cache --disk-cache-size=268435456)
 # Page-chrome remover extension: hides third-party nav bars / headings /
 # action buttons on kiosk pages. Loaded only when the extension dir exists
 # (deployed via self-update) so a missing/broken dir never breaks launch.
