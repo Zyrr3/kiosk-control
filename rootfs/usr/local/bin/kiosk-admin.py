@@ -1594,8 +1594,11 @@ def _kv(line):
 
 def _unit_show(unit):
     """Return {key: value} for the fields we care about, or {} if unknown."""
-    rc, out = run(["systemctl", "show", unit, "-p", "LoadState", "ActiveState",
-                   "SubState", "MainPID", "ActiveEnterTimestamp"])
+    # systemctl takes ONE property per -p flag; passing several after a single
+    # -p makes it treat the rest as extra unit names (all reported not-found),
+    # which is what made every service read missing. Emit one -p per property.
+    props = ["LoadState", "ActiveState", "SubState", "MainPID", "ActiveEnterTimestamp"]
+    rc, out = run(["systemctl", "show", unit] + [tok for p in props for tok in ("-p", p)])
     if rc != 0:
         return {}
     d = {}
