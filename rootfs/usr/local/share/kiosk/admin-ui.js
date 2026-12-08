@@ -1538,7 +1538,7 @@ function fmtCommitDate(d) {
 }
 
 async function startSelfUpdate(kind) {
-  if (kind !== "check") return;   // 'update' is handled via requestSuUpdate()/confirmSuUpdate()
+  if (kind !== "check") return;   // 'update' is applied directly by confirmSuUpdate()
   if (suBusy) return;
   const btn = $("#su-upd-btn");
   const orig = btn ? (btn.dataset.orig || btn.innerHTML) : "";
@@ -1569,63 +1569,20 @@ async function startSelfUpdate(kind) {
   finishSu();
 }
 
-// --- Portainer-style update flow: confirm -> live log -> finished summary ---
-let suModalConfirm = null;   // active confirm handler for the reusable modal
+// --- Update flow: apply (no prompt) -> live log -> finished summary -> auto restart ---
 
-// Single button: "Check" when idle with nothing to update, opens the confirm
-// modal when updates are available.
+// Single button: "Check" when idle with nothing to update, applies updates
+// directly (no prompt) when any are available.
 function onUpdBtn(){
   if (suPhase === "running" || suPhase === "done") return;
+  // No confirmation step: apply updates straight away when any are available.
   var has = !!(SU && SU.available) || ((SU && (SU.commits_ahead || []).length) > 0);
-  if (has) requestSuUpdate(); else startSelfUpdate("check");
+  if (has) confirmSuUpdate(); else startSelfUpdate("check");
 }
 
-function requestSuUpdate() {
-  var n = (SU && (SU.commits_ahead || []).length) || 0;
-  var lat = (SU && SU.latest_version) || "";
-  showSuModal({
-    ico: "&#9888;",
-    title: "Are you sure?",
-    sub: n > 0
-      ? ("Update kiosk &mdash; " + n + " commit(s) &rarr; v" + esc(lat))
-      : "Update kiosk to the latest release",
-    confirmLabel: "Yes, update it!",
-    cancelLabel: "Cancel",
-    onConfirm: function(){ confirmSuUpdate(); }
-  });
-}
-
-// reusable confirmation modal (update-confirm + post-update restart prompt)
-function showSuModal(o){
-  var m=$("#su-modal"); if(!m) return;
-  m.hidden=false;
-  var ico=$("#su-modal-ico"), ttl=$("#su-modal-title"), sub=$("#su-modal-sub");
-  var cb=$("#su-cancel-btn"), ab=$("#su-confirm-btn");
-  suModalConfirm = (o && o.onConfirm) || function(){};
-  if(ico) ico.innerHTML = o.ico || "&#9888;";
-  if(ttl) ttl.textContent = o.title || "";
-  if(sub) sub.textContent = o.sub || "";
-  if(cb)  cb.textContent = o.cancelLabel || "Cancel";
-  if(ab)  ab.textContent = o.confirmLabel || "Yes";
-}
-function onSuModalConfirm(){ var f=suModalConfirm; suModalConfirm=null; if(f) f(); }
-function cancelSuUpdate() { hideSuModal(); }
-function hideSuModal(){ var m=$("#su-modal"); if(m) m.hidden=true; suModalConfirm=null; }
-
-// After a successful update, offer to restart the kiosk browser so users see the
-// new version, then reload this admin page so the administrator does too.
-function offerKioskRestart(){
-  showSuModal({
-    ico: "&#8635;",
-    title: "Restart kiosk to apply?",
-    sub: "Restarts the browser so users see the latest version, and reloads this admin page.",
-    confirmLabel: "Restart now",
-    cancelLabel: "Not now",
-    onConfirm: doKioskRestart
-  });
-}
-async function doKioskRestart(){
-  hideSuModal();
+// After a successful update, restart the kiosk browser automatically so users
+// see the new version, then reload this admin page so the administrator does too.
+async function autoKioskRestart(){
   try {
     var r = await api("/api/kiosk/restart", { method: "POST" });
     msg($("#su-msg"), "Kiosk browser restarting&hellip; reloading admin page\u2026", !!r.ok);
@@ -1636,7 +1593,6 @@ async function doKioskRestart(){
 }
 
 async function confirmSuUpdate() {
-  hideSuModal();
   if (suBusy) return;
   suBusy = true;
   suPhase = "running";
@@ -1657,8 +1613,8 @@ async function confirmSuUpdate() {
     suPhase = "done";
     renderSuPanel();
     msg($("#su-msg"), SU._doneMsg, bad ? false : true);
-    // Offer a restart so the freshly-applied update is viewable by users + admin
-    if (!bad) offerKioskRestart();
+    // Always restart so the freshly-applied update is viewable by users + admin
+    if (!bad) autoKioskRestart();
   } catch (e) {
     SU._doneBad = true; SU._doneMsg = e.message || "Update failed";
     suPhase = "done"; renderSuPanel();

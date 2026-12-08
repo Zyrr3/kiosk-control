@@ -648,16 +648,6 @@
   .su-commit-msg{min-width:0;flex:1;color:#d3dae3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .su-commit-meta{flex:0 0 auto;color:#5c6570;font-size:10.5px;white-space:nowrap}
 
-  /* confirmation modal */
-  .su-modal{position:fixed;inset:0;background:rgba(6,9,13,.72);display:flex;align-items:center;justify-content:center;z-index:1200;backdrop-filter:blur(3px)}
-  .su-modal[hidden]{display:none}
-  .su-modal-card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:28px 30px 26px;width:min(420px,calc(100vw - 32px));box-shadow:0 18px 50px rgba(0,0,0,.5)}
-  .su-modal-ico{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:24px;color:#ffd166;background:rgba(255,209,102,.14);border:1px solid rgba(255,209,102,.4);margin:0 auto 14px}
-  .su-modal-title{text-align:center;font-family:var(--font-head);font-size:18px;font-weight:700;color:#fff;margin:0 0 6px}
-  .su-modal-sub{text-align:center;font-size:13.5px;color:var(--muted);line-height:1.5;margin:0 0 20px;word-break:break-word}
-  .su-modal-actions{display:flex;gap:10px;justify-content:center;margin-top:4px}
-  .su-modal-actions .btn{flex:1;min-width:0}
-
   /* updater: single-column commit list (no side rail) */
   #panel-updates-software .upd-split{margin:4px 0 2px;min-height:0}
   #panel-updates-software .upd-col{width:100%;min-width:0}
