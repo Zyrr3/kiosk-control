@@ -343,11 +343,7 @@ function ago(iso) {
 function renderSchedStatus(r) {
   const el = $("#sched-status");
   if (!el) return;
-  const cfg = (r && r.config) || {};
   const sc = (r && r.scheduler) || {};
-  const off = (cfg.display_off_times || []).length ? (cfg.display_off_times || []).join(", ") : "none";
-  const on = (cfg.display_on_times || []).length ? (cfg.display_on_times || []).join(", ") : "none";
-  const rb = cfg.auto_reboot_time ? cfg.auto_reboot_time : "disabled";
   const exp = sc.expected_display || "—";
   const act = sc.actual_display == null ? "unknown" : sc.actual_display;
   const expCls = exp === "on" ? "on" : exp === "off" ? "off" : "muted";
@@ -356,10 +352,8 @@ function renderSchedStatus(r) {
   if (sc.updated) daemon = ago(sc.updated);
   else if (r && r.status === 200) daemon = "no status file";
   const next = (sc.next_events || []).length ? sc.next_events.join(" · ") : "none upcoming";
+  // scheduled times are already shown in the form above — only live state here
   el.innerHTML =
-    kv("display OFF times", off) +
-    kv("display ON times", on) +
-    kv("auto-reboot", rb) +
     kv("daemon", daemon, sc.updated ? "on" : "off") +
     kv("expected display", exp, expCls) +
     kv("actual display", act, actCls) +

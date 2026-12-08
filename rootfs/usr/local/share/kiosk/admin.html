@@ -243,33 +243,35 @@
     <!-- power options -->
     <div class="panel" id="panel-power" hidden>
       <div class="cpu-head"><span class="cpu-ico"><svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5a7.5 7.5 0 1 0 11 0"/><path d="M12 3v6"/></svg></span><div class="cpu-tt"><b>Power Options</b></div></div>
-      <p class="desc" style="margin-bottom:8px">Turn the display on/off now, schedule daily off/on times (display sleeps; system stays up), an optional automatic reboot time, and a boot splash image.</p>
+      <p class="desc" style="margin-bottom:8px">Turn the display on/off now, schedule daily off/on times (display sleeps; system stays up) and an optional automatic reboot time.</p>
 
-      <label style="margin-top:4px">Display power — right now</label>
-      <div class="btn-row" style="margin-top:8px">
+      <div class="pw-now">
+        <label style="margin:0">Display power — right now</label>
         <button class="btn secondary" onclick="displayPower('on')">Turn Display ON</button>
         <button class="btn secondary" onclick="displayPower('off')">Turn Display OFF</button>
       </div>
       <div id="dp-msg" class="msg"></div>
 
-      <label style="margin-top:9px">Display OFF times (daily)</label>
-      <div id="off-chips" style="margin:8px 0"></div>
-      <div class="btn-row" style="margin-top:6px">
-        <input type="time" id="off-new" style="max-width:150px"><button class="btn secondary" onclick="addTime('off')">Add OFF time</button>
+      <div class="pw-grid">
+        <div>
+          <label>Display OFF times (daily)</label>
+          <div id="off-chips" style="margin:6px 0"></div>
+          <div class="btn-row pw-add"><input type="time" id="off-new" style="max-width:140px"><button class="btn secondary" onclick="addTime('off')">Add OFF</button></div>
+        </div>
+        <div>
+          <label>Display ON times (daily)</label>
+          <div id="on-chips" style="margin:6px 0"></div>
+          <div class="btn-row pw-add"><input type="time" id="on-new" style="max-width:140px"><button class="btn secondary" onclick="addTime('on')">Add ON</button></div>
+        </div>
       </div>
 
-      <label style="margin-top:9px">Display ON times (daily)</label>
-      <div id="on-chips" style="margin:8px 0"></div>
-      <div class="btn-row" style="margin-top:6px">
-        <input type="time" id="on-new" style="max-width:150px"><button class="btn secondary" onclick="addTime('on')">Add ON time</button>
+      <div class="pw-save">
+        <label style="margin:0">Auto reboot (empty = off)</label>
+        <input type="time" id="reboot-time" style="max-width:140px">
+        <button class="btn primary" onclick="saveSchedule()">Save Schedule</button>
       </div>
-
-      <label style="margin-top:9px">Automatic reboot (daily, HH:MM — empty = disabled)</label>
-      <input type="time" id="reboot-time" style="max-width:150px;margin-top:6px">
-
-      <div class="btn-row"><button class="btn primary" onclick="saveSchedule()">Save Schedule</button></div>
       <div id="sch-msg" class="msg"></div>
-      <label style="margin-top:9px">Scheduler state (live)</label>
+      <label style="margin-top:12px">Scheduler state (live)</label>
       <div id="sched-status" class="kv-list">(not loaded)</div>
       <div id="bi-msg" class="msg"></div>
     </div>
