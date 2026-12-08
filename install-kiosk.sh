@@ -586,6 +586,11 @@ install_file usr/local/bin/kiosk-scheduler.py
 install_file usr/local/bin/kiosk-idle.py
 install_file usr/local/bin/kiosk-vnc.sh
 install_file usr/local/share/kiosk/admin.html
+# admin.css + admin-ui.js are referenced by admin.html and served by kiosk-admin.py
+# (/admin.css, /admin-ui.js). They MUST be shipped or the login/admin page loads
+# with no styling/JS (blank white page) -> 404. This was a long-standing gap.
+install_file usr/local/share/kiosk/admin.css
+install_file usr/local/share/kiosk/admin-ui.js
 install_file usr/local/share/kiosk/about.html
 install_file usr/local/share/kiosk/demo.html
 install_file usr/local/share/kiosk/boot-image.png preserve
