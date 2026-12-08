@@ -25,7 +25,7 @@
   "printers": [],
   "system": {
     "hostname": "kiosk",
-    "version": "2.6.9"
+    "version": "2.6.10"
   },
   "updates": {
     "auto_update": false,

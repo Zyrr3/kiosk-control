@@ -30,11 +30,12 @@ from datetime import datetime, timedelta
 CONFIG_PATH = "/etc/kiosk/config.json"
 STATE_FILE = "/var/lib/kiosk/scheduler-state.json"
 STATUS_FILE = "/run/kiosk-scheduler-status.json"
-# Last display state the daemon forced, used as a fallback when `xset q` can't
-# report the live monitor state (common on systems where DPMS reporting is
-# unavailable) so scheduled on/off events still fire instead of being skipped.
-# Stored in a dict so tick() can mutate it without a `global` declaration.
-_LAST_STATE = {"display": "on"}
+# Last display state the daemon *believed* it enforced, used as a fallback when
+# no mechanism can report the live panel state (common where DPMS and DRM
+# read-back are unavailable) so scheduled on/off events still fire instead of
+# being skipped. Stored in a dict so tick() can mutate it without `global`.
+# "retry_log" throttles repeated failure logs for a stubborn panel.
+_LAST_STATE = {"display": "on", "retry_log": 0.0}
 TICK_SECONDS = 15
 TIME_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -161,6 +162,36 @@ def _xrandr(args):
         return -1, str(e)
 
 
+def _vcgencmd(args):
+    """Run Raspberry Pi firmware tool; (-1, msg) when unavailable (non-Pi)."""
+    try:
+        p = subprocess.run(["vcgencmd"] + args, capture_output=True,
+                           text=True, timeout=10)
+        return p.returncode, (p.stdout or "").strip()
+    except Exception as e:  # noqa: BLE001
+        return -1, str(e)
+
+
+def _pi_display_set(state):
+    """Firmware-level panel power via `vcgencmd display_power` — the most
+    reliable way to actually blank a Raspberry Pi screen (it cuts power at the
+    VideoCore level, below X/DRM). Returns True if the firmware accepted it."""
+    rc, out = _vcgencmd(["display_power", "0" if state == "off" else "1"])
+    ok = rc == 0 and re.search(r"display_power=(\d)", out) is not None
+    log(f"vcgencmd display_power {state}: rc={rc} [{out[:80]}]")
+    return ok
+
+
+def _pi_display_actual():
+    """'on'/'off' from firmware, or None when vcgencmd is unavailable."""
+    rc, out = _vcgencmd(["display_power"])
+    if rc == 0:
+        m = re.search(r"display_power=(\d)", out)
+        if m:
+            return "off" if m.group(1) == "0" else "on"
+    return None
+
+
 def _drm_connectors():
     """Names of DRM connectors currently 'connected' (e.g. card0-DPI-1), so we
     can blank/restore the physical panel via /sys/class/drm/<conn>/enable --
@@ -193,6 +224,7 @@ def _drm_set(state):
     for name in _drm_connectors():
         enable = f"/sys/class/drm/{name}/enable"
         tried = []
+        wrote = False
         for val in _DRM_VALUES.get(state, ()):
             tried.append(val)
             try:
@@ -200,10 +232,11 @@ def _drm_set(state):
                     f.write(val)
                 log(f"drm {name}: wrote '{val}' (blank={state})")
                 ok = True
+                wrote = True
                 break
             except OSError as e:
                 log(f"drm {name}: '{val}' rejected ({e!r}), trying next")
-        if not ok:
+        if not wrote:
             log(f"drm {name}: none of {tried} accepted")
     return ok
 
@@ -240,17 +273,22 @@ def _display_output():
 def display_actual():
     """'on', 'off', or None when state can't be determined.
 
-    Checks X DPMS status first, then falls back to the kernel DRM connector
-    enable state -- because a panel blanked via DRM/sysfs may still report
-    'monitor is on' to `xset q` (DPMS and the physical connector are separate).
-    Reading the connector keeps the admin panel's status honest."""
+    Aggregates every readable signal — firmware (vcgencmd), X DPMS, and the
+    kernel DRM connector enable state — because a panel blanked via one
+    mechanism may still report differently to another. If ANY source reports
+    'off' we treat the panel as off (that is what enforcement targets); if all
+    readable sources say 'on' it is on; None when nothing is readable."""
+    signals = []
+    fw = _pi_display_actual()
+    if fw:
+        signals.append(fw)
     rc, out = xset(["q"])
     if rc == 0:
         low = out.lower()
         if "monitor is off" in low:
-            return "off"
-        if "monitor is on" in low:
-            return "on"
+            signals.append("off")
+        elif "monitor is on" in low:
+            signals.append("on")
     for name in _drm_connectors():
         try:
             with open(f"/sys/class/drm/{name}/enable") as f:
@@ -258,9 +296,13 @@ def display_actual():
         except OSError:
             continue
         if v == "disable":
-            return "off"
-        if v == "enable":
-            return "on"
+            signals.append("off")
+        elif v == "enable":
+            signals.append("on")
+    if "off" in signals:
+        return "off"
+    if "on" in signals:
+        return "on"
     return None
 
 
@@ -269,14 +311,22 @@ def set_display(state):
     for a Raspberry Pi kiosk touchscreen (which usually ignores DPMS and where
     `xrandr --off` alone often doesn't visibly blank the driver-connected panel).
 
-    Order: kernel DRM connector (bypasses X entirely) -> xrandr physical output
+    Order: firmware vcgencmd -> kernel DRM connector -> xrandr physical output
     -> DPMS. Every step is logged to journalctl so a blanking failure is visible
-    instead of silent. Returns True if any mechanism accepted the request."""
+    instead of silent. Returns True only if at least one mechanism actually
+    accepted the request, so tick() knows whether it can trust an unverified
+    write."""
+    applied = False
+    # Mechanism 0: firmware power (vcgencmd) -- cuts the panel at VideoCore
+    # level; the most reliable blank on a Pi and readable back for verification.
+    if _pi_display_set(state):
+        applied = True
     # Mechanism 1: kernel DRM -- write <connector>/enable = disable/enable.
     # Most reliable way to physically blank a Pi DPI/DSI panel that ignores DPMS;
     # it talks to the driver, not X. Restoring writes 'enable' back.
     if _drm_set(state):
         log(f"display {state}: applied via DRM sysfs")
+        applied = True
     # Mechanism 2: xrandr -- physically cut/rebuild the output using the exact
     # mode kiosk-launch.sh applies at boot, so restore is safe.
     info = _display_output()
@@ -291,12 +341,16 @@ def set_display(state):
                 args += ["--pos", "%s+%s" % (int(pos[0]), int(pos[1]))]
             rr, ro = _xrandr(args)
         log(f"display {state}: xrandr rc={rr} name={name} [{(ro or '').strip()[:120]}]")
+        if rr == 0:
+            applied = True
     else:
         log(f"display {state}: no xrandr output resolved")
     # Mechanism 3: DPMS -- harmless fallback; some panels still honour it.
     dpms_rc, _ = xset(["dpms", "force", state])
     log(f"display {state}: dpms force rc={dpms_rc}")
-    return True
+    if dpms_rc == 0:
+        applied = True
+    return applied
 
 
 def do_reboot():
@@ -337,19 +391,38 @@ def tick():
     if off_times or on_times:
         expected = expected_display_state(off_times, on_times, now)
         status["expected_display"] = expected
-        # Prefer a live read-back; if xset can't report the state (common when
-        # DPMS reporting is unavailable), fall back to the last state we enforced
-        # so scheduled events still fire instead of silently doing nothing.
-        actual = display_actual()
-        if actual is None:
-            actual = _LAST_STATE["display"]
-        status["actual_display"] = actual
-        if actual != expected:
-            log(f"display {actual} -> enforcing scheduled {expected}")
-            set_display(expected)
-            _LAST_STATE["display"] = expected
-            live = display_actual()
-            status["actual_display"] = live if live is not None else expected
+        # Prefer a live read-back; when no mechanism can report the panel state
+        # fall back to the last state we believed we enforced so scheduled events
+        # still fire instead of being skipped.
+        live = display_actual()
+        believed = live if live is not None else _LAST_STATE["display"]
+        status["actual_display"] = believed
+        if believed != expected:
+            applied = set_display(expected)
+            verify = display_actual()
+            if verify == expected:
+                # Confirmed by a read-back — the panel really changed state.
+                _LAST_STATE["display"] = expected
+                status["actual_display"] = verify
+                log(f"display {expected}: confirmed by read-back")
+            elif applied and live is None:
+                # A mechanism accepted the write but nothing can report the
+                # resulting state (no DPMS/DRM/vcgencmd read-back). Trust it so
+                # we don't re-enforce every tick, but flag it as unverified.
+                _LAST_STATE["display"] = expected
+                status["actual_display"] = f"{expected} (unverified)"
+                log(f"display {expected}: applied but state unreadable "
+                    f"(not verified)")
+            else:
+                # Not confirmed and either the write failed or a read-back shows
+                # a conflicting state. Do NOT mark it done (that was the old bug
+                # that left the screen on); keep enforcing next tick, throttling
+                # the log so a stubborn panel doesn't flood journalctl.
+                now_ts = time.time()
+                if now_ts - _LAST_STATE.get("retry_log", 0) >= 60:
+                    _LAST_STATE["retry_log"] = now_ts
+                    log(f"display {expected}: not applied/confirmed "
+                        f"(applied={applied}, read-back={verify}) — retrying")
 
     # --- auto reboot (once per day, persisted guard) -----------------------
     if TIME_RE.match(str(reboot_time or "")):

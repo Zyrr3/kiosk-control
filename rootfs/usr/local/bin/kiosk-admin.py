@@ -160,6 +160,8 @@ _UPDATES = {
     "state": "idle",           # idle | running | done | error
     "current": None,           # "update" | "upgrade"
     "log": deque(maxlen=400),
+    "lists_updated": False,    # apt-get update succeeded at least once
+    "update_kicked": False,    # auto self-heal refresh already started
     "lock": threading.Lock(),
 }
 
@@ -550,8 +552,20 @@ def _run_apt_bg(kind, cmd):
     except Exception as e:  # noqa: BLE001
         _updates_line(f"error: {e!r}")
     with _UPDATES["lock"]:
-        _UPDATES.update(state="done" if rc == 0 else "error")
+        extra = {}
+        if kind == "update" and rc == 0:
+            # Lists are now fresh; invalidate the upgradable cache so the
+            # next status poll recomputes from real data.
+            extra = {"lists_updated": True, "up_ts": 0}
+        _UPDATES.update(state="done" if rc == 0 else "error", **extra)
     _updates_line(f"[exit code {rc}]")
+    # A system upgrade can require a reboot (kernel, libc, ...). Do it
+    # automatically after a short delay so the UI can show why.
+    if kind == "upgrade" and rc == 0 \
+            and os.path.exists("/var/run/reboot-required"):
+        _updates_line("reboot required -- restarting system in 10 s …")
+        threading.Timer(10,
+                        lambda: subprocess.call(["systemctl", "reboot"])).start()
 
 
 def upgradable_packages(force=False):
@@ -2590,6 +2604,9 @@ def _find_con_by_ssid(ssid):
 
 
 def wifi_connect(ssid, password):
+    if not isinstance(ssid, str) or not ssid \
+            or len(ssid) > 64 or ssid.startswith("-"):
+        raise ValueError("invalid SSID")
     dev = _wifi_device()
     if not dev:
         raise ValueError("no Wi-Fi adapter found on this machine")
@@ -3839,8 +3856,19 @@ class Handler(BaseHTTPRequestHandler):
     def serve_splash(self):
         q = parse_qs(urlparse(self.path).query)
         target = (q.get("url") or [""])[0]
-        if not re.match(r"^(https?|file)://\S+$", target):
+        # Validate strictly and escape for embedding in a JS string literal:
+        # reject characters that could break out of the quoted string or
+        # terminate the surrounding <script> block. Real URLs never contain
+        # these raw -- they are percent-encoded.
+        _BAD = ('"', "'", "<", ">", "`", "\\")
+        if not isinstance(target, str) \
+           or not re.match(r"^(https?|file)://", target) \
+           or any(c in target for c in _BAD) \
+           or re.search(r"\s", target):
             return self._json(400, {"error": "missing/invalid url parameter"})
+        # JSON-escape whatever remains (control chars etc.) so the value is
+        # inert inside a double-quoted JS string in every template below.
+        target = json.dumps(target)[1:-1]
         cfg = load_config()
         kiosk = cfg.get("kiosk", {}) or {}
         name = str(kiosk.get("boot_image") or "")
@@ -4036,11 +4064,24 @@ class Handler(BaseHTTPRequestHandler):
             current = _UPDATES["current"]
             tail = list(_UPDATES["log"])[-150:]
         upgradable = []
+        kick_update = False
         if state in ("done", "idle"):
             try:
                 upgradable = upgradable_packages()
             except Exception:  # noqa: BLE001
                 pass
+            # Self-heal: on a fresh boot the apt lists may be stale or empty,
+            # which would misleadingly report "no updates". Kick off one
+            # background `apt-get update` so this tab reflects reality.
+            with _UPDATES["lock"]:
+                if not _UPDATES.get("lists_updated") \
+                        and not _UPDATES.get("update_kicked"):
+                    _UPDATES["update_kicked"] = True
+                    kick_update = True
+        if kick_update:
+            threading.Thread(target=_run_apt_bg,
+                             args=("update", ["apt-get", "update"]),
+                             daemon=True).start()
         return self._json(200, {
             "state": state,
             "current": current,

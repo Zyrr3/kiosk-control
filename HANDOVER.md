@@ -1,7 +1,7 @@
 # HANDOVER — Kiosk Control
 
 A note for picking this project up cold. Written so another agent doesn't need
-the full session transcript. Last updated 2026-12-08, version **2.6.9**.
+the full session transcript. Last updated 2026-12-08, version **2.6.10**.
 
 ## What this is
 Kiosk Control = an installer + web admin panel that turns an existing Debian box
@@ -109,11 +109,24 @@ Related: kiosk-launch.sh already passes Chromium `--disable-logging`.
 - **Self-update re-fixes exec bits:** raw.githubusercontent serves files as 0644, so the
   updater re-chmods kiosk-launch.sh after swap. Don't rely on git's mode alone post-update.
 
+## Fixed in 2.6.10 (audit pass)
+- **Display power schedule unreliable** — FIXED: `kiosk-scheduler.py` now blanks via
+  firmware (`vcgencmd display_power`) as mechanism 0, verifies actual state by read-back
+  (vcgencmd + xset DPMS + DRM connector), and retries until confirmed instead of advancing
+  its last-state marker blindly. Turn-display-on overrides off.
+- **System updates tab empty/misleading** — FIXED: the status endpoint self-heals by kicking
+  off one background `apt-get update` when lists have never been refreshed this boot, and a
+  successful refresh invalidates the upgradable cache. (The old env-var quoting crash was
+  fixed earlier.)
+- **Auto-reboot after system upgrade** — NEW: after `apt-get upgrade`, if
+  `/var/run/reboot-required` exists the machine reboots automatically after 10 s (no prompt).
+- **Splash XSS/open-redirect hardening** — FIXED: `/splash?url=` now rejects quotes, angle
+  brackets, backticks and backslashes, then JSON-escapes the value before embedding it in
+  any template's JS string.
+- **Wi-Fi SSID argument injection** — FIXED: `wifi_connect` rejects empty/oversized SSIDs and
+  leading `-` before they reach nmcli.
+
 ## Open backlog (next work — not yet done)
-- **Display power schedule unreliable** (`kiosk-scheduler.py`): "display not going blank at
-  set time" reported repeatedly; highest-priority bug. Turn-display-on must override off.
-- **System updates empty / `apt-get upgrade` fails:** an env-var quoting bug makes it run
-  `"export ...; apt-get upgrade"` — `export` is executed as a command (FileNotFoundError).
 - **Auto-update for GitHub commits:** selectable check interval + auto-install (config fields
   exist; UI/scheduler not wired yet).
 - **Updater UX** still feels off to the user despite iterative redesigns.
