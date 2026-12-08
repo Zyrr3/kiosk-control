@@ -1646,6 +1646,8 @@ async function copyVncLink() {
 // ---------- btop-style process table (with search filter) ----------
 let lastProcs = [];
 let servTimer = null;
+const MAXHIST = 24;      // live sparkline history (~72s at the 3s poll)
+let servHist = {};
 
 async function loadProcs() {
   let r;
@@ -1689,13 +1691,44 @@ async function loadServices() {
   let r;
   try { r = await api("/api/services"); } catch (e) { $("#serv-tag").textContent = "offline"; return; }
   if (!Array.isArray(r.services)) return;
+  // rolling per-service history to drive the live sparklines (~72s at 3s poll)
+  servHist = {};
+  r.services.forEach(function (s) {
+    var key = s.name || ("svc-" + (s.pid != null ? s.pid : Math.random().toString(36).slice(2)));
+    var h = (servHist[key] = servHist[key] || []);
+    h.push({ cpu: (s.cpu == null) ? null : parseFloat(s.cpu),
+             mem: (s.mem_mb == null) ? null : parseFloat(s.mem_mb) });
+    if (h.length > MAXHIST) h.shift();
+  });
   renderServices(r.services);
 }
 
 function svcDot(color) { return '<span class="svc-dot" style="background:' + color + '"></span>'; }
 
+// compact SVG sparkline from a values array; maxv is the scale ceiling (100 for %)
+function spark(vals, maxv, color) {
+  var W = 62, H = 18, P = 2;
+  var data = vals.filter(function (v) { return v != null && isFinite(v); });
+  if (!data.length) {
+    return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><line x1="' + P + '" y1="' + (H - P) + '" x2="' + (W - P) + '" y2="' + (H - P) + '" stroke="rgba(255,255,255,.10)"></svg>';
+  }
+  var n = data.length, step = (W - 2 * P) / Math.max(1, n - 1);
+  var cap = maxv || 1;
+  var pts = data.map(function (v, i) {
+    var x = P + i * step;
+    var y = H - P - Math.min(cap, v) / cap * (H - 2 * P);
+    return x.toFixed(1) + ',' + y.toFixed(1);
+  }).join(' ');
+  return '<svg class="spark" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none"><polyline fill="none" stroke="' + color + '" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" points="' + pts + '"></svg>';
+}
+
 function renderServices(services) {
   var running = 0, down = 0;
+  // scale MEM sparklines against the busiest service in this snapshot
+  var maxMem = 16;
+  services.forEach(function (s) {
+    if (s.mem_mb != null && !isNaN(parseFloat(s.mem_mb))) maxMem = Math.max(maxMem, parseFloat(s.mem_mb));
+  });
   var rows = services.map(function (s) {
     var load = s.load || "";
     var active = s.active || "inactive";
@@ -1707,11 +1740,20 @@ function renderServices(services) {
     if (up) running++; else down++;
     var color = missing ? "#ef4444" : failed ? "#ef4444" : starting ? "#f59e0b" : up ? "#22c55e" : "#ef4444";
     var stateTxt = missing ? "missing" : active + "/" + sub;
-    var cpuHtml = (s.cpu == null) ? '<span class="muted">&mdash;</span>'
-      : '<span class="pval"><i style="width:' + Math.min(100, parseFloat(s.cpu)).toFixed(0) + '%"></i><b>' + parseFloat(s.cpu).toFixed(1) + '</b></span>';
-    var memHtml = (s.mem_mb == null || s.mem_mb === "") ? '<span class="muted">&mdash;</span>'
-      : '<span class="muted">' + Math.round(s.mem_mb) + ' MB</span>';
-    return '<tr><td>' + svcDot(color) + '</td><td><span class="svc-name">' + s.name + '</span></td><td class="muted">' + stateTxt + '</td><td>' + (s.uptime || '&mdash;') + '</td><td class="muted">' + (s.pid != null ? s.pid : '&mdash;') + '</td>' + cpuHtml + '<td>' + memHtml + '</td></tr>';
+    var key = s.name || "";
+    var cpuCell = (s.cpu == null)
+      ? '<span class="muted">&mdash;</span>'
+      : '<div class="svc-metric">' + spark(servHist[key] || [], 100, '#37cfa6') + '<span class="svc-metval">' + parseFloat(s.cpu).toFixed(1) + '</span></div>';
+    var memCell = (s.mem_mb == null || s.mem_mb === "")
+      ? '<span class="muted">&mdash;</span>'
+      : '<div class="svc-metric">' + spark(servHist[key] || [], maxMem, '#22d3ee') + '<span class="svc-metval">' + Math.round(s.mem_mb) + ' MB</span></div>';
+    return '<tr><td class="svc-health">' + svcDot(color) + '</td>'
+      + '<td><span class="svc-name">' + s.name + '</span></td>'
+      + '<td class="muted">' + stateTxt + '</td>'
+      + '<td class="svc-upt">' + (s.uptime || '&mdash;') + '</td>'
+      + '<td class="muted">' + (s.pid != null ? s.pid : '&mdash;') + '</td>'
+      + '<td class="svc-msvc">' + cpuCell + '</td>'
+      + '<td class="svc-msvc">' + memCell + '</td></tr>';
   }).join("");
   $("#serv-list").innerHTML = rows || '<tr><td colspan="7" class="muted">(no services)</td></tr>';
   $("#serv-sub").textContent = running + " running · " + down + " down";
