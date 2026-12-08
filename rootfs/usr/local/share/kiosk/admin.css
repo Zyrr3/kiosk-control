@@ -217,6 +217,13 @@
   .svc-name { font-weight: 600; white-space: nowrap; }
   /* services table — aligned cells + live sparklines */
   .svc-health { text-align: center; }
+  #panel-services table.tbl tbody tr:hover td { background: rgba(255,255,255,.03); }
+  /* flat totals strip above the services table (no inner boxes) */
+  .svc-sum { display: flex; gap: 26px; margin-top: 12px; padding: 0 2px; }
+  .svc-sum-box { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .svc-sum-lbl { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .svc-sum-val { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 52px; text-align: right; }
+  .svc-sum-box .spark { flex: 1; height: 20px; min-width: 60px; }
   .svc-upt { font-family: ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums; color: var(--muted); }
   .svc-msvc { min-width: 84px; text-align: right; vertical-align: middle; }
   .svc-metric { position: relative; height: 22px; display: flex; align-items: center; }

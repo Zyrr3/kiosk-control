@@ -1839,6 +1839,8 @@ let lastProcs = [];
 let servTimer = null;
 const MAXHIST = 24;      // live sparkline history (~72s at the 3s poll)
 let servHist = {};
+// summed CPU% / MEM across all services, drives the totals strip above the table
+const servTot = { cpu: [], mem: [] };
 
 async function loadProcs() {
   let r;
@@ -1895,10 +1897,34 @@ async function loadServices() {
              mem: (s.mem_mb == null) ? null : parseFloat(s.mem_mb) });
     if (h.length > MAXHIST) h.shift();
   });
+  // totals for the summary strip
+  let tc = 0, tm = 0, hasCpu = false, hasMem = false;
+  r.services.forEach(function (s) {
+    if (s.cpu != null && isFinite(parseFloat(s.cpu))) { tc += parseFloat(s.cpu); hasCpu = true; }
+    if (s.mem_mb != null && s.mem_mb !== "" && isFinite(parseFloat(s.mem_mb))) { tm += parseFloat(s.mem_mb); hasMem = true; }
+  });
+  servTot.cpu.push(hasCpu ? tc : null);
+  servTot.mem.push(hasMem ? tm : null);
+  if (servTot.cpu.length > MAXHIST) servTot.cpu.shift();
+  if (servTot.mem.length > MAXHIST) servTot.mem.shift();
   renderServices(r.services);
 }
 
 function svcDot(color) { return '<span class="svc-dot" style="background:' + color + '"></span>'; }
+
+// compact totals strip: label + current value + live sparkline, flat (no inner boxes)
+function renderServSum(services) {
+  var el = $("#serv-sum"); if (!el) return;
+  function box(lbl, hist, valTxt, color) {
+    return '<div class="svc-sum-box"><span class="svc-sum-lbl">' + lbl + '</span>'
+         + '<b class="svc-sum-val">' + valTxt + '</b>'
+         + spark(hist, color) + '</div>';
+  }
+  var lastCpu = servTot.cpu.length ? servTot.cpu[servTot.cpu.length - 1] : null;
+  var lastMem = servTot.mem.length ? servTot.mem[servTot.mem.length - 1] : null;
+  el.innerHTML = box("Total CPU", servTot.cpu, lastCpu == null ? "&mdash;" : lastCpu.toFixed(1) + "%", "#37cfa6")
+               + box("Memory", servTot.mem, lastMem == null ? "&mdash;" : (lastMem >= 1024 ? (lastMem / 1024).toFixed(2) + " GB" : Math.round(lastMem) + " MB"), "#22d3ee");
+}
 
 // compact SVG sparkline from a values array. Scaled against the series' own
 // recent range (with a floor for constant data) so low/idle values still show a
@@ -1955,6 +1981,7 @@ function renderServices(services) {
       + '<td class="svc-msvc">' + memCell + '</td></tr>';
   }).join("");
   $("#serv-list").innerHTML = rows || '<tr><td colspan="7" class="muted">(no services)</td></tr>';
+  renderServSum(services);
   $("#serv-sub").textContent = running + " running · " + down + " down";
   $("#serv-tag").textContent = services.length + " units · live";
 }
