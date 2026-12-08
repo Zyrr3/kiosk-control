@@ -229,6 +229,10 @@ SU_FILES = [
     # so flag changes (e.g. user-stylesheet / page-chrome extension) reach running
     # devices without a full reinstall.
     ("rootfs/usr/local/bin/kiosk-launch.sh", "/usr/local/bin/kiosk-launch.sh"),
+    # Pre-create Chromium's RAM-backed disk cache dir at boot so its cache never
+    # hits the SD card. Ships via self-update too; systemd-tmpfiles creates the
+    # /run/chromium-cache dir on the next boot.
+    ("rootfs/etc/tmpfiles.d/chromium-kiosk.conf", "/etc/tmpfiles.d/chromium-kiosk.conf"),
     # Page-chrome remover: an unpacked Chromium extension whose content script
     # injects !important CSS at document_start to hide third-party nav bars /
     # headings / action buttons. Deployed alongside the config-driven custom.css
