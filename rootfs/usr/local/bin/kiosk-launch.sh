@@ -105,10 +105,19 @@ elif not pages:
 # server decides which design to serve — the uploaded boot image if one is set,
 # otherwise the built-in splash. Only page 1 gets it; rotation swaps
 # straight between pages.
+# SPLASH_FIRST: when the boot splash is active this holds its local URL.
+# The launcher uses it to skip the blocking network gate entirely — Chromium
+# starts immediately on the local splash page (no network needed) and the
+# splash itself polls the real URL until it answers, then hands over. That
+# keeps the kiosk visually ready within seconds of power-on even when WiFi
+# is slow or down.
+splash_first = ""
 if k.get("splash_enabled", False) and pages[0] != "about:blank":
     port = os.environ.get("KIOSK_ADMIN_PORT", "8080")
     target = urllib.parse.quote(pages[0], safe="")
     pages[0] = "http://127.0.0.1:%s/splash?url=%s" % (port, target)
+    splash_first = pages[0]
+print("SPLASH_FIRST=%s" % shlex.quote(splash_first))
 print("PAGES=(%s)" % " ".join(shlex.quote(p) for p in pages))
 try:
     if k.get("rotate_seconds") is not None:
@@ -246,6 +255,11 @@ PYEOF
 )"
 
 # --- network gate ---------------------------------------------------------
+# Skipped entirely when the boot splash is active: Chromium launches right away
+# on the local splash page and that page polls the real URL until it answers.
+# Without a splash we still gate here, so the browser never opens on an error
+# page while WiFi is still associating.
+if [ -z "${SPLASH_FIRST:-}" ]; then
 # Stage 1: wait for a global IPv4 address (WiFi association + DHCP), max ~60 s.
 for i in $(seq 1 30); do
     ip -4 addr show scope global 2>/dev/null | grep -q inet && break
@@ -264,6 +278,7 @@ for i in $(seq 1 15); do
     _net_ready && break
     sleep 2
 done
+fi
 
 # --- apply display settings (best effort; xrandr may not be ready yet) ----
 export DISPLAY=:0
@@ -300,8 +315,11 @@ fi
 # kiosk-admin is listening it shows a blank/error flash instead of the boot
 # screen. Break as soon as the panel answers (usually already up), so there is
 # no added delay in steady state.
-for _i in $(seq 1 20); do
-    if curl -s -o /dev/null --max-time 1 "http://127.0.0.1:${KIOSK_ADMIN_PORT:-8080}/api/status"; then break; fi
+for _i in $(seq 1 10); do
+    # /api/status can take ~1s to answer (it shells out for temp/printer info),
+    # so allow up to 2s per probe — a too-tight timeout makes every probe fail
+    # and burns the whole loop (~30 s) before Chromium starts.
+    if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:${KIOSK_ADMIN_PORT:-8080}/api/status"; then break; fi
     sleep 0.5
 done
 
@@ -336,8 +354,14 @@ if [ "${IDLE_TIMEOUT:-0}" -gt 0 ] && [ -n "${HOME_WRAPPER:-}" ]; then
     # returns, which means the LightDM session won't relaunch us until shutdown.
     IDLE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kiosk-idle.XXXXXX")"
     echo 0 > "$IDLE_DIR/chrome.pid"
+    # Boot splash in idle mode: show it on the FIRST launch only; every later
+    # launch (crash self-heal) and every idle rehome goes straight to home.
+    _splash_args=()
+    if [ -n "${SPLASH_FIRST:-}" ]; then
+        _splash_args=(--splash-url "$SPLASH_FIRST")
+    fi
     exec python3 /usr/local/bin/kiosk-idle.py --idle "$IDLE_TIMEOUT" \
-        --wrapper "$HOME_WRAPPER" --dir "$IDLE_DIR"
+        --wrapper "$HOME_WRAPPER" --dir "$IDLE_DIR" ${_splash_args[@]+"${_splash_args[@]}"}
 fi
 
 if [ "${ROTATE_SEC:-0}" -gt 0 ] && [ ${#PAGES[@]} -gt 1 ]; then

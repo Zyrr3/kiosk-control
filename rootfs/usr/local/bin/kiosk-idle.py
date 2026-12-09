@@ -315,6 +315,9 @@ def main():
     ap.add_argument("--wrapper", required=True, help="script that launches Chromium on '<url>' as $1")
     ap.add_argument("--dir", required=True, help="dir holding chrome.pid and cycle state")
     ap.add_argument("--activity-file", help="(tests) report activity when this file's mtime advances")
+    ap.add_argument("--splash-url",
+                    help="URL to show on the FIRST launch only (local boot splash); "
+                         "later launches and idle rehomes go straight to home")
     args = ap.parse_args()
 
     if args.idle <= 0:
@@ -327,11 +330,17 @@ def main():
     idle = args.idle
     pidfile = os.path.join(args.dir, "chrome.pid")
 
+    # Boot splash: shown on the very first launch only. Crash self-heal and
+    # idle rehomes always go straight to the real home URL.
+    first_launch = True
+
     def launch_home():
-        nonlocal home
+        nonlocal home, first_launch
         if home is None:
             home, _ = load_home_and_idle()
-        proc = subprocess.Popen(shlex.split(shlex.quote(args.wrapper) + " " + shlex.quote(home)))
+        url = args.splash_url if (first_launch and args.splash_url) else home
+        first_launch = False
+        proc = subprocess.Popen(shlex.split(shlex.quote(args.wrapper) + " " + shlex.quote(url)))
         _write_pid(pidfile, proc.pid)
         return proc
 

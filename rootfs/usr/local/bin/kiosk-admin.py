@@ -429,10 +429,13 @@ img{display:block;width:100vw;height:100vh;object-fit:contain}</style>
   // up — whichever comes first.
   var timer = setInterval(function () {
     if (Date.now() >= deadline) { clearInterval(timer); go(); return; }
-    fetch(target, { cache: "no-store" })
-      .then(function (r) {
-        if (r.ok || r.status === 405) { clearInterval(timer); go(); }
-      }).catch(function () {});
+    // no-cors: the kiosk URL is cross-origin, so a plain fetch would always
+    // reject on CORS and we'd sit until the deadline even with perfect
+    // network. In no-cors mode ANY completed response resolves (opaque),
+    // which is exactly the "site answers" signal we need.
+    fetch(target, { cache: "no-store", mode: "no-cors" })
+      .then(function () { clearInterval(timer); go(); })
+      .catch(function () {});
   }, 750);
 })();
 </script></body></html>"""
@@ -504,9 +507,11 @@ html,body{margin:0;height:100%;background:#0a0e1a;overflow:hidden;
   }
 
   // Poll the kiosk page in the background; remember when it answers.
+  // no-cors: cross-origin, so a plain fetch always rejects on CORS — an
+  // opaque resolved response is the "site answers" signal we need instead.
   var poll = setInterval(function () {
-    fetch(target, { cache: "no-store" })
-      .then(function (r) { if (r.ok || r.status === 405) ready = true; })
+    fetch(target, { cache: "no-store", mode: "no-cors" })
+      .then(function () { ready = true; })
       .catch(function () {});
   }, 750);
 

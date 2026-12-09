@@ -755,6 +755,20 @@ for t in kiosk-netguard.timer kiosk-pagehealth.timer; do
         warn "could not enable $t"
     fi
 done
+# --- boot speed: disable units that only delay the kiosk ---------------------
+# NetworkManager-wait-online blocks boot ~6 s waiting for connectivity, but
+# kiosk-launch.sh already runs its own network gate before launching Chromium —
+# the unit is pure dead time on the critical path (lightdm waits for it).
+# cloud-init is useless on a local kiosk and sits in systemd's sysinit chain.
+for u in NetworkManager-wait-online.service \
+         cloud-init-local.service cloud-init-main.service \
+         cloud-config.service cloud-final.service cloud-init-network.service; do
+    if systemctl is-enabled "$u" >/dev/null 2>&1; then
+        systemctl disable --now "$u" >/dev/null 2>&1 || true
+        ok "disabled $u (boot speedup)"
+    fi
+done
+
 # SSH is the admin access path — start it now, don't wait for the next boot.
 if systemctl enable --now ssh >/dev/null 2>&1; then
     ok "ssh enabled and started (admin access on :22)"
