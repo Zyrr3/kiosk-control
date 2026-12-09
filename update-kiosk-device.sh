@@ -70,9 +70,23 @@ trap 'rm -rf "$TMP"' EXIT
 ZIP="$TMP/main.zip"
 say "downloading latest from $ZIP_URL"
 curl -LsSf "$ZIP_URL" -o "$ZIP" || die "download failed (check network / repo reachability)"
-command -v unzip >/dev/null 2>&1 || die "unzip not found — cannot extract the downloaded archive"
 say "extracting archive"
-unzip -qo "$ZIP" -d "$TMP" || die "extraction failed (corrupt download?)"
+if command -v unzip >/dev/null 2>&1; then
+    unzip -qo "$ZIP" -d "$TMP" || die "extraction failed (corrupt download?)"
+elif command -v python >/dev/null 2>&1 && python -c 'import zipfile' >/dev/null 2>&1; then
+    # Fallback for Git Bash installs without unzip: use Python's stdlib.
+    python - "$ZIP" "$TMP" <<'PYEOF' || die "extraction failed (corrupt download?)"
+import sys, zipfile
+zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])
+PYEOF
+elif command -v powershell >/dev/null 2>&1; then
+    # Last resort: Windows PowerShell Expand-Archive.
+    WIN_ZIP="$(cygpath -w "$ZIP" 2>/dev/null || echo "$ZIP")"
+    WIN_TMP="$(cygpath -w "$TMP" 2>/dev/null || echo "$TMP")"
+    powershell -NoProfile -Command "Expand-Archive -Force '$WIN_ZIP' '$WIN_TMP'" || die "extraction failed (corrupt download?)"
+else
+    die "no unzip, python or powershell available — cannot extract the downloaded archive"
+fi
 shopt -s nullglob
 dirs=("$TMP"/*/)
 [ "${#dirs[@]}" -ge 1 ] || die "archive contained no top-level folder"
