@@ -109,20 +109,6 @@ def _write_pid(path, pid):
         f.write(str(pid))
 
 
-def _normalize_url(url):
-    """Normalise a URL so trivial differences (// vs /, trailing slash) don't
-    count as 'a different page' — we only care if they navigated somewhere new."""
-    try:
-        from urllib.parse import urlparse
-        u = urlparse(url or "")
-        path = (u.path or "/")
-        while "//" in path:
-            path = path.replace("//", "/")
-        return "%s://%s%s" % (u.scheme, u.netloc, path.rstrip("/") or "/")
-    except Exception:
-        return url
-
-
 def _debug_port():
     try:
         return int(os.environ.get("KIOSK_CHROMIUM_DEBUG_PORT", "9222"))
@@ -334,11 +320,20 @@ def main():
     monitor = InputMonitor(args.activity_file)
     proc = launch_home()
     last_activity = time.monotonic()
-    last_rehome = time.monotonic()
+    # True once we've sent the page back to home for the current idle period.
+    # The kiosk app is an SPA: sub-screens don't change the URL, so a plain
+    # "URL != home" check would never fire and the screen could stay stuck on
+    # an in-app view forever. We therefore reset on EVERY idle period,
+    # regardless of what the URL says — Page.navigate to the same URL performs
+    # a full reload that clears any stuck SPA state. The flag is cleared by
+    # fresh input, so this happens at most once per idle period (no flicker
+    # while someone is using the kiosk).
+    reset_done = False
 
     while True:
         if monitor.check():
             last_activity = time.monotonic()
+            reset_done = False
 
         now = time.monotonic()
         idle_secs = now - last_activity
@@ -348,39 +343,38 @@ def main():
         if proc.poll() is not None:
             log("browser exited (rc=%s) -- relaunching on home" % proc.returncode)
             proc = launch_home()
-            last_rehome = now
-            continue
+            reset_done = True  # a fresh launch is already on home
 
-        # Return home after inactivity — but only if Chromium isn't already on
-        # the home page. Ask the debugging endpoint for the real URL so we don't
-        # navigate a page that's already home (which otherwise flickers every
-        # `idle`). Navigation goes through CDP Page.navigate: the browser keeps
-        # running, no restart, no white flash. If the debugger is unreachable we
-        # fall back to relaunching via the wrapper so the kiosk still recovers.
-        if idle_secs >= idle and (now - last_rehome) >= idle:
+        # Return home after inactivity — once per idle period, always. The
+        # navigation goes through CDP Page.navigate: the browser keeps running,
+        # no restart. If the debugger is unreachable we fall back to relaunching
+        # via the wrapper so the kiosk still recovers.
+        elif idle_secs >= idle and not reset_done:
             url, ws_url = page_target()
-            if url is not None and _normalize_url(url) != _normalize_url(home):
-                log("idle rehome: %s -> %s" % (url, home))
-                navigated = False
-                if ws_url:
-                    navigated = cdp_navigate(ws_url, home)
-                if navigated:
-                    log("rehome via CDP Page.navigate (browser keeps running)")
-                else:
-                    log("CDP navigate FAILED -- falling back to relaunch")
-                if not navigated:
-                    try:
-                        proc.terminate()
-                        for _ in range(10):
-                            if proc.poll() is not None:
-                                break
-                            time.sleep(0.5)
-                        if proc.poll() is None:
-                            proc.kill()
-                    except Exception:  # noqa: BLE001
-                        pass
-                    proc = launch_home()
-            last_rehome = now
+            log("idle rehome (after %ss): %s -> %s" % (int(idle_secs), url or "?", home))
+            navigated = False
+            if ws_url:
+                navigated = cdp_navigate(ws_url, home)
+            if navigated:
+                log("rehome via CDP Page.navigate (browser keeps running)")
+            else:
+                log("CDP navigate FAILED -- falling back to relaunch")
+                try:
+                    proc.terminate()
+                    for _ in range(10):
+                        if proc.poll() is not None:
+                            break
+                        time.sleep(0.5)
+                    if proc.poll() is None:
+                        proc.kill()
+                except Exception:  # noqa: BLE001
+                    pass
+                proc = launch_home()
+            reset_done = True
+
+        # Pace the loop (~1 Hz): 1s granularity is plenty for an idle timer,
+        # and it keeps the process from hot-spinning a core.
+        time.sleep(1)
 
 
 if __name__ == "__main__":
