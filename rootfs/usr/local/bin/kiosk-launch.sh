@@ -245,9 +245,23 @@ print("CURSOR_IDLE_SECONDS=%d" % _cis)
 PYEOF
 )"
 
-# --- network gate: wait up to 90 s for a global IPv4 address -------------
-for i in $(seq 1 45); do
+# --- network gate ---------------------------------------------------------
+# Stage 1: wait for a global IPv4 address (WiFi association + DHCP), max ~60 s.
+for i in $(seq 1 30); do
     ip -4 addr show scope global 2>/dev/null | grep -q inet && break
+    sleep 2
+done
+# Stage 2: an address alone is not enough — Chromium also needs working DNS and
+# outbound connectivity, otherwise its first load fails with "no internet" and
+# stays failed until the idle rehome fires. Probe DNS resolution + a TCP connect
+# to a public resolver, max ~30 s, then launch regardless (a stale error page is
+# better than a black screen when WiFi is genuinely down).
+_net_ready() {
+    getent hosts deb.debian.org >/dev/null 2>&1 &&
+        timeout 3 bash -c 'exec 3<>/dev/tcp/1.1.1.1/53' 2>/dev/null
+}
+for i in $(seq 1 15); do
+    _net_ready && break
     sleep 2
 done
 

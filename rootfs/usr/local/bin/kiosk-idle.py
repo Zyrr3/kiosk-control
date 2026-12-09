@@ -3,7 +3,8 @@
 #
 # Runs as the autologin (kiosk) user, which the installer adds to the "input"
 # group, so it can read /dev/input/event* directly — capturing touch, keyboard
-# and mouse with zero extra packages. It keeps Chromium running on the configured
+# and mouse with zero extra packages. Input devices may be hot-plugged after
+# boot; the monitor rescans periodically and drops unplugged ones. It keeps Chromium running on the configured
 # home URL and, once input has been quiet for `idle` seconds, navigates the
 # existing page back to the home URL via the local DevTools endpoint
 # (Page.navigate over WebSocket) — the browser process is NOT restarted, so
@@ -63,13 +64,21 @@ class InputMonitor:
             self._open_devices()
 
     def _open_devices(self):
-        self._fds = {}
+        known = set(self._fds.values())
         for path in sorted(glob.glob("/dev/input/event*")):
+            if path in known:
+                continue  # already watching this device
             try:
                 fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
             except OSError:
                 continue
             self._fds[fd] = path
+
+    def rescan(self):
+        """Pick up input devices hot-plugged since startup (e.g. a keyboard or
+        mouse connected after boot). Idempotent — existing fds are kept."""
+        if not self._activity_file:
+            self._open_devices()
 
     def check(self):
         """Return True if any input event arrived since the last call."""
@@ -88,12 +97,21 @@ class InputMonitor:
         readable, _, _ = select.select(self._fds, [], [], 0)
         if not readable:
             return False
+        activity = False
         for fd in readable:
             try:
                 os.read(fd, 4096)  # drain; the event itself is irrelevant
+                activity = True
             except OSError:
-                pass
-        return True
+                # Device was unplugged — drop it so select() stops reporting
+                # it forever (a dead fd would otherwise look "readable" and
+                # make every check() return True, freezing the idle timer).
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                self._fds.pop(fd, None)
+        return activity
 
 
 def _read_pid(path):
@@ -320,6 +338,7 @@ def main():
     monitor = InputMonitor(args.activity_file)
     proc = launch_home()
     last_activity = time.monotonic()
+    next_rescan = time.monotonic() + 5
     # True once we've sent the page back to home for the current idle period.
     # The kiosk app is an SPA: sub-screens don't change the URL, so a plain
     # "URL != home" check would never fire and the screen could stay stuck on
@@ -371,6 +390,12 @@ def main():
                     pass
                 proc = launch_home()
             reset_done = True
+
+        # Pick up input devices plugged in after startup (every ~5s).
+        now2 = time.monotonic()
+        if now2 >= next_rescan:
+            next_rescan = now2 + 5
+            monitor.rescan()
 
         # Pace the loop (~1 Hz): 1s granularity is plenty for an idle timer,
         # and it keeps the process from hot-spinning a core.
