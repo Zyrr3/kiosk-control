@@ -133,14 +133,20 @@ def check_unit(unit):
 
 
 def check_browser():
-    try:
-        p = subprocess.run(["pgrep", "-f", BROWSER_PGREP], capture_output=True,
-                           text=True, timeout=10)
-        if (p.stdout or "").strip():
-            return ("ok", "pid %s" % (p.stdout.strip().replace("\n", ",")))
-    except Exception as e:  # noqa: BLE001
-        return ("down", "pgrep failed %r" % (e,))
-    return ("down", "no --kiosk browser process")
+    last = "no --kiosk browser process"
+    for attempt in range(3):
+        try:
+            p = subprocess.run(["pgrep", "-f", BROWSER_PGREP], capture_output=True,
+                               text=True, timeout=10)
+            if (p.stdout or "").strip():
+                return ("ok", "pid %s" % (p.stdout.strip().replace("\n", ",")))
+        except Exception as e:  # noqa: BLE001
+            last = "pgrep failed %r" % (e,)
+        if attempt < 2:
+            # Retry briefly: kiosk-idle may be mid-relaunch after a crash or a
+            # CDP-unreachable fallback -- don't count that as a hung browser.
+            time.sleep(1.5)
+    return ("down", last)
 
 
 def restart_unit(unit):
