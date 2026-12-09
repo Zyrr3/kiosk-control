@@ -31,18 +31,28 @@ for s in kiosk-vnc kiosk-scheduler kiosk-admin lightdm; do
     systemctl disable "$s" >/dev/null 2>&1 || true
     systemctl stop "$s" >/dev/null 2>&1 || true
 done
+# Guard timers (watchdog / network guard / page-health) — stop before removing units.
+for t in kiosk-watchdog.timer kiosk-netguard.timer kiosk-pagehealth.timer; do
+    systemctl disable --now "$t" >/dev/null 2>&1 || true
+done
 systemctl daemon-reload
 
 echo "==> removing kiosk files"
 rm -f /etc/systemd/system/kiosk-admin.service \
       /etc/systemd/system/kiosk-scheduler.service \
       /etc/systemd/system/kiosk-vnc.service \
+      /etc/systemd/system/kiosk-watchdog.{service,timer} \
+      /etc/systemd/system/kiosk-netguard.{service,timer} \
+      /etc/systemd/system/kiosk-pagehealth.{service,timer} \
       /etc/lightdm/lightdm.conf.d/10-kiosk.conf \
       /usr/local/bin/kiosk-admin.py \
       /usr/local/bin/kiosk-launch.sh \
       /usr/local/bin/kiosk-session.sh \
       /usr/local/bin/kiosk-scheduler.py \
       /usr/local/bin/kiosk-vnc.sh \
+      /usr/local/bin/kiosk-watchdog.py \
+      /usr/local/bin/kiosk-netguard.sh \
+      /usr/local/bin/kiosk-pagehealth.sh \
       /usr/share/xsessions/kiosk.desktop
 rm -rf /etc/kiosk /usr/local/share/kiosk
 

@@ -91,6 +91,12 @@ machine type) — no physical Pi needed.
   to Chromium so a device that hasn't installed Thorium yet still launches.
 - **Single source of truth** — all settings live in `/etc/kiosk/config.json`;
   the API validates every write and saves atomically (tmp file + rename).
+- **Self-healing guards** — three systemd timers keep a stuck box alive:
+  `kiosk-watchdog.timer` restarts dead/hung services and reboots after repeated
+  failures; `kiosk-netguard.timer` detects a dead default route/DNS, restarts
+  NetworkManager (3 fails) or reboots (~10 min down); `kiosk-pagehealth.timer`
+  probes Chromium's CDP endpoint and relaunches the browser if it stops
+  responding for ~6 minutes.
 - **Recovery paths kept open** — SSH server enabled (`root`/`kiosk` accounts),
   tty2–tty6 consoles untouched, serial console on UART.
 
@@ -289,7 +295,7 @@ Kiosk/
 │   └── qemu-run.sh              # QEMU raspi3b (TCG), serial console, port fwd
 ├── rootfs/                      # overlay copied into the guest at build time
 │   ├── etc/kiosk/config.json    # default config (default password: kiosk)
-│   ├── etc/systemd/system/{kiosk-admin,kiosk-provision,kiosk-scheduler,kiosk-vnc,kiosk-watchdog}.service
+│   ├── etc/systemd/system/{kiosk-admin,kiosk-provision,kiosk-scheduler,kiosk-vnc,kiosk-watchdog,kiosk-netguard,kiosk-pagehealth}.{service,timer}
 │   ├── etc/lightdm/lightdm.conf.d/10-kiosk.conf
 │   ├── usr/share/xsessions/kiosk.desktop
 │   └── usr/local/bin/{kiosk-admin.py,kiosk-session.sh,kiosk-launch.sh,kiosk-idle.py,kiosk-vnc.sh}

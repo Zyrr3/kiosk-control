@@ -1,0 +1,6 @@
+[Unit]
+Description=Kiosk network stack watchdog (default route + DNS)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kiosk-netguard.sh

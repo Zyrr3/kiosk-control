@@ -574,6 +574,14 @@ install_file etc/systemd/system/kiosk-provision.service
 # Crash-guard watchdog unit + timer (periodic health check + reboot escalation)
 install_file etc/systemd/system/kiosk-watchdog.service
 install_file etc/systemd/system/kiosk-watchdog.timer
+# Network guard: detects a dead default route/DNS and restarts NetworkManager,
+# escalating to a reboot if the network stays down (~10 min).
+install_file etc/systemd/system/kiosk-netguard.service
+install_file etc/systemd/system/kiosk-netguard.timer
+# Page-health guard: probes Chromium's CDP endpoint; relaunches the browser if
+# it stops responding for ~6 min (kiosk-session.sh brings it back up).
+install_file etc/systemd/system/kiosk-pagehealth.service
+install_file etc/systemd/system/kiosk-pagehealth.timer
 # SD-card friendly: cap journald so the system stops accumulating gigabytes
 # of logs (flash wear). Chromium runs with its whole profile in RAM (/run, see
 # tmpfiles.d below) plus --disable-logging, so it writes nothing to the SD card.
@@ -595,6 +603,14 @@ install_file usr/local/bin/kiosk-vnc.sh
 # Crash-guard watchdog: restarts dead/hung services and reboots after N failed
 # attempts (driven by kiosk-watchdog.timer). See kiosk-watchdog.py.
 install_file usr/local/bin/kiosk-watchdog.py
+# Network guard script (run by kiosk-netguard.timer): checks default route +
+# DNS of the configured home host; 3 fails -> restart NetworkManager,
+# 10 fails (~10 min) -> reboot. Guards against a dead IPv4 stack.
+install_file usr/local/bin/kiosk-netguard.sh
+# Page-health script (run by kiosk-pagehealth.timer): checks Chromium CDP
+# (:9222/json/version + page targets); pkill on repeated failure so the
+# session supervisor relaunches a fresh browser.
+install_file usr/local/bin/kiosk-pagehealth.sh
 install_file usr/local/share/kiosk/admin.html
 # admin.css + admin-ui.js are referenced by admin.html and served by kiosk-admin.py
 # (/admin.css, /admin-ui.js). They MUST be shipped or the login/admin page loads
@@ -731,6 +747,14 @@ if systemctl enable --now kiosk-watchdog.timer >/dev/null 2>&1; then
 else
     warn "could not enable kiosk-watchdog.timer"
 fi
+# Network + page-health guards: keep connectivity and the browser alive.
+for t in kiosk-netguard.timer kiosk-pagehealth.timer; do
+    if systemctl enable --now "$t" >/dev/null 2>&1; then
+        ok "enabled $t"
+    else
+        warn "could not enable $t"
+    fi
+done
 # SSH is the admin access path — start it now, don't wait for the next boot.
 if systemctl enable --now ssh >/dev/null 2>&1; then
     ok "ssh enabled and started (admin access on :22)"

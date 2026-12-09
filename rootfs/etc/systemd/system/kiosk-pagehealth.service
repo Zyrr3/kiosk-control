@@ -1,0 +1,6 @@
+[Unit]
+Description=Kiosk frozen-browser watchdog (CDP page health)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kiosk-pagehealth.sh
