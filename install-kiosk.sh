@@ -619,6 +619,9 @@ install_file usr/local/share/kiosk/admin.css
 install_file usr/local/share/kiosk/admin-ui.js
 install_file usr/local/share/kiosk/about.html
 install_file usr/local/share/kiosk/demo.html
+# Brand logo: served at /logo.svg + /logo-mark.svg (favicon, login/sidebar/about/demo).
+install_file usr/local/share/kiosk/logo.svg
+install_file usr/local/share/kiosk/logo-mark.svg
 install_file usr/local/share/kiosk/boot-image.png preserve
 install_file usr/local/share/kiosk/splash.png
 install_file usr/local/share/kiosk/fonts/inter.woff2
