@@ -134,6 +134,14 @@ Related: kiosk-launch.sh already passes Chromium `--disable-logging`.
   Both splash templates now keep showing the splash with a "Waiting for connection…" status
   until the site actually answers; only a 10-minute hard cap forces a handover.
 
+## Device config: Wi-Fi BSSID pinning (2026-12-10)
+Both kiosks (.71, .89) had their `netplan-wlan0-2015` profile pinned to the strongest
+2.4 GHz AP (`bssid: "0C:80:63:A0:AA:7A"`, 2437 MHz) in `/etc/netplan/90-NM-58f6f5b5-*.yaml`
+(backups saved as `*.bak-2.4g-test`). Reason: the AP repeatedly rejected .89's association
+attempts on 5 GHz (`status_code=16`, up to 14 rejects / 5.5 min), delaying kiosk availability
+after reboot. After pinning, both devices associate on the first attempt (0 rejects,
+~11–12 s from boot to Wi-Fi). Trade-off: no roaming — fine for fixed kiosks.
+
 ## Open backlog (next work — not yet done)
 - **Auto-update for GitHub commits:** selectable check interval + auto-install (config fields
   exist; UI/scheduler not wired yet).
