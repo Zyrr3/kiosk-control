@@ -7,7 +7,8 @@ Wants=dbus.service
 User=kiosk-auto
 Group=kiosk-auto
 Environment=DISPLAY=:0 XAUTHORITY=/home/kiosk-auto/.Xauthority
-ExecStartPre=/bin/sleep 5
+# No ExecStartPre sleep: kiosk-vnc.sh already waits for the X server (xdpyinfo
+# loop) before starting x11vnc. A fixed sleep here only delayed boot ~5 s.
 ExecStart=/usr/local/bin/kiosk-vnc.sh
 Restart=on-failure
 RestartSec=3
