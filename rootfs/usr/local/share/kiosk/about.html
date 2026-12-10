@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>About — KIOSK Control</title>
@@ -29,6 +30,7 @@
 
   header.head { text-align: center; padding: 22px 24px 30px; }
   .brand { display: inline-flex; align-items: center; gap: 14px; justify-content: center; }
+  .brand .logo-img { width: 52px; height: 52px; border-radius: 13px; box-shadow: 0 8px 22px rgba(55,207,166,.25); }
   .brand .mark { font-family: var(--font-head); font-size: 30px; font-weight: 800; letter-spacing: .02em; line-height: 1;
     background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px rgba(55,207,166,.18); }
@@ -90,6 +92,7 @@
 <body>
 <header class="head">
   <div class="brand">
+    <img class="logo-img" src="/logo.svg" alt="Kiosk Control logo">
     <span class="mark">KIOSK&nbsp;CONTROL</span><span class="dot"></span>
   </div>
   <div class="tagline">Locked-down kiosk system for the Raspberry Pi</div>

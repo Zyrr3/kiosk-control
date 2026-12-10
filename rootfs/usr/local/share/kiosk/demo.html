@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <head>
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KIOSK — system info</title>
@@ -38,7 +39,9 @@
     background: rgba(10,14,26,.65); backdrop-filter: blur(12px);
     position: sticky; top: 0; z-index: 2;
   }
-  .brand { font-family: var(--font-head); font-size: 16px; font-weight: 800; letter-spacing: .02em; display: flex; flex-direction: column; line-height: 1; }
+  .brand { font-family: var(--font-head); font-size: 16px; font-weight: 800; letter-spacing: .02em; display: flex; align-items: center; gap: 11px; line-height: 1; }
+  .brand img { width: 34px; height: 34px; border-radius: 9px; flex: none; }
+  .brand .bt { display: flex; flex-direction: column; }
   .brand b { background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .brand small { font-size: 10px; letter-spacing: .16em; color: var(--muted); font-weight: 600; margin-top: 5px; -webkit-text-fill-color: initial; }
   .demo-actions { display: flex; align-items: center; gap: 10px; }
@@ -91,7 +94,7 @@
 <body>
 
 <header class="topbar">
-  <div class="brand"><b>KIOSK</b><small>SYS&#8209;INFO &middot; LIVE FROM THE MACHINE</small></div>
+  <div class="brand"><img src="/logo-mark.svg" alt=""><span class="bt"><b>KIOSK</b><small>SYS&#8209;INFO &middot; LIVE FROM THE MACHINE</small></span></div>
   <div class="demo-actions">
     <span class="status-pill" id="live-badge"><span class="dot"></span><span id="live-text">checking system…</span></span>
     <a class="btn" href="/" target="_blank" rel="noopener noreferrer">Open admin console &rarr;</a>

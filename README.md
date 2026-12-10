@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="rootfs/usr/local/share/kiosk/logo.svg" alt="Kiosk Control logo" width="104">
+</p>
+
 # Kiosk Control
 ### Turn any Debian machine into a dedicated fullscreen-browser kiosk
 

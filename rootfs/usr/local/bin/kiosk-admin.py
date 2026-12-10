@@ -214,6 +214,8 @@ SU_FILES = [
     ("rootfs/usr/local/share/kiosk/admin-ui.js", "/usr/local/share/kiosk/admin-ui.js"),
     ("rootfs/usr/local/share/kiosk/about.html", "/usr/local/share/kiosk/about.html"),
     ("rootfs/usr/local/share/kiosk/demo.html", "/usr/local/share/kiosk/demo.html"),
+    ("rootfs/usr/local/share/kiosk/logo.svg", "/usr/local/share/kiosk/logo.svg"),
+    ("rootfs/usr/local/share/kiosk/logo-mark.svg", "/usr/local/share/kiosk/logo-mark.svg"),
     ("rootfs/usr/local/share/kiosk/boot-image.png", "/usr/local/share/kiosk/boot-image.png"),
     ("rootfs/usr/local/share/kiosk/splash.png", "/usr/local/share/kiosk/splash.png"),
     ("rootfs/usr/local/share/kiosk/fonts/inter.woff2", "/usr/local/share/kiosk/fonts/inter.woff2"),
@@ -2810,6 +2812,10 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_asset("admin.css", "text/css")
         elif path == "/admin-ui.js":  # public — admin panel JavaScript
             self._serve_asset("admin-ui.js", "application/javascript")
+        elif path == "/logo.svg":     # public — brand logo (favicon, about page)
+            self._serve_asset("logo.svg", "image/svg+xml")
+        elif path == "/logo-mark.svg":  # public — compact logo mark for small headers
+            self._serve_asset("logo-mark.svg", "image/svg+xml")
         elif path.startswith("/fonts/"):  # public — bundled web fonts (offline-safe)
             self._serve_font(path[len("/fonts/"):])
         elif path == "/splash":     # public — loaded by chromium at boot

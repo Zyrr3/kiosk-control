@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#39cfaa"/>
+      <stop offset="1" stop-color="#4f8bff"/>
+    </linearGradient>
+    <radialGradient id="glowBg" cx="0.5" cy="0.42" r="0.6">
+      <stop offset="0" stop-color="#2e86de" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#2e86de" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse">
+      <path d="M 34 0 H 0 V 34" fill="none" stroke="#8b94ad" stroke-opacity="0.07" stroke-width="1"/>
+    </pattern>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+  </defs>
+
+  <!-- tile -->
+  <rect x="8" y="8" width="496" height="496" rx="108" fill="#0b0e14" stroke="#1c2733" stroke-width="4"/>
+  <rect x="8" y="8" width="496" height="496" rx="108" fill="url(#grid)"/>
+  <circle cx="256" cy="225" r="210" fill="url(#glowBg)"/>
+
+  <!-- monitor: glow copy then sharp -->
+  <rect x="136" y="128" width="240" height="182" rx="26" fill="none" stroke="url(#brand)" stroke-width="20" filter="url(#glow)" opacity="0.9"/>
+  <rect x="136" y="128" width="240" height="182" rx="26" fill="#0d1420" stroke="url(#brand)" stroke-width="12"/>
+
+  <!-- pulse line with glow -->
+  <polyline points="164,222 206,222 226,186 252,262 276,202 296,222 348,222" fill="none" stroke="#22d3ee" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)" opacity="0.85"/>
+  <polyline points="164,222 206,222 226,186 252,262 276,202 296,222 348,222" fill="none" stroke="#22d3ee" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- status dot -->
+  <circle cx="352" cy="152" r="7" fill="#39cfaa"/>
+
+  <!-- stand -->
+  <rect x="240" y="336" width="32" height="42" rx="8" fill="#37434f"/>
+  <rect x="186" y="378" width="140" height="18" rx="9" fill="#37434f"/>
+</svg>

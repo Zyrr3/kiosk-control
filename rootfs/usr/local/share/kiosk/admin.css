@@ -53,9 +53,8 @@
   .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 16px; }
   .brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; cursor: pointer; transition: opacity .15s ease; }
   .brand:hover { opacity: .85; }
-  .sb-logo { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none;
-    background: linear-gradient(135deg, #37cfa6, #2ea98a); box-shadow: 0 6px 16px rgba(55,207,166,.4); }
-  .sb-logo svg { width: 17px; height: 17px; fill: #fff; display: block; }
+  .sb-logo { width: 30px; height: 30px; flex: none; display: block; }
+  .sb-logo img { width: 100%; height: 100%; display: block; }
   .sb-name { font-family: var(--font-head); font-size: 15px; font-weight: 800; letter-spacing: .02em; color: var(--text); white-space: nowrap; }
   .sb-right { display: flex; align-items: center; gap: 7px; }
   .sb-online { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 600; color: var(--muted);
@@ -140,9 +139,8 @@
     background: radial-gradient(circle, rgba(55,207,166,.16), transparent 65%); top: -90px; right: -90px; }
   .lb-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: auto; }
   .lb-logo { display: flex; align-items: center; gap: 12px; font-weight: 800; letter-spacing: .2em; font-size: 15px; color: var(--text); }
-  .lb-logo .box { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
-    background: linear-gradient(135deg, #37cfa6, #2ea98a); box-shadow: 0 8px 22px rgba(55,207,166,.4); }
-  .lb-logo .box svg { width: 23px; height: 23px; fill: #fff; display: block; }
+  .lb-logo img { width: 42px; height: 42px; border-radius: 12px; display: block;
+    box-shadow: 0 8px 22px rgba(55,207,166,.3); }
   .lb-online { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted);
     background: #2a2d34; border: 1px solid #33373f; padding: 6px 12px; border-radius: 999px; }
   .dot-g { width: 8px; height: 8px; border-radius: 50%; background: var(--accent-ii); box-shadow: 0 0 0 4px rgba(55,207,166,.18); }
