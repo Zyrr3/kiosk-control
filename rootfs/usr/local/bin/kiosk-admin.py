@@ -107,7 +107,7 @@ PBKDF2_ITERATIONS = 100_000
 TOKEN_TTL = 8 * 3600
 # default product version when config.json has no system.version (kept in sync
 # with the value api_status reports, so self-update detection stays consistent)
-_DEFAULT_VERSION = "2.6.10"
+_DEFAULT_VERSION = "2.6.11"
 
 def _sessions_path():
     return "/etc/kiosk/sessions.json"
@@ -423,12 +423,14 @@ img{display:block;width:100vw;height:100vh;object-fit:contain}</style>
 (function () {
   var target = "__URL__";
   var waitMs = __WAIT_MS__;
-  var deadline = Date.now() + waitMs;
   function go() { window.location.replace(target); }
-  // Redirect as soon as the kiosk site answers, or when the wait time is
-  // up — whichever comes first.
+  // Redirect as soon as the kiosk site answers. Never force a handover just
+  // because time ran out — that would navigate to an unreachable URL and land
+  // on Chromium's offline error page (which then sits there until reloaded).
+  // A long hard cap remains in case the site is genuinely dead.
+  var HARD_CAP = Math.max(waitMs + 540000, 600000); // absolute last resort
   var timer = setInterval(function () {
-    if (Date.now() >= deadline) { clearInterval(timer); go(); return; }
+    if (Date.now() >= HARD_CAP) { clearInterval(timer); go(); return; }
     // no-cors: the kiosk URL is cross-origin, so a plain fetch would always
     // reject on CORS and we'd sit until the deadline even with perfect
     // network. In no-cors mode ANY completed response resolves (opaque),
@@ -527,12 +529,23 @@ html,body{margin:0;height:100%;background:#0a0e1a;overflow:hidden;
     if (p < 1) requestAnimationFrame(frame);
   })();
 
-  // Hand over once the animation is done AND the page answers — or force it
-  // after a hard cap in case the site never responds.
+  // Hand over once the animation is done AND the page answers. If the site
+  // has not answered by the deadline we do NOT force a handover — navigating
+  // to an unreachable URL lands on Chromium's offline error page, which then
+  // sits on screen until something reloads it (this happened for minutes when
+  // Wi-Fi took ages to associate after boot). Instead we keep showing this
+  // splash with a "waiting" status and only force the handover after a long
+  // hard cap, in case the site is genuinely dead.
+  var HARD_CAP = 600000; // absolute last resort: 10 minutes
   var nav = setInterval(function () {
     var elapsed = Date.now() - start;
     if (elapsed >= deadline && ready) { clearInterval(poll); clearInterval(nav); go(); }
-    else if (elapsed >= deadline + 20000) { clearInterval(poll); clearInterval(nav); go(); }
+    else if (elapsed >= HARD_CAP) { clearInterval(poll); clearInterval(nav); go(); }
+    else if (elapsed >= deadline) {
+      var st = document.getElementById("status");
+      if (st.textContent !== "Waiting for connection\u2026")
+        st.textContent = "Waiting for connection\u2026";
+    }
   }, 250);
 })();
 </script></body></html>"""

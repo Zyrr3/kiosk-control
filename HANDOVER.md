@@ -1,7 +1,7 @@
 # HANDOVER — Kiosk Control
 
 A note for picking this project up cold. Written so another agent doesn't need
-the full session transcript. Last updated 2026-12-08, version **2.6.10**.
+the full session transcript. Last updated 2026-12-10, version **2.6.11**.
 
 ## What this is
 Kiosk Control = an installer + web admin panel that turns an existing Debian box
@@ -125,6 +125,14 @@ Related: kiosk-launch.sh already passes Chromium `--disable-logging`.
   any template's JS string.
 - **Wi-Fi SSID argument injection** — FIXED: `wifi_connect` rejects empty/oversized SSIDs and
   leading `-` before they reach nmcli.
+
+## Fixed in 2.6.11
+- **Boot splash force-handed over to an unreachable URL** — FIXED: the splash used to
+  navigate to the kiosk page ~30 s after boot even when the site had never answered, which
+  landed on Chromium's `ERR_INTERNET_DISCONNECTED` dino page that then sat on screen for
+  minutes (observed on .89 where Wi-Fi association was AP-rejected for ~5.5 min post-boot).
+  Both splash templates now keep showing the splash with a "Waiting for connection…" status
+  until the site actually answers; only a 10-minute hard cap forces a handover.
 
 ## Open backlog (next work — not yet done)
 - **Auto-update for GitHub commits:** selectable check interval + auto-install (config fields
