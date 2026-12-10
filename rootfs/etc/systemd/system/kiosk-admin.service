@@ -1,6 +1,7 @@
 [Unit]
 Description=Kiosk admin web panel (port 8080)
-After=network.target cups.service
+# Boot speedup: no network/cups ordering — the panel binds 8080 immediately and
+# all GitHub/print calls are on-demand (offline-safe, CUPS is socket-activated).
 Wants=cups.service
 
 [Service]

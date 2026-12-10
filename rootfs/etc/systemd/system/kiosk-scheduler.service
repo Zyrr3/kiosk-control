@@ -1,6 +1,6 @@
 [Unit]
 Description=Kiosk display schedule + auto-reboot daemon
-After=kiosk-admin.service network.target
+After=kiosk-admin.service
 Wants=kiosk-admin.service
 
 [Service]

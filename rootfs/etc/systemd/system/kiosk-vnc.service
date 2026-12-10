@@ -1,6 +1,6 @@
 [Unit]
 Description=Kiosk screen sharing (x11vnc + noVNC websockify)
-After=lightdm.service dbus.service network.target
+After=lightdm.service dbus.service
 Wants=dbus.service
 
 [Service]

@@ -1,0 +1,16 @@
+[Unit]
+# Full replacement of /usr/lib/systemd/system/systemd-user-sessions.service.
+# Boot speedup: the stock unit orders user-session setup after network.target,
+# which drags lightdm (and thus kiosk autologin) behind NetworkManager's ~3 s.
+# Creating /run/user dirs needs no network; kiosk-launch.sh already gates
+# Chromium on real connectivity (IPv4 + DNS probe), so the browser never opens
+# an error page. Everything else is copied verbatim from the stock unit.
+Description=Permit User Sessions
+Documentation=man:systemd-user-sessions.service(8)
+After=remote-fs.target nss-user-lookup.target home.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/lib/systemd/systemd-user-sessions start
+ExecStop=/usr/lib/systemd/systemd-user-sessions stop

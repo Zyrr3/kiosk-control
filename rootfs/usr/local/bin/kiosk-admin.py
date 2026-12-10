@@ -237,6 +237,14 @@ SU_FILES = [
     # card. Ships via self-update too; systemd-tmpfiles creates /run/chromium-profile
     # on the next boot (and the updater re-creates it immediately, see below).
     ("rootfs/etc/tmpfiles.d/chromium-kiosk.conf", "/etc/tmpfiles.d/chromium-kiosk.conf"),
+    # Boot speedup: full-unit shadows of systemd-user-sessions and ssh that drop
+    # their After=network.target ordering (drop-ins cannot remove dependencies).
+    # Needs daemon-reload to take effect on a running system (the updater does
+    # one after swapping). Also removes the obsolete drop-in dir if present.
+    ("rootfs/etc/systemd/system/systemd-user-sessions.service",
+     "/etc/systemd/system/systemd-user-sessions.service"),
+    ("rootfs/etc/systemd/system/ssh.service",
+     "/etc/systemd/system/ssh.service"),
     # Page-chrome remover: an unpacked Chromium extension whose content script
     # injects !important CSS at document_start to hide third-party nav bars /
     # headings / action buttons. Deployed alongside the config-driven custom.css
@@ -1305,6 +1313,16 @@ def selfupdate_apply():
                                installed_commit=latest_commit,
                                stage="Restarting services…")
         _su_line(f"=== applied {len(applied)} file(s) \u2014 restarting kiosk services \u2026")
+        # Remove the obsolete boot-speedup drop-in dir, superseded by full-unit
+        # shadows (drop-ins cannot remove dependencies on current systemd).
+        shutil.rmtree("/etc/systemd/system/systemd-user-sessions.service.d",
+                      ignore_errors=True)
+        # Pick up any new/changed systemd units or drop-ins shipped by this
+        # update so they apply immediately instead of waiting for the next reboot.
+        try:
+            subprocess.call(["systemctl", "daemon-reload"])
+        except Exception:  # noqa: BLE001
+            pass
         # Restart the admin panel first, then the scheduler daemon so it loads
         # any new code. The scheduler re-reads config.json every tick, so schedule
         # changes take effect within ~15s even without a restart.

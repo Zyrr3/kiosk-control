@@ -570,7 +570,12 @@ install_file etc/X11/xorg.conf.d/99-vc4.conf
 install_file etc/systemd/system/kiosk-admin.service
 install_file etc/systemd/system/kiosk-scheduler.service
 install_file etc/systemd/system/kiosk-vnc.service
-install_file etc/systemd/system/kiosk-provision.service
+# Boot speedup: full-unit shadows of systemd-user-sessions and ssh that drop
+# their After=network.target ordering, so lightdm/kiosk autologin and the web
+# panel don't wait for NetworkManager (~4 s earlier UI). Drop-ins can't remove
+# dependencies (empty After= resets are ignored), hence whole-file replacements.
+install_file etc/systemd/system/systemd-user-sessions.service
+install_file etc/systemd/system/ssh.service
 # Crash-guard watchdog unit + timer (periodic health check + reboot escalation)
 install_file etc/systemd/system/kiosk-watchdog.service
 install_file etc/systemd/system/kiosk-watchdog.timer

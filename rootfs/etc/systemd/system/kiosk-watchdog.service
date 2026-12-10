@@ -1,7 +1,7 @@
 [Unit]
 Description=Kiosk crash-guard watchdog (restart services, reboot after N failures)
 Documentation=file:/usr/local/bin/kiosk-watchdog.py
-After=kiosk-admin.service ssh.service kiosk-scheduler.service network.target
+After=kiosk-admin.service ssh.service kiosk-scheduler.service
 Wants=kiosk-admin.service
 
 [Service]
